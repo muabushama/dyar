@@ -1,0 +1,498 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DYAR — Quality Control &amp; Inspection Requests | مراقبة الجودة وطلبات الاستلام</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="cd25895d332daa9c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#121417',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2229',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#1E2229',
+        'on-secondary': '#FFFFFF',
+        'accent': '#C8191E',
+        'on-accent': '#FFFFFF',
+        'accent-container': '#FCEAEA',
+        'on-accent-container': '#8F1115',
+        'background': '#F4F5F7',
+        'on-background': '#121417',
+        'surface': '#FFFFFF',
+        'on-surface': '#121417',
+        'surface-subtle': '#F4F5F7',
+        'on-surface-subtle': '#4B525E',
+        'surface-container-low': '#F8F9FA',
+        'surface-container': '#ECEEF2',
+        'surface-container-high': '#E2E5EA',
+        'on-surface-variant': '#565E6B',
+        'outline': '#1E2229',
+        'outline-variant': '#2B313B',
+        'success': '#16A36A',
+        'on-success': '#282828',
+        'success-container': '#E8F7F0',
+        'on-success-container': '#0F6E47',
+        'warning': '#E9A23B',
+        'on-warning': '#121417',
+        'warning-container': '#FDF4E6',
+        'on-warning-container': '#8A5608',
+        'danger': '#C8191E',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FCEAEA',
+        'on-danger-container': '#8F1115',
+        'info': '#3B7DDD',
+        'on-info': '#121417',
+        'info-container': '#ECF3FC',
+        'on-info-container': '#1F5A9C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+        'card-pad': '20px',
+      },
+      fontFamily: {
+        'display': ['"Cairo"', 'sans-serif'],
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"Cairo"', 'sans-serif'],
+        'label': ['"Cairo"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen w-full flex bg-background overflow-x-hidden">
+    <!-- Persistent Sidebar -->
+    <aside class="w-64 shrink-0 bg-primary text-on-primary min-h-screen flex flex-col border-e border-secondary">
+      <div class="h-16 px-4 flex items-center justify-between border-b border-secondary">
+        <div class="flex items-center gap-2.5">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCPyct9drDPvmnW3zV2Wax4U_BTnvMhjRL4NJfjLkJN66fa0XaP7DW52zVWcX1_ek_bueaXw-XBgOgNi_J-3Yc1Yxc3xUAFuId0G_eFi0ME0b-WejgAwt6Yr8IJ49iO6yStYmGV9f7yfJ6OMSQWuFZGrqVkX-lK5hLUlAbN_1E7BNHzjXjXlnB4ALlJXqebIUP2NEodurBHWHefaZIOIeNL9aeEeYK48wKo1ddZG4O-3oHZBj1Q8y9W_0w" alt="DYAR Logo" class="w-10 h-10 rounded object-cover border border-outline/40 shrink-0" data-stitch-original-src="b0fbb09c0a046bc2===../../uploads/image-9206d6.png">
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-primary leading-tight" data-i18n="brand.name">ديار</span>
+            <span class="font-label text-label-sm text-accent-container opacity-90" data-i18n="brand.subtitle">إدارة الإنشاءات والتشطيبات</span>
+          </div>
+        </div>
+      </div>
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-1" aria-label="Main Navigation"></nav>
+      <div class="p-3 border-t border-secondary">
+        <div class="flex items-center gap-2.5 px-2 py-2 rounded bg-secondary/60">
+          <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">verified_user</span>
+          <div class="flex flex-col">
+            <span class="font-label text-label-md text-on-primary" data-i18n="role.name">مدير مراقبة الجودة</span>
+            <span class="font-label text-label-sm text-on-primary/70" data-i18n="role.scope">اعتماد طلبات الاستلام (IR)</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+      <!-- Topbar -->
+      <header class="h-16 bg-surface border-b border-outline-variant px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <div class="relative flex-1 max-w-md">
+          <span class="material-symbols-outlined text-[18px] text-outline absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+          <input id="ir-search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث برقم طلب الاستلام (IR)، المشروع، أو البند..." class="w-full rounded border border-outline-variant bg-surface-subtle ps-9 pe-3 py-2 text-body-sm text-on-surface placeholder:text-outline focus:border-accent">
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="lang-switcher-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">translate</span>
+            <span id="lang-switcher-label">English</span>
+          </button>
+          <div class="flex items-center gap-2 ps-2 border-s border-outline-variant">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md font-bold">ع.م</div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Workspace -->
+      <main class="flex-1 p-page-margin flex flex-col gap-section">
+        <!-- Title & QC Payment Lock Alert -->
+        <section class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <h1 class="font-headline text-headline-lg text-primary" data-i18n="pageTitle">مراقبة الجودة وطلبات الاستلام (QC &amp; IR)</h1>
+            <p class="font-body text-body-md text-on-surface-variant" data-i18n="pageSub">فحص البنود الفنية، قوائم الملاحظات (Snag List)، وأرشيف طلبات الاستلام المعتمدة</p>
+          </div>
+          <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-md bg-warning-container text-on-warning-container border border-warning/30 font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span>
+            <span data-i18n="paymentLockNote">قفل الصرف: لا يُصرف أي مستخلص مقاول إلا بعد اعتماد طلب الاستلام وإرفاق النسخة الموقعة</span>
+          </div>
+        </section>
+
+        <!-- QC Metrics Strip -->
+        <section id="qc-kpi-strip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-gutter-md"></section>
+
+        <!-- Split Workspace: Inspection Queue (7 cols) + Live Technical Checklist & Decision Panel (5 cols) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Queue Table -->
+          <div class="lg:col-span-7 bg-surface border border-outline-variant rounded-md overflow-hidden">
+            <header class="p-4 border-b border-outline-variant flex items-center justify-between">
+              <h2 class="font-headline text-title-lg text-primary" data-i18n="queueTitle">قائمة انتظار طلبات الاستلام (IR Queue)</h2>
+              <span id="queue-count" class="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-md tabular-nums">5</span>
+            </header>
+            <div class="overflow-x-auto">
+              <table class="w-full text-start border-collapse">
+                <thead class="bg-surface-container-low border-b border-outline-variant">
+                  <tr id="ir-table-head"></tr>
+                </thead>
+                <tbody id="ir-table-body" class="divide-y divide-outline-variant"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Active IR Inspection Checklist & Decision Panel -->
+          <article class="lg:col-span-5 bg-surface border border-outline-variant rounded-md p-card-pad flex flex-col gap-4">
+            <header class="flex items-start justify-between gap-2 pb-3 border-b border-outline-variant">
+              <div>
+                <span id="panel-ir-id" class="font-mono text-mono-sm text-on-accent-container">IR-2026-0842</span>
+                <h2 id="panel-ir-title" class="font-headline text-title-lg text-primary"></h2>
+                <p id="panel-ir-meta" class="font-body text-body-sm text-on-surface-variant"></p>
+              </div>
+              <span id="panel-ir-status" class="px-2.5 py-1 rounded-full font-label text-label-md"></span>
+            </header>
+
+            <!-- Technical Checklist -->
+            <div class="flex flex-col gap-2">
+              <h3 class="font-label text-label-lg text-primary" data-i18n="checklist.title">قائمة الفحص الفني (Technical Checklist)</h3>
+              <div id="checklist-items" class="flex flex-col gap-2"></div>
+            </div>
+
+            <!-- Rejection / Snag Section (Shown when Rejected is selected) -->
+            <div id="snag-box" class="hidden bg-danger-container/50 border border-danger/30 rounded p-3 flex flex-col gap-2.5">
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-md text-on-danger-container" data-i18n="snag.reasonLabel">سبب الرفض والملاحظات (Snag Items) *</span>
+                <textarea id="snag-reason" rows="2" class="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface" placeholder="..."></textarea>
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-md text-on-danger-container" data-i18n="snag.reinspectionDate">تاريخ إعادة الاستلام *</span>
+                <input id="snag-date" type="date" value="2026-12-12" class="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface">
+              </label>
+            </div>
+
+            <!-- QC Payment Lock Status -->
+            <div id="payment-eligibility-box" class="rounded p-3 border flex items-center gap-2.5"></div>
+
+            <!-- Decision Actions -->
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-outline-variant">
+              <button type="button" onclick="window.decideIR(&#39;approved&#39;)" class="py-2 px-2 rounded bg-success-container text-on-success-container font-label text-label-md hover:opacity-90" data-i18n="decisions.approve">معتمد</button>
+              <button type="button" onclick="window.decideIR(&#39;comments&#39;)" class="py-2 px-2 rounded bg-warning-container text-on-warning-container font-label text-label-md hover:opacity-90" data-i18n="decisions.comments">معتمد بملاحظات</button>
+              <button type="button" onclick="window.decideIR(&#39;rejected&#39;)" class="py-2 px-2 rounded bg-danger-container text-on-danger-container font-label text-label-md hover:opacity-90" data-i18n="decisions.reject">مرفوض</button>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 end-6 z-50 bg-primary text-on-primary px-4 py-3 rounded-md shadow-lg flex items-center gap-2 text-label-md font-label">
+    <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">check_circle</span>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    (function () {
+      let currentLang = 'ar';
+      try {
+        const saved = localStorage.getItem('dyar_lang');
+        if (saved === 'en' || saved === 'ar') currentLang = saved;
+      } catch (e) {}
+
+      const T = {
+        ar: {
+          brand: { name: 'ديار', subtitle: 'إدارة الإنشاءات والتشطيبات' },
+          role: { name: 'مدير مراقبة الجودة', scope: 'اعتماد طلبات الاستلام (IR)' },
+          searchPlaceholder: 'ابحث برقم طلب الاستلام (IR)، المشروع، أو البند...',
+          langSwitch: 'English',
+          pageTitle: 'مراقبة الجودة وطلبات الاستلام (QC & IR)',
+          pageSub: 'فحص البنود الفنية، قوائم الملاحظات (Snag List)، وأرشيف طلبات الاستلام المعتمدة',
+          paymentLockNote: 'قفل الصرف: لا يُصرف أي مستخلص مقاول إلا بعد اعتماد طلب الاستلام وإرفاق النسخة الموقعة',
+          kpis: ['إجمالي الطلبات', 'قيد الانتظار', 'معتمد', 'معتمد بملاحظات', 'مرفوض', 'إعادة استلام'],
+          queueTitle: 'قائمة انتظار طلبات الاستلام (IR Queue)',
+          cols: ['رقم الطلب', 'المشروع', 'البند / الموقع', 'المهندس', 'الحالة'],
+          statuses: { pending: 'قيد الانتظار', approved: 'معتمد', comments: 'معتمد بملاحظات', rejected: 'مرفوض' },
+          checklist: {
+            title: 'قائمة الفحص الفني (Technical Checklist)',
+            items: ['الاستقامة الرأسية (Vertical Alignment)', 'الاستقامة الأفقية (Horizontal Alignment)', 'دقة المناسيب (Level Accuracy)', 'جودة الخامات (Material Quality)', 'مطابقة الرسومات (Drawing Compliance)', 'جودة المصنعية (Workmanship)', 'اشتراطات السلامة (Safety)'],
+            pass: 'مطابق',
+            fail: 'مرفوض',
+            na: 'غير منطبق'
+          },
+          snag: {
+            reasonLabel: 'سبب الرفض والملاحظات (Snag Items) *',
+            reinspectionDate: 'تاريخ إعادة الاستلام *'
+          },
+          decisions: { approve: 'معتمد', comments: 'معتمد بملاحظات', reject: 'مرفوض' },
+          lockEligible: 'صرف المقاول متاح: الطلب معتمد ومرفق به المسح الضوئي الموقع.',
+          lockBlocked: 'صرف المقاول مقفل: يتطلب اعتماد الطلب وإرفاق نموذج IR الموقع.',
+          toastSaved: 'تم تحديث قرار مراقبة الجودة لطلب الاستلام:',
+          toastNeedReason: 'يرجى إدخال سبب الرفض والملاحظات قبل الرفض'
+        },
+        en: {
+          brand: { name: 'DYAR', subtitle: 'Construction & Finishing ERP' },
+          role: { name: 'QC Manager', scope: 'Inspection Request Approvals' },
+          searchPlaceholder: 'Search by IR number, project, or work item...',
+          langSwitch: 'العربية',
+          pageTitle: 'Quality Control & Inspection Requests (QC & IR)',
+          pageSub: 'Technical checklists, snag lists, re-inspections, and signed IR archive',
+          paymentLockNote: 'QC Payment Lock: Contractor settlements stay locked until IR is Approved with signed scan',
+          kpis: ['Total IRs', 'Pending', 'Approved', 'With Comments', 'Rejected', 'Re-inspections'],
+          queueTitle: 'Inspection Request Queue',
+          cols: ['IR Number', 'Project', 'Work Item / Location', 'Engineer', 'Status'],
+          statuses: { pending: 'Pending', approved: 'Approved', comments: 'Approved w/ Comments', rejected: 'Rejected' },
+          checklist: {
+            title: 'Technical Checklist',
+            items: ['Vertical Alignment', 'Horizontal Alignment', 'Level Accuracy', 'Material Quality', 'Drawing Compliance', 'Workmanship', 'Safety Requirements'],
+            pass: 'Pass',
+            fail: 'Fail',
+            na: 'N/A'
+          },
+          snag: {
+            reasonLabel: 'Rejection Reason & Snag Items *',
+            reinspectionDate: 'Re-inspection Date *'
+          },
+          decisions: { approve: 'Approved', comments: 'With Comments', reject: 'Rejected' },
+          lockEligible: 'Contractor payment eligible: IR Approved & signed scan attached.',
+          lockBlocked: 'Contractor payment LOCKED: Requires Approved IR & signed scan attachment.',
+          toastSaved: 'QC decision saved for:',
+          toastNeedReason: 'Please enter rejection reason & snag items first'
+        }
+      };
+
+      const NAV_ITEMS = [
+        { icon: 'dashboard', ar: 'نظرة عامة', en: 'Overview', active: false },
+        { icon: 'trending_up', ar: 'المبيعات وإدارة العملاء', en: 'Sales & CRM', active: false },
+        { icon: 'architecture', ar: 'المكتب الفني', en: 'Technical Office', active: false },
+        { icon: 'verified', ar: 'مراقبة الجودة (QC)', en: 'Quality Control', active: true },
+        { icon: 'apartment', ar: 'المشاريع والمواقع', en: 'Projects & Sites', active: false },
+        { icon: 'engineering', ar: 'المقاولين', en: 'Contractors', active: false },
+        { icon: 'calendar_month', ar: 'المهام والتقويم', en: 'Tasks & Calendar', active: false }
+      ];
+
+      let IRS = [
+        { id: 'IR-2026-0842', arProj: 'فيلا ميفيدا 42', enProj: 'Mivida Villa 42', arItem: 'شاسيه جبس بورد — الدور الأول', enItem: 'Gypsum Board Framing — Floor 1', arEng: 'م. أحمد سليم', enEng: 'Eng. Ahmed Selim', status: 'pending', signedScan: false },
+        { id: 'IR-2026-0841', arProj: 'بالم هيلز 18', enProj: 'Palm Hills 18', arItem: 'اختبار عزل الحمامات — الدور الأرضي', enItem: 'Waterproofing Flood Test — Ground', arEng: 'م. سارة نبيل', enEng: 'Eng. Sara Nabil', status: 'approved', signedScan: true },
+        { id: 'IR-2026-0840', arProj: 'برج العاصمة الإدارية B', enProj: 'New Capital Tower B', arItem: 'تأسيس كهرباء — الدور الثالث', enItem: 'Electrical First Fix — Floor 3', arEng: 'م. محمود فتحي', enEng: 'Eng. Mahmoud Fathy', status: 'rejected', signedScan: false },
+        { id: 'IR-2026-0839', arProj: 'مرتفعات القطامية 7', enProj: 'Katameya Heights 7', arItem: 'تركيب رخام الاستقبال', enItem: 'Reception Marble Cladding', arEng: 'م. أحمد سليم', enEng: 'Eng. Ahmed Selim', status: 'comments', signedScan: true },
+        { id: 'IR-2026-0838', arProj: 'مول زايد التجاري', enProj: 'Zayed Commercial Mall', arItem: 'محارة الواجهة الأمامية', enItem: 'Front Facade Plastering', arEng: 'م. عمر حسن', enEng: 'Eng. Omar Hassan', status: 'pending', signedScan: false }
+      ];
+
+      let selectedIrId = 'IR-2026-0842';
+      let checklistState = ['pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'pass'];
+
+      function fmtNum(v) {
+        return new Intl.NumberFormat(currentLang === 'ar' ? 'ar-EG' : 'en-US').format(v);
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.classList.remove('hidden');
+        setTimeout(() => toast.classList.add('hidden'), 2800);
+      }
+
+      function render() {
+        const t = T[currentLang];
+        document.documentElement.lang = currentLang;
+        document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('lang-switcher-label').textContent = t.langSwitch;
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const keys = el.getAttribute('data-i18n').split('.');
+          let val = t;
+          for (const k of keys) val = val?.[k];
+          if (typeof val === 'string') el.textContent = val;
+        });
+
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+          const val = t[el.getAttribute('data-i18n-placeholder')];
+          if (val) el.setAttribute('placeholder', val);
+        });
+
+        document.getElementById('sidebar-nav').innerHTML = NAV_ITEMS.map(m => `
+          <a href="#nav" class="flex items-center gap-3 px-3 py-2 rounded ${m.active ? 'bg-accent text-on-accent font-semibold' : 'text-on-primary/80 hover:bg-secondary hover:text-on-primary'}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${m.icon}</span>
+            <span class="font-label text-label-lg">${currentLang === 'ar' ? m.ar : m.en}</span>
+          </a>
+        `).join('');
+
+        const kpiVals = [142, 14, 108, 12, 8, 8];
+        document.getElementById('qc-kpi-strip').innerHTML = t.kpis.map((label, i) => `
+          <article class="bg-surface border border-outline-variant rounded-md p-3.5 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-variant">${label}</span>
+            <span class="font-headline text-title-lg text-primary tabular-nums">${fmtNum(kpiVals[i])}</span>
+          </article>
+        `).join('');
+
+        const compactIrCols = currentLang === 'ar'
+          ? ['رقم الطلب', 'المشروع والمهندس', 'البند / الموقع', 'الحالة']
+          : ['IR Number', 'Project & Engineer', 'Work Item', 'Status'];
+        document.getElementById('ir-table-head').innerHTML = compactIrCols.map(c =>
+          `<th scope="col" class="px-4 py-3 text-start font-label text-label-md text-on-surface-variant whitespace-nowrap">${c}</th>`
+        ).join('');
+
+        const q = (document.getElementById('ir-search').value || '').toLowerCase();
+        const filtered = IRS.filter(ir =>
+          ir.id.toLowerCase().includes(q) || ir.arProj.toLowerCase().includes(q) || ir.enProj.toLowerCase().includes(q) || ir.arItem.toLowerCase().includes(q) || ir.enItem.toLowerCase().includes(q)
+        );
+        document.getElementById('queue-count').textContent = fmtNum(filtered.length);
+
+        const badgeCls = {
+          pending: 'bg-info-container text-on-info-container',
+          approved: 'bg-success-container text-on-success-container',
+          comments: 'bg-warning-container text-on-warning-container',
+          rejected: 'bg-danger-container text-on-danger-container'
+        };
+
+        document.getElementById('ir-table-body').innerHTML = filtered.map(ir => `
+          <tr onclick="window.selectIR('${ir.id}')" class="cursor-pointer transition-colors duration-state-change ${ir.id === selectedIrId ? 'bg-accent-container/40' : 'hover:bg-surface-container-low'}">
+            <td class="px-4 py-4 font-mono text-mono-sm text-primary whitespace-nowrap">${ir.id}</td>
+            <td class="px-4 py-4">
+              <div class="font-label text-label-md text-on-surface">${currentLang === 'ar' ? ir.arProj : ir.enProj}</div>
+              <div class="font-body text-body-sm text-on-surface-variant">${currentLang === 'ar' ? ir.arEng : ir.enEng}</div>
+            </td>
+            <td class="px-4 py-4 font-body text-body-sm text-on-surface-variant">${currentLang === 'ar' ? ir.arItem : ir.enItem}</td>
+            <td class="px-4 py-4 whitespace-nowrap"><span class="inline-flex px-2.5 py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${badgeCls[ir.status]}">${t.statuses[ir.status]}</span></td>
+          </tr>
+        `).join('');
+
+        renderActivePanel();
+      }
+
+      function renderActivePanel() {
+        const t = T[currentLang];
+        const ir = IRS.find(i => i.id === selectedIrId) || IRS[0];
+        document.getElementById('panel-ir-id').textContent = ir.id;
+        document.getElementById('panel-ir-title').textContent = currentLang === 'ar' ? ir.arItem : ir.enItem;
+        document.getElementById('panel-ir-meta').textContent = `${currentLang === 'ar' ? ir.arProj : ir.enProj} • ${currentLang === 'ar' ? ir.arEng : ir.enEng}`;
+
+        const badgeCls = {
+          pending: 'bg-info-container text-on-info-container',
+          approved: 'bg-success-container text-on-success-container',
+          comments: 'bg-warning-container text-on-warning-container',
+          rejected: 'bg-danger-container text-on-danger-container'
+        };
+        const stEl = document.getElementById('panel-ir-status');
+        stEl.className = `px-2.5 py-1 rounded-full font-label text-label-md whitespace-nowrap ${badgeCls[ir.status]}`;
+        stEl.textContent = t.statuses[ir.status];
+
+        document.getElementById('checklist-items').innerHTML = t.checklist.items.map((label, idx) => {
+          const val = checklistState[idx];
+          return `
+            <div class="flex flex-col gap-2 p-3 rounded bg-surface-container-low border border-outline-variant">
+              <span class="font-label text-label-md text-on-surface">${label}</span>
+              <div class="inline-flex self-start rounded border border-outline-variant bg-surface overflow-hidden shrink-0">
+                <button type="button" onclick="window.setCheck(${idx}, 'pass')" class="px-3 py-1 text-label-sm font-label whitespace-nowrap ${val === 'pass' ? 'bg-success-container text-on-success-container' : 'text-on-surface-variant'}">${t.checklist.pass}</button>
+                <button type="button" onclick="window.setCheck(${idx}, 'fail')" class="px-3 py-1 text-label-sm font-label whitespace-nowrap ${val === 'fail' ? 'bg-danger-container text-on-danger-container' : 'text-on-surface-variant'}">${t.checklist.fail}</button>
+                <button type="button" onclick="window.setCheck(${idx}, 'na')" class="px-3 py-1 text-label-sm font-label whitespace-nowrap ${val === 'na' ? 'bg-surface-container text-on-surface' : 'text-on-surface-variant'}">${t.checklist.na}</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const lockBox = document.getElementById('payment-eligibility-box');
+        if (ir.status === 'approved' && ir.signedScan) {
+          lockBox.className = 'rounded p-3 border border-success/30 bg-success-container/50 text-on-success-container flex items-center gap-2.5 font-label text-label-md';
+          lockBox.innerHTML = `<span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock_open</span><span>${t.lockEligible}</span>`;
+        } else {
+          lockBox.className = 'rounded p-3 border border-danger/30 bg-danger-container/50 text-on-danger-container flex items-center gap-2.5 font-label text-label-md';
+          lockBox.innerHTML = `<span class="material-symbols-outlined text-[18px]" aria-hidden="true">lock</span><span>${t.lockBlocked}</span>`;
+        }
+      }
+
+      window.selectIR = function (id) {
+        selectedIrId = id;
+        document.getElementById('snag-box').classList.add('hidden');
+        render();
+      };
+
+      window.setCheck = function (idx, val) {
+        checklistState[idx] = val;
+        if (val === 'fail') document.getElementById('snag-box').classList.remove('hidden');
+        renderActivePanel();
+      };
+
+      window.decideIR = function (decision) {
+        const snagBox = document.getElementById('snag-box');
+        if (decision === 'rejected') {
+          snagBox.classList.remove('hidden');
+          const reason = document.getElementById('snag-reason').value.trim();
+          if (!reason) {
+            showToast(T[currentLang].toastNeedReason);
+            return;
+          }
+        }
+        IRS = IRS.map(ir => ir.id === selectedIrId ? { ...ir, status: decision, signedScan: decision === 'approved' } : ir);
+        render();
+        showToast(`${T[currentLang].toastSaved} ${selectedIrId}`);
+      };
+
+      document.getElementById('ir-search').addEventListener('input', render);
+      document.getElementById('lang-switcher-btn').addEventListener('click', () => {
+        currentLang = currentLang === 'ar' ? 'en' : 'ar';
+        try { localStorage.setItem('dyar_lang', currentLang); } catch (e) {}
+        render();
+      });
+
+      render();
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,455 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { INITIAL_STATE, ROLES } from './dyar-data';
+import { API_URL, dyarFetch } from './dyar-api';
+import {
+  CheckVal,
+  DyarErpState,
+  IRStatus,
+  Lang,
+  Lead,
+  ModuleId,
+  RoleId,
+} from './dyar-types';
+
+interface DyarContextValue {
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  toggleLang: () => void;
+  role: RoleId;
+  setRole: (role: RoleId) => void;
+  activeModule: ModuleId;
+  setActiveModule: (module: ModuleId) => void;
+  state: DyarErpState;
+  toast: string | null;
+  showToast: (msg: string) => void;
+  fmtNum: (val: number) => string;
+  fmtCurrency: (val: number) => string;
+  fmtDate: (iso: string) => string;
+  apiLoading: boolean;
+  apiError: string | null;
+  retryApi: () => void;
+  decideApproval: (id: string, action: 'approve' | 'modify' | 'reject' | 'info') => void;
+  addLead: (lead: Omit<Lead, 'id'>) => void;
+  sendDrawingRequest: (leadId: string, types: string[]) => void;
+  addLeadFollowUp: (leadId: string, note: string) => void;
+  convertLeadToProject: (leadId: string, pmKey: string) => void;
+  updateIRChecklist: (irId: string, index: number, val: CheckVal) => void;
+  decideIR: (irId: string, decision: IRStatus, snagReason?: string, reinspectionDate?: string) => void;
+  toggleIRSignedScan: (irId: string) => void;
+  toggleAttendance: (staffId: string) => void;
+  approvePayroll: (staffId: string) => void;
+  assignTask: (empId: string, title: string, arProj: string, enProj: string) => void;
+  completeTask: (taskId: string) => void;
+  submitFieldIR: (workItem: string, drawingRef: string) => void;
+  submitDailyReport: (workers: number, weather: string, activities: string) => void;
+  resolveSnag: (snagId: string) => void;
+  submitMaterialRequest: (material: string, qty: number) => void;
+  markAllNotificationsRead: () => void;
+  resetDemoData: () => void;
+}
+
+const STORAGE_KEY_LANG = 'dyar_lang';
+const STORAGE_KEY_ROLE = 'dyar_role';
+
+const DyarContext = createContext<DyarContextValue | null>(null);
+
+export function DyarProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Lang>('ar');
+  const [role, setRoleState] = useState<RoleId>('ceo');
+  const [activeModule, setActiveModule] = useState<ModuleId>('overview');
+  const [state, setState] = useState<DyarErpState>(INITIAL_STATE);
+  const [toast, setToast] = useState<string | null>(null);
+  const [apiLoading, setApiLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [loadNonce, setLoadNonce] = useState(0);
+
+  useEffect(() => {
+    try {
+      const savedLang = localStorage.getItem(STORAGE_KEY_LANG);
+      if (savedLang === 'ar' || savedLang === 'en') {
+        setLangState(savedLang);
+      }
+      const savedRole = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
+      if (savedRole && ROLES.some((r) => r.id === savedRole)) {
+        setRoleState(savedRole);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const loadState = useCallback(async () => {
+    setApiLoading(true);
+    setApiError(null);
+    try {
+      const next = await dyarFetch('/api/state');
+      setState(next);
+    } catch {
+      setApiError(
+        lang === 'ar'
+          ? `تعذر الاتصال بخادم ديار على ${API_URL}. شغّل الـ API ثم أعد المحاولة.`
+          : `Cannot reach the DYAR API at ${API_URL}. Start the API server and retry.`
+      );
+    } finally {
+      setApiLoading(false);
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    void loadState();
+  }, [loadState, loadNonce]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_LANG, next);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'ar' ? 'en' : 'ar');
+  }, [lang, setLang]);
+
+  const setRole = useCallback((next: RoleId) => {
+    setRoleState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_ROLE, next);
+    } catch {
+      // Ignore storage failures
+    }
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const fmtNum = useCallback(
+    (val: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US').format(val),
+    [lang]
+  );
+
+  const fmtCurrency = useCallback(
+    (val: number) => `${fmtNum(val)} ${lang === 'ar' ? 'ج.م' : 'EGP'}`,
+    [fmtNum, lang]
+  );
+
+  const fmtDate = useCallback(
+    (iso: string) =>
+      new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }).format(new Date(iso)),
+    [lang]
+  );
+
+  const failToast = useCallback(() => {
+    showToast(lang === 'ar' ? 'تعذر حفظ التغيير على الخادم' : 'Could not save the change to the server');
+  }, [lang, showToast]);
+
+  const runMutation = useCallback(
+    async (request: Promise<DyarErpState>, successMessage: string) => {
+      try {
+        const next = await request;
+        setState(next);
+        showToast(successMessage);
+      } catch {
+        failToast();
+      }
+    },
+    [failToast, showToast]
+  );
+
+  const decideApproval = useCallback(
+    (id: string) => {
+      void runMutation(
+        dyarFetch(`/api/approvals/${encodeURIComponent(id)}/decide`, { method: 'POST' }),
+        lang === 'ar' ? `تم تسجيل القرار بنجاح: ${id}` : `Executive decision recorded: ${id}`
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const addLead = useCallback(
+    (lead: Omit<Lead, 'id'>) => {
+      void runMutation(
+        dyarFetch('/api/leads', { method: 'POST', body: JSON.stringify(lead) }),
+        lang === 'ar' ? 'تمت إضافة العميل المحتمل بنجاح' : 'New lead added to CRM pipeline'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const sendDrawingRequest = useCallback(
+    (leadId: string, types: string[]) => {
+      void runMutation(
+        dyarFetch(`/api/leads/${encodeURIComponent(leadId)}/drawing-requests`, {
+          method: 'POST',
+          body: JSON.stringify({ types }),
+        }),
+        lang === 'ar'
+          ? 'تم إرسال طلب الرسومات إلى المكتب الفني بنجاح'
+          : 'Drawing request sent to Technical Office'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const addLeadFollowUp = useCallback(
+    (leadId: string, note: string) => {
+      if (!note.trim()) return;
+      void runMutation(
+        dyarFetch(`/api/leads/${encodeURIComponent(leadId)}/follow-ups`, {
+          method: 'POST',
+          body: JSON.stringify({ note }),
+        }),
+        lang === 'ar' ? 'تم تسجيل المتابعة بنجاح' : 'Follow-up note logged'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const convertLeadToProject = useCallback(
+    (leadId: string, pmKey: string) => {
+      void runMutation(
+        dyarFetch(`/api/leads/${encodeURIComponent(leadId)}/convert`, {
+          method: 'POST',
+          body: JSON.stringify({ pmKey }),
+        }),
+        lang === 'ar'
+          ? 'تم تحويل العميل إلى عقد وإضافة المشروع لوحدة المشاريع'
+          : 'Lead contracted and added to Projects module'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const updateIRChecklist = useCallback((irId: string, index: number, val: CheckVal) => {
+    void dyarFetch(`/api/irs/${encodeURIComponent(irId)}/checklist`, {
+      method: 'PATCH',
+      body: JSON.stringify({ index, val }),
+    })
+      .then(setState)
+      .catch(failToast);
+  }, [failToast]);
+
+  const decideIR = useCallback(
+    (irId: string, decision: IRStatus, snagReason?: string, reinspectionDate?: string) => {
+      void runMutation(
+        dyarFetch(`/api/irs/${encodeURIComponent(irId)}/decide`, {
+          method: 'POST',
+          body: JSON.stringify({ decision, snagReason, reinspectionDate }),
+        }),
+        lang === 'ar'
+          ? `تم تحديث قرار مراقبة الجودة لطلب الاستلام: ${irId}`
+          : `QC decision saved for: ${irId}`
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const toggleIRSignedScan = useCallback(
+    (irId: string) => {
+      void dyarFetch(`/api/irs/${encodeURIComponent(irId)}/signed-scan`, { method: 'PATCH' })
+        .then(setState)
+        .catch(failToast);
+    },
+    [failToast]
+  );
+
+  const toggleAttendance = useCallback(
+    (staffId: string) => {
+      void runMutation(
+        dyarFetch(`/api/staff/${encodeURIComponent(staffId)}/attendance`, { method: 'PATCH' }),
+        lang === 'ar' ? 'تم تحديث سجل الحضور والانصراف' : 'Attendance log updated'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const approvePayroll = useCallback(
+    (staffId: string) => {
+      void runMutation(
+        dyarFetch(`/api/staff/${encodeURIComponent(staffId)}/payroll`, { method: 'PATCH' }),
+        lang === 'ar' ? 'تم اعتماد مسير الراتب بنجاح' : 'Payroll entry approved'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const assignTask = useCallback(
+    (empId: string, title: string, arProj: string, enProj: string) => {
+      void runMutation(
+        dyarFetch('/api/tasks', {
+          method: 'POST',
+          body: JSON.stringify({ empId, title, arProj, enProj }),
+        }),
+        lang === 'ar' ? 'تم إسناد المهمة الجديدة بنجاح' : 'New task assigned successfully'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const completeTask = useCallback(
+    (taskId: string) => {
+      void runMutation(
+        dyarFetch(`/api/tasks/${encodeURIComponent(taskId)}/complete`, { method: 'PATCH' }),
+        lang === 'ar' ? 'تم إتمام المهمة' : 'Task marked completed'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const submitFieldIR = useCallback(
+    (workItem: string, drawingRef: string) => {
+      void runMutation(
+        dyarFetch('/api/irs', {
+          method: 'POST',
+          body: JSON.stringify({ workItem, drawingRef }),
+        }),
+        lang === 'ar' ? 'تم إرسال طلب الاستلام لمهندس الجودة' : 'IR submitted to QC Engineer'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const submitDailyReport = useCallback(
+    (workers: number, weather: string, activities: string) => {
+      void runMutation(
+        dyarFetch('/api/daily-reports', {
+          method: 'POST',
+          body: JSON.stringify({ workers, weather, activities }),
+        }),
+        lang === 'ar' ? 'تم إرسال التقرير اليومي' : 'Daily Site Report submitted'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const resolveSnag = useCallback(
+    (snagId: string) => {
+      void runMutation(
+        dyarFetch(`/api/snags/${encodeURIComponent(snagId)}/resolve`, { method: 'PATCH' }),
+        lang === 'ar' ? 'تم طلب إعادة الاستلام' : 'Re-inspection requested'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const submitMaterialRequest = useCallback(
+    (material: string, qty: number) => {
+      void runMutation(
+        dyarFetch('/api/material-requests', {
+          method: 'POST',
+          body: JSON.stringify({ material, qty }),
+        }),
+        lang === 'ar'
+          ? 'تم إرسال طلب الخامات للمكتب الفني'
+          : 'Material Request sent to Technical Office'
+      );
+    },
+    [lang, runMutation]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    void dyarFetch('/api/notifications/read-all', { method: 'POST' }).then(setState).catch(failToast);
+  }, [failToast]);
+
+  const resetDemoData = useCallback(() => {
+    void runMutation(
+      dyarFetch('/api/reset-demo', { method: 'POST' }),
+      lang === 'ar' ? 'تمت استعادة البيانات الافتراضية' : 'Default ERP data restored'
+    );
+  }, [lang, runMutation]);
+
+  const retryApi = useCallback(() => {
+    setLoadNonce((value) => value + 1);
+  }, []);
+
+  return (
+    <DyarContext.Provider
+      value={{
+        lang,
+        setLang,
+        toggleLang,
+        role,
+        setRole,
+        activeModule,
+        setActiveModule,
+        state,
+        toast,
+        showToast,
+        fmtNum,
+        fmtCurrency,
+        fmtDate,
+        apiLoading,
+        apiError,
+        retryApi,
+        decideApproval,
+        addLead,
+        sendDrawingRequest,
+        addLeadFollowUp,
+        convertLeadToProject,
+        updateIRChecklist,
+        decideIR,
+        toggleIRSignedScan,
+        toggleAttendance,
+        approvePayroll,
+        assignTask,
+        completeTask,
+        submitFieldIR,
+        submitDailyReport,
+        resolveSnag,
+        submitMaterialRequest,
+        markAllNotificationsRead,
+        resetDemoData,
+      }}
+    >
+      {apiLoading ? (
+        <div className="min-h-screen flex items-center justify-center bg-background text-on-background">
+          <p className="font-body text-body-lg">
+            {lang === 'ar' ? 'جاري تحميل بيانات ديار...' : 'Loading DYAR data...'}
+          </p>
+        </div>
+      ) : apiError ? (
+        <div className="min-h-screen flex items-center justify-center bg-background text-on-background p-6">
+          <div className="max-w-lg flex flex-col gap-4 text-center">
+            <p className="font-body text-body-lg">{apiError}</p>
+            <button
+              type="button"
+              onClick={retryApi}
+              className="px-4 py-2 rounded bg-primary text-on-primary font-label text-label-md self-center"
+            >
+              {lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        children
+      )}
+    </DyarContext.Provider>
+  );
+}
+
+export function useDyar() {
+  const ctx = useContext(DyarContext);
+  if (!ctx) {
+    throw new Error('useDyar must be used within DyarProvider');
+  }
+  return ctx;
+}

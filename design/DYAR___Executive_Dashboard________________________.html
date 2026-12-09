@@ -1,0 +1,996 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DYAR — Executive Dashboard | لوحة التحكم التنفيذية</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="cd25895d332daa9c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#121417',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2229',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#1E2229',
+        'on-secondary': '#FFFFFF',
+        'accent': '#C8191E',
+        'on-accent': '#FFFFFF',
+        'accent-container': '#FCEAEA',
+        'on-accent-container': '#8F1115',
+        'background': '#F4F5F7',
+        'on-background': '#121417',
+        'surface': '#FFFFFF',
+        'on-surface': '#121417',
+        'surface-subtle': '#F4F5F7',
+        'on-surface-subtle': '#4B525E',
+        'surface-container-low': '#F8F9FA',
+        'surface-container': '#ECEEF2',
+        'surface-container-high': '#E2E5EA',
+        'on-surface-variant': '#565E6B',
+        'outline': '#1E2229',
+        'outline-variant': '#2B313B',
+        'success': '#16A36A',
+        'on-success': '#282828',
+        'success-container': '#E8F7F0',
+        'on-success-container': '#0F6E47',
+        'warning': '#E9A23B',
+        'on-warning': '#121417',
+        'warning-container': '#FDF4E6',
+        'on-warning-container': '#8A5608',
+        'danger': '#C8191E',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FCEAEA',
+        'on-danger-container': '#8F1115',
+        'info': '#3B7DDD',
+        'on-info': '#121417',
+        'info-container': '#ECF3FC',
+        'on-info-container': '#1F5A9C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+        'card-pad': '20px',
+      },
+      fontFamily: {
+        'display': ['"Cairo"', 'sans-serif'],
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"Cairo"', 'sans-serif'],
+        'label': ['"Cairo"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased overflow-x-hidden">
+
+  <div id="app-shell" class="min-h-screen w-full flex bg-background overflow-x-hidden">
+    <!-- Persistent Collapsible Sidebar -->
+    <aside id="sidebar" class="w-64 shrink-0 bg-primary text-on-primary min-h-screen flex flex-col border-e border-secondary transition-all duration-surface-enter">
+      <!-- Brand Header -->
+      <div class="h-16 px-4 flex items-center justify-between border-b border-secondary">
+        <div class="flex items-center gap-2.5">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCPyct9drDPvmnW3zV2Wax4U_BTnvMhjRL4NJfjLkJN66fa0XaP7DW52zVWcX1_ek_bueaXw-XBgOgNi_J-3Yc1Yxc3xUAFuId0G_eFi0ME0b-WejgAwt6Yr8IJ49iO6yStYmGV9f7yfJ6OMSQWuFZGrqVkX-lK5hLUlAbN_1E7BNHzjXjXlnB4ALlJXqebIUP2NEodurBHWHefaZIOIeNL9aeEeYK48wKo1ddZG4O-3oHZBj1Q8y9W_0w" alt="DYAR Logo" class="w-10 h-10 rounded object-cover border border-outline/40 shrink-0" data-stitch-original-src="b0fbb09c0a046bc2===../../uploads/image-9206d6.png">
+          <div class="sidebar-label flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-on-primary leading-tight" data-i18n="brand.name">ديار</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-accent-container opacity-90" data-i18n="brand.subtitle">إدارة الإنشاءات والتشطيبات</span>
+          </div>
+        </div>
+        <button id="toggle-sidebar-btn" type="button" aria-label="Toggle Sidebar" class="p-1.5 rounded hover:bg-secondary text-on-primary/80 hover:text-on-primary">
+          <span class="material-symbols-outlined text-[20px] flip-rtl" aria-hidden="true">menu_open</span>
+        </button>
+      </div>
+
+      <!-- Navigation Modules -->
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-1" aria-label="Main Navigation">
+        <!-- Populated dynamically by JS for full bilingual + role-based filtering -->
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="p-3 border-t border-secondary">
+        <div class="flex items-center gap-2.5 px-2 py-2 rounded bg-secondary/60">
+          <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">verified_user</span>
+          <div class="sidebar-label flex flex-col">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-primary" id="sidebar-role-name">الرئيس التنفيذي</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary/70" data-i18n="shell.fullAccess">صلاحية كاملة</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+      <!-- Global Topbar -->
+      <header class="h-16 bg-surface border-b border-outline-variant px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <!-- Global Search -->
+        <div class="relative flex-1 max-w-md">
+          <span class="material-symbols-outlined text-[18px] text-outline absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+          <input id="global-search-input" type="search" data-i18n-placeholder="topbar.searchPlaceholder" placeholder="ابحث في العملاء، المشاريع، طلبات الاستلام، أوامر الشراء..." class="w-full rounded border border-outline-variant bg-surface-subtle ps-9 pe-3 py-2 text-body-sm text-on-surface placeholder:text-outline focus:border-accent focus:bg-surface focus:ring-1 focus:ring-accent">
+          <!-- Global Search Results Dropdown -->
+          <div id="global-search-results" class="hidden absolute top-full start-0 end-0 mt-1.5 bg-surface border border-outline-variant rounded-md shadow-lg z-30 max-h-96 overflow-y-auto p-2"></div>
+        </div>
+
+        <!-- Topbar Actions -->
+        <div class="flex items-center gap-2.5">
+          <!-- Role Switcher -->
+          <div class="flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5">
+            <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">badge</span>
+            <select id="role-switcher" aria-label="Role Switcher" class="bg-transparent border-0 p-0 pe-6 text-label-md font-label text-on-surface focus:ring-0 cursor-pointer">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <!-- Quick Create -->
+          <div class="relative">
+            <button id="quick-create-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-accent text-on-accent font-label text-label-md hover:opacity-90 transition-opacity duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              <span data-design-text-token="label-md" data-i18n="topbar.quickCreate">إنشاء سريع</span>
+            </button>
+            <div id="quick-create-menu" class="hidden absolute end-0 top-full mt-1.5 w-56 bg-surface border border-outline-variant rounded-md shadow-lg z-30 py-1.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Notifications -->
+          <div class="relative">
+            <button id="notifications-btn" type="button" aria-label="Notifications" class="relative inline-flex items-center justify-center w-9 h-9 rounded border border-outline-variant bg-surface text-on-surface-variant hover:bg-surface-container">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+              <span class="absolute -top-1 -end-1 min-w-4 h-4 px-1 rounded-full bg-danger text-on-danger text-label-sm font-label flex items-center justify-center">4</span>
+            </button>
+            <div id="notifications-dropdown" class="hidden absolute end-0 top-full mt-1.5 w-80 bg-surface border border-outline-variant rounded-md shadow-lg z-30 p-3"></div>
+          </div>
+
+          <!-- Language Switcher (العربية / English) -->
+          <button id="lang-switcher-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-md transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">translate</span>
+            <span id="lang-switcher-label" data-design-text-token="label-md">English</span>
+          </button>
+
+          <!-- User Profile -->
+          <div class="flex items-center gap-2 ps-2 border-s border-outline-variant">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md font-bold">م.ف</div>
+            <div class="hidden xl:flex flex-col">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface leading-tight" data-i18n="user.name">م. محمد فوزي</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant" id="topbar-role-label">الرئيس التنفيذي</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Workspace Content -->
+      <main class="flex-1 p-page-margin pb-24 flex flex-col gap-6">
+        <!-- Breadcrumb & Executive Header -->
+        <section class="flex flex-col gap-2">
+          <div class="flex items-center gap-1.5 text-label-md font-label text-on-surface-variant">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">home</span>
+            <span data-i18n="brand.name">ديار</span>
+            <span>/</span>
+            <span class="text-primary" data-i18n="dashboard.breadcrumb">لوحة التحكم التنفيذية</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-0.5">
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-primary" data-i18n="dashboard.welcome">مرحباً، م. محمد فوزي — لوحة التحكم التنفيذية</h1>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant" data-i18n="dashboard.subtitle">نظرة شاملة على الأداء المالي، تقدم المشاريع، ومؤشرات الجودة والمبيعات</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select id="filter-date-range" aria-label="Date Range" class="rounded-full border border-outline-variant bg-surface px-4 py-2 text-body-sm text-on-surface focus:border-accent focus:ring-1 focus:ring-accent">
+                <option value="q4" data-i18n="filters.q4">الربع الرابع 2026</option>
+                <option value="ytd" data-i18n="filters.ytd">منذ بداية العام 2026</option>
+                <option value="month" data-i18n="filters.month">ديسمبر 2026</option>
+              </select>
+              <select id="filter-project" aria-label="Project Filter" class="rounded-full border border-outline-variant bg-surface px-4 py-2 text-body-sm text-on-surface focus:border-accent focus:ring-1 focus:ring-accent">
+                <option value="all" data-i18n="filters.allProjects">جميع المشاريع (12)</option>
+                <option value="mivida">فيلا ميفيدا 42</option>
+                <option value="palmhills">بالم هيلز 18</option>
+                <option value="newcapital">برج العاصمة الإدارية B</option>
+              </select>
+              <button id="export-report-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary hover:bg-secondary font-label text-label-md transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">download</span>
+                <span data-design-text-token="label-md" data-i18n="dashboard.exportReport">عرض التقرير</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Primary KPI Cards Grid: Row 1 (4 cards) + Row 2 (2 wide summary cards) -->
+        <section id="kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Executive KPIs">
+          <!-- Rendered dynamically by JS -->
+        </section>
+
+        <!-- Analytics Row: Planned vs Actual & Cash Flow (7 cols) + Pending Executive Approvals (5 cols) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <!-- Financial & Cash Flow Analytics (7 cols) -->
+          <article class="lg:col-span-7 bg-surface border border-outline-variant rounded-md p-card-pad shadow-sm flex flex-col gap-4">
+            <header class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-primary" data-i18n="charts.financialTitle">المصروفات المخططة مقابل الفعلية والتدفق النقدي</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-i18n="charts.financialSub">مقارنة شهرية بالمليون جنيه مصري (ج.م)</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-0.5 text-label-sm font-label">
+                  <button type="button" class="px-2.5 py-1 rounded-full text-on-surface-variant hover:text-primary">3M</button>
+                  <button type="button" class="px-2.5 py-1 rounded-full bg-accent text-on-accent">6M</button>
+                  <button type="button" class="px-2.5 py-1 rounded-full text-on-surface-variant hover:text-primary">12M</button>
+                </div>
+                <div class="flex items-center gap-3 text-label-md font-label">
+                  <span class="inline-flex items-center gap-1.5 text-on-surface"><span class="w-2.5 h-2.5 rounded-full bg-primary"></span><span data-i18n="charts.planned">المخطط</span></span>
+                  <span class="inline-flex items-center gap-1.5 text-on-surface"><span class="w-2.5 h-2.5 rounded-full bg-accent"></span><span data-i18n="charts.actual">الفعلي</span></span>
+                </div>
+              </div>
+            </header>
+
+            <!-- Crisp Bar Comparison Chart with Y-Axis -->
+            <div class="w-full pt-2 flex gap-3">
+              <div class="flex flex-col justify-between text-label-sm font-mono text-on-surface-variant pb-7 select-none">
+                <span>20M</span>
+                <span>15M</span>
+                <span>10M</span>
+                <span>5M</span>
+                <span>0</span>
+              </div>
+              <div class="flex-1">
+                <div id="financial-chart-container" class="w-full h-56 flex items-end justify-between gap-3 border-b border-outline-variant pb-2 px-2">
+                  <!-- Rendered by JS -->
+                </div>
+                <div id="financial-chart-labels" class="w-full flex items-center justify-between gap-3 pt-2 px-2 text-label-md text-on-surface-variant">
+                  <!-- Rendered by JS -->
+                </div>
+              </div>
+            </div>
+
+            <!-- AR / AP Summary Strip -->
+            <div class="grid grid-cols-2 gap-4 pt-3 border-t border-outline-variant">
+              <div class="flex items-center justify-between bg-surface-container-low border border-outline-variant/40 rounded p-3">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-i18n="charts.ar">حسابات القبض (العملاء)</span>
+                <span id="ar-value" data-design-text-token="title-md" class="font-headline text-title-md text-primary tabular-nums">18,420,000 ج.م</span>
+              </div>
+              <div class="flex items-center justify-between bg-surface-container-low border border-outline-variant/40 rounded p-3">
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-i18n="charts.ap">حسابات الدفع (الموردين والمقاولين)</span>
+                <span id="ap-value" data-design-text-token="title-md" class="font-headline text-title-md text-on-danger-container tabular-nums">7,150,000 ج.م</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Pending Executive Approvals (5 cols) -->
+          <article class="lg:col-span-5 bg-surface border border-outline-variant rounded-md p-card-pad shadow-sm flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant/40">
+              <div>
+                <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-primary" data-i18n="approvals.title">اعتمادات الإدارة التنفيذية المعلقة</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-i18n="approvals.subtitle">أوامر تغيير، مستخلصات مقاولين، وميزانيات</p>
+              </div>
+              <span id="pending-approvals-badge" class="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-warning-container text-on-warning-container font-label text-label-md tabular-nums">3</span>
+            </header>
+
+            <div id="approvals-list" class="flex flex-col gap-3 flex-1">
+              <!-- Rendered dynamically by JS -->
+            </div>
+          </article>
+        </section>
+
+        <!-- 3-Column Analytics Strip (QC + Sales + Revenue Donut) -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- QC Analytics -->
+          <article class="bg-surface border border-outline-variant rounded-md p-card-pad shadow-sm flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-primary" data-i18n="qc.title">تحليلات مراقبة الجودة (QC)</h2>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap">
+                <span data-i18n="qc.avgTime">4.2 ساعة</span>
+              </span>
+            </header>
+            <div id="qc-metrics-grid" class="grid grid-cols-2 gap-2.5">
+              <!-- Rendered by JS -->
+            </div>
+          </article>
+
+          <!-- Sales Analytics -->
+          <article class="bg-surface border border-outline-variant rounded-md p-card-pad shadow-sm flex flex-col gap-4">
+            <header class="flex items-center justify-between gap-2">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-primary" data-i18n="sales.title">تحليلات المبيعات</h2>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums whitespace-nowrap">
+                <span data-i18n="sales.conversion">26.7%</span>
+              </span>
+            </header>
+            <div id="sales-metrics-grid" class="grid grid-cols-2 gap-2.5">
+              <!-- Rendered by JS -->
+            </div>
+          </article>
+
+          <!-- Contract Breakdown Donut Chart -->
+          <article class="bg-surface border border-outline-variant rounded-md p-card-pad shadow-sm flex flex-col justify-between gap-4">
+            <header class="flex items-center justify-between">
+              <h2 data-design-text-token="title-md" class="font-headline text-title-md text-primary" data-i18n="donut.title">توزيع التعاقدات حسب القطاع</h2>
+            </header>
+            <div class="flex items-center justify-between gap-4 my-auto">
+              <div class="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 36 36" class="w-full h-full -rotate-90">
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#ECEEF2" stroke-width="4.5"></circle>
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#C8191E" stroke-width="4.5" stroke-dasharray="52 100" stroke-linecap="round"></circle>
+                  <circle cx="18" cy="18" r="14" fill="none" stroke="#121417" stroke-width="4.5" stroke-dasharray="30 100" stroke-dashoffset="-55" stroke-linecap="round"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span class="font-headline text-title-md text-primary tabular-nums">148.5M</span>
+                  <span class="font-label text-label-sm text-on-surface-variant" data-i18n="currency">ج.م</span>
+                </div>
+              </div>
+              <div class="flex flex-col gap-2.5 flex-1 text-body-sm font-body">
+                <div class="flex items-center justify-between"><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-accent"></span><span data-i18n="donut.residential">تشطيبات سكنية</span></span><span class="font-label tabular-nums">52%</span></div>
+                <div class="flex items-center justify-between"><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-primary"></span><span data-i18n="donut.commercial">مشاريع تجارية</span></span><span class="font-label tabular-nums">30%</span></div>
+                <div class="flex items-center justify-between"><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-surface-container-high"></span><span data-i18n="donut.admin">مكاتب إدارية</span></span><span class="font-label tabular-nums">18%</span></div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Project Performance Table -->
+        <section class="bg-surface border border-outline-variant rounded-md overflow-hidden">
+          <header class="p-card-pad border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 data-design-text-token="title-lg" class="font-headline text-title-lg text-primary" data-i18n="projectsTable.title">أداء المشاريع النشطة</h2>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant" data-i18n="projectsTable.subtitle">مقارنة قيمة التعاقد، التكلفة الفعلية، والربحية المتوقعة</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="project-table-search" type="search" data-i18n-placeholder="projectsTable.search" placeholder="تصفية المشاريع..." class="rounded border border-outline-variant bg-surface-subtle px-3 py-1.5 text-body-sm text-on-surface placeholder:text-outline focus:border-accent focus:ring-1 focus:ring-accent">
+            </div>
+          </header>
+          <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse">
+              <thead class="bg-surface-container-low border-b border-outline-variant">
+                <tr id="projects-table-head">
+                  <!-- Rendered by JS -->
+                </tr>
+              </thead>
+              <tbody id="projects-table-body" class="divide-y divide-outline-variant">
+                <!-- Rendered by JS -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-6 end-6 z-50 bg-primary text-on-primary px-4 py-3 rounded-md shadow-lg flex items-center gap-2.5 text-label-md font-label">
+    <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">check_circle</span>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY_LANG = 'dyar_lang';
+      const STORAGE_KEY_ROLE = 'dyar_role';
+
+      let currentLang = 'ar';
+      let currentRole = 'ceo';
+      try {
+        const savedLang = localStorage.getItem(STORAGE_KEY_LANG);
+        if (savedLang === 'en' || savedLang === 'ar') currentLang = savedLang;
+        const savedRole = localStorage.getItem(STORAGE_KEY_ROLE);
+        if (savedRole) currentRole = savedRole;
+      } catch (e) {}
+
+      const TRANSLATIONS = {
+        ar: {
+          brand: { name: 'ديار', subtitle: 'إدارة الإنشاءات والتشطيبات' },
+          shell: { fullAccess: 'صلاحية كاملة', limitedAccess: 'صلاحية مخصصة' },
+          topbar: {
+            searchPlaceholder: 'ابحث في العملاء، المشاريع، طلبات الاستلام، أوامر الشراء...',
+            quickCreate: 'إنشاء سريع',
+            langSwitch: 'English'
+          },
+          user: { name: 'م. محمد فوزي' },
+          dashboard: {
+            breadcrumb: 'ديار / لوحة التحكم التنفيذية',
+            welcome: 'مرحباً، م. محمد فوزي — لوحة التحكم التنفيذية',
+            subtitle: 'نظرة شاملة على الأداء المالي، تقدم المشاريع، ومؤشرات الجودة والمبيعات',
+            exportReport: 'عرض التقرير'
+          },
+          filters: {
+            q4: 'الربع الرابع 2026',
+            ytd: 'منذ بداية العام 2026',
+            month: 'ديسمبر 2026',
+            allProjects: 'جميع المشاريع (12)'
+          },
+          charts: {
+            financialTitle: 'المصروفات المخططة مقابل الفعلية والتدفق النقدي',
+            financialSub: 'مقارنة شهرية بالمليون جنيه مصري (ج.م)',
+            planned: 'المخطط',
+            actual: 'الفعلي',
+            ar: 'حسابات القبض (العملاء)',
+            ap: 'حسابات الدفع (الموردين والمقاولين)'
+          },
+          donut: {
+            title: 'توزيع التعاقدات حسب القطاع',
+            residential: 'تشطيبات سكنية',
+            commercial: 'مشاريع تجارية',
+            admin: 'مكاتب إدارية'
+          },
+          approvals: {
+            title: 'اعتمادات الإدارة التنفيذية المعلقة',
+            subtitle: 'أوامر تغيير، مستخلصات مقاولين، وميزانيات',
+            approve: 'اعتماد',
+            modify: 'اعتماد بتعديل',
+            reject: 'رفض بتعديل',
+            info: 'طلب معلومات',
+            empty: 'لا توجد اعتمادات معلقة حالياً'
+          },
+          qc: {
+            title: 'تحليلات مراقبة الجودة (QC)',
+            avgTime: 'متوسط الاعتماد: 4.2 ساعة',
+            totalIrs: 'إجمالي طلبات الاستلام',
+            pending: 'قيد الانتظار',
+            approved: 'معتمد',
+            rejected: 'مرفوض',
+            reinspections: 'إعادة استلام',
+            rejectionRate: 'نسبة الرفض'
+          },
+          sales: {
+            title: 'تحليلات المبيعات وخط الأنابيب',
+            conversion: 'معدل التحويل: 26.7%',
+            newLeads: 'عملاء جدد',
+            scheduledVisits: 'معاينات مجدولة',
+            completedVisits: 'معاينات مكتملة',
+            quotationsSent: 'عروض أسعار مرسلة',
+            contractsWon: 'عقود مبرمة',
+            pipelineValue: 'قيمة الفرص'
+          },
+          projectsTable: {
+            title: 'أداء المشاريع النشطة',
+            subtitle: 'مقارنة قيمة التعاقد، التكلفة الفعلية، والربحية المتوقعة',
+            search: 'تصفية المشاريع...',
+            cols: ['المشروع', 'العميل', 'مدير المشروع', 'قيمة التعاقد', 'التكلفة الفعلية', 'الربح الفعلي', 'نسبة الإنجاز', 'الحالة', 'تاريخ التسليم']
+          },
+          currency: 'ج.م',
+          toastExport: 'تم تجهيز وتصدير التقرير التنفيذي بنجاح',
+          toastApproved: 'تم تسجيل القرار بنجاح:'
+        },
+        en: {
+          brand: { name: 'DYAR', subtitle: 'Construction & Finishing ERP' },
+          shell: { fullAccess: 'Full Access', limitedAccess: 'Role Scoped' },
+          topbar: {
+            searchPlaceholder: 'Search clients, projects, IRs, purchase orders...',
+            quickCreate: 'Quick Create',
+            langSwitch: 'العربية'
+          },
+          user: { name: 'Eng. Mohamed Fawzy' },
+          dashboard: {
+            breadcrumb: 'DYAR / Executive Dashboard',
+            welcome: 'Welcome, Eng. Mohamed Fawzy — Executive Dashboard',
+            subtitle: 'Enterprise overview of financial performance, site progress, QC, and sales pipeline',
+            exportReport: 'Export Report'
+          },
+          filters: {
+            q4: 'Q4 2026',
+            ytd: 'Year to Date 2026',
+            month: 'December 2026',
+            allProjects: 'All Projects (12)'
+          },
+          charts: {
+            financialTitle: 'Planned vs Actual Expenses & Cash Flow',
+            financialSub: 'Monthly comparison in Million EGP',
+            planned: 'Planned',
+            actual: 'Actual',
+            ar: 'Accounts Receivable',
+            ap: 'Accounts Payable'
+          },
+          donut: {
+            title: 'Contracts by Sector',
+            residential: 'Residential Finishing',
+            commercial: 'Commercial Projects',
+            admin: 'Admin Offices'
+          },
+          approvals: {
+            title: 'Pending Executive Approvals',
+            subtitle: 'Variation orders, contractor settlements & budgets',
+            approve: 'Approve',
+            modify: 'Approve w/ Mod',
+            reject: 'Reject w/ Mod',
+            info: 'Request Info',
+            empty: 'All executive approvals are up to date'
+          },
+          qc: {
+            title: 'Quality Control (QC) Analytics',
+            avgTime: 'Avg Approval: 4.2 hrs',
+            totalIrs: 'Total IRs',
+            pending: 'Pending',
+            approved: 'Approved',
+            rejected: 'Rejected',
+            reinspections: 'Re-inspections',
+            rejectionRate: 'Rejection Rate'
+          },
+          sales: {
+            title: 'Sales & Pipeline Analytics',
+            conversion: 'Conversion Rate: 26.7%',
+            newLeads: 'New Leads',
+            scheduledVisits: 'Scheduled Visits',
+            completedVisits: 'Completed Visits',
+            quotationsSent: 'Quotations Sent',
+            contractsWon: 'Contracts Won',
+            pipelineValue: 'Pipeline Value'
+          },
+          projectsTable: {
+            title: 'Active Project Performance',
+            subtitle: 'Contract value, actual cost, profitability, and delivery schedule',
+            search: 'Filter projects...',
+            cols: ['Project', 'Client', 'Project Manager', 'Contract Value', 'Actual Cost', 'Actual Profit', 'Completion', 'Status', 'Deadline']
+          },
+          currency: 'EGP',
+          toastExport: 'Executive report generated and ready for export',
+          toastApproved: 'Executive decision recorded:'
+        }
+      };
+
+      const ROLES = [
+        { id: 'ceo', ar: 'الرئيس التنفيذي', en: 'CEO' },
+        { id: 'superadmin', ar: 'الحساب الرئيسي', en: 'Main Account' },
+        { id: 'sales_mgr', ar: 'مدير المبيعات', en: 'Sales Manager' },
+        { id: 'tech_mgr', ar: 'مدير المكتب الفني', en: 'Technical Office Mgr' },
+        { id: 'qc_mgr', ar: 'مدير مراقبة الجودة', en: 'QC Manager' },
+        { id: 'pm', ar: 'مدير مشروع', en: 'Project Manager' },
+        { id: 'site_eng', ar: 'مهندس موقع', en: 'Site Engineer' },
+        { id: 'finance_mgr', ar: 'المدير المالي', en: 'Finance Manager' }
+      ];
+
+      const NAV_MODULES = [
+        { id: 'overview', icon: 'dashboard', ar: 'نظرة عامة', en: 'Overview', active: true, roles: ['all'] },
+        { id: 'sales', icon: 'trending_up', ar: 'المبيعات وإدارة العملاء', en: 'Sales & CRM', roles: ['ceo', 'superadmin', 'sales_mgr'] },
+        { id: 'tech', icon: 'architecture', ar: 'المكتب الفني', en: 'Technical Office', roles: ['ceo', 'superadmin', 'tech_mgr', 'pm'] },
+        { id: 'qc', icon: 'verified', ar: 'مراقبة الجودة (QC)', en: 'Quality Control', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
+        { id: 'projects', icon: 'apartment', ar: 'المشاريع والمواقع', en: 'Projects & Sites', roles: ['ceo', 'superadmin', 'pm', 'site_eng'] },
+        { id: 'portal', icon: 'co_present', ar: 'بوابة العميل', en: 'Client Portal', roles: ['ceo', 'superadmin', 'sales_mgr'] },
+        { id: 'procurement', icon: 'shopping_cart', ar: 'المشتريات', en: 'Procurement', roles: ['ceo', 'superadmin', 'finance_mgr'] },
+        { id: 'warehouse', icon: 'warehouse', ar: 'المخازن', en: 'Warehouses', roles: ['ceo', 'superadmin', 'pm'] },
+        { id: 'contractors', icon: 'engineering', ar: 'المقاولين', en: 'Contractors', roles: ['ceo', 'superadmin', 'pm', 'qc_mgr', 'finance_mgr'] },
+        { id: 'accounting', icon: 'account_balance', ar: 'المحاسبة والمالية', en: 'Accounting & Finance', roles: ['ceo', 'superadmin', 'finance_mgr'] },
+        { id: 'hr', icon: 'groups', ar: 'الموارد البشرية', en: 'HR & Employees', roles: ['ceo', 'superadmin'] },
+        { id: 'ai', icon: 'auto_awesome', ar: 'الذكاء الاصطناعي والأتمتة', en: 'AI & Automation', roles: ['ceo', 'superadmin'] },
+        { id: 'reports', icon: 'analytics', ar: 'التقارير والتحليلات', en: 'Reports & Analytics', roles: ['ceo', 'superadmin', 'finance_mgr'] },
+        { id: 'tasks', icon: 'calendar_month', ar: 'المهام والتقويم', en: 'Tasks & Calendar', roles: ['all'] },
+        { id: 'settings', icon: 'settings', ar: 'الإعدادات', en: 'Settings', roles: ['ceo', 'superadmin'] }
+      ];
+
+      const KPI_DATA = [
+        { key: 'contract', ar: 'إجمالي قيمة التعاقدات', en: 'Total Contract Value', val: 148500000, isCurrency: true, icon: 'contract', tone: 'accent', trendAr: '▲ +12.4% عن الربع السابق', trendEn: '▲ +12.4% vs last quarter', trendUp: true },
+        { key: 'collected', ar: 'إجمالي المتحصلات', en: 'Collected Payments', val: 94200000, isCurrency: true, icon: 'payments', tone: 'success', trendAr: '▲ +8.2% نسبة التحصيل 63%', trendEn: '▲ +8.2% (63% collected)', trendUp: true },
+        { key: 'outstanding', ar: 'مستحقات لدى العملاء', en: 'Outstanding Payments', val: 54300000, isCurrency: true, icon: 'pending_actions', tone: 'warning', trendAr: '▼ -3.1% عن الشهر الماضي', trendEn: '▼ -3.1% vs last month', trendUp: false },
+        { key: 'expenses', ar: 'المصروفات الفعلية', en: 'Actual Expenses', val: 71800000, isCurrency: true, icon: 'receipt_long', tone: 'info', trendAr: '▲ +4.5% ضمن الميزانية', trendEn: '▲ +4.5% within budget', trendUp: true },
+        { key: 'actProfit', wide: true, ar: 'الربح الفعلي المحقق', en: 'Actual Realized Profit', val: 22400000, isCurrency: true, icon: 'trending_up', tone: 'success', trendAr: 'الربح المتوقع: 34,200,000 ج.م • هامش ربح 23.8%', trendEn: 'Expected Profit: 34,200,000 EGP • 23.8% Margin', trendUp: true },
+        { key: 'activeProj', wide: true, ar: 'المشاريع النشطة والتشغيل', en: 'Active Projects & Operations', val: 12, isCurrency: false, icon: 'apartment', tone: 'accent', trendAr: '2 مشاريع متأخرة • 3 اعتمادات معلقة • نسبة رفض الجودة 8.5%', trendEn: '2 Delayed • 3 Pending Approvals • QC Rejection 8.5%', trendUp: true }
+      ];
+
+      const MONTHLY_CHART = [
+        { ar: 'يوليو', en: 'Jul', planned: 11.2, actual: 10.6 },
+        { ar: 'أغسطس', en: 'Aug', planned: 12.8, actual: 12.1 },
+        { ar: 'سبتمبر', en: 'Sep', planned: 14.0, actual: 14.8 },
+        { ar: 'أكتوبر', en: 'Oct', planned: 13.5, actual: 12.9 },
+        { ar: 'نوفمبر', en: 'Nov', planned: 15.2, actual: 14.4 },
+        { ar: 'ديسمبر', en: 'Dec', planned: 16.0, actual: 15.1 }
+      ];
+
+      let APPROVALS_DATA = [
+        {
+          id: 'VO-104',
+          arTitle: 'أمر تغيير #VO-104 — فيلا ميفيدا 42',
+          enTitle: 'Variation Order #VO-104 — Mivida Villa 42',
+          arDesc: 'توريد وتركيب رخام كرارة إضافي لبهو الاستقبال',
+          enDesc: 'Additional Carrara marble cladding for reception hall',
+          amount: 485000
+        },
+        {
+          id: 'STL-089',
+          arTitle: 'مستخلص مقاول #STL-089 — شركة الأهرام',
+          enTitle: 'Settlement #STL-089 — Al-Ahram Marble',
+          arDesc: 'مستخلص أعمال الجبس بورد الدور الأول (معتمد QC)',
+          enDesc: 'First floor gypsum board works (QC Approved)',
+          amount: 312000
+        },
+        {
+          id: 'PO-219',
+          arTitle: 'أمر شراء #PO-219 — كابلات السويدي',
+          enTitle: 'Purchase Order #PO-219 — Elsewedy Cables',
+          arDesc: 'توريد كابلات كهرباء رئيسية — برج العاصمة B',
+          enDesc: 'Main power cables supply — New Capital Tower B',
+          amount: 890000
+        }
+      ];
+
+      const PROJECTS_DATA = [
+        { id: 'PRJ-01', arName: 'فيلا ميفيدا 42 — التجمع الخامس', enName: 'Mivida Villa 42 — Fifth Settlement', arClient: 'د. طارق المصري', enClient: 'Dr. Tarek El-Masry', arPm: 'م. أحمد سليم', enPm: 'Eng. Ahmed Selim', contract: 12450000, cost: 8120000, profit: 2980000, completion: 78, status: 'onTrack', deadline: '2027-02-15' },
+        { id: 'PRJ-02', arName: 'بالم هيلز 18 — الشيخ زايد', enName: 'Palm Hills 18 — Sheikh Zayed', arClient: 'م. هاني عزيز', enClient: 'Eng. Hani Aziz', arPm: 'م. سارة نبيل', enPm: 'Eng. Sara Nabil', contract: 16800000, cost: 11400000, profit: 3450000, completion: 74, status: 'onTrack', deadline: '2027-03-01' },
+        { id: 'PRJ-03', arName: 'برج العاصمة الإدارية B', enName: 'New Capital Tower B', arClient: 'شركة النيل للتطوير', enClient: 'Nile Developments', arPm: 'م. محمود فتحي', enPm: 'Eng. Mahmoud Fathy', contract: 42000000, cost: 26500000, profit: 8100000, completion: 52, status: 'delayed', deadline: '2027-06-30' },
+        { id: 'PRJ-04', arName: 'مرتفعات القطامية 7 — القاهرة الجديدة', enName: 'Katameya Heights 7 — New Cairo', arClient: 'أ. نادية الشريف', enClient: 'Ms. Nadia El-Sherif', arPm: 'م. أحمد سليم', enPm: 'Eng. Ahmed Selim', contract: 19200000, cost: 14100000, profit: 3820000, completion: 86, status: 'onTrack', deadline: '2027-01-20' },
+        { id: 'PRJ-05', arName: 'مول زايد التجاري — 6 أكتوبر', enName: 'Zayed Commercial Mall — 6th of October', arClient: 'مجموعة الدلتا', enClient: 'Delta Group', arPm: 'م. عمر حسن', enPm: 'Eng. Omar Hassan', contract: 28500000, cost: 18900000, profit: 4950000, completion: 61, status: 'atRisk', deadline: '2027-04-10' }
+      ];
+
+      const SEARCH_INDEX = [
+        { typeAr: 'عميل', typeEn: 'Client', ar: 'د. طارق المصري — ميفيدا', en: 'Dr. Tarek El-Masry — Mivida' },
+        { typeAr: 'مشروع', typeEn: 'Project', ar: 'برج العاصمة الإدارية B', en: 'New Capital Tower B' },
+        { typeAr: 'طلب استلام', typeEn: 'Inspection Request', ar: 'IR-2026-0842 — أعمال الجبس بورد', en: 'IR-2026-0842 — Gypsum Board' },
+        { typeAr: 'أمر شراء', typeEn: 'Purchase Order', ar: 'PO-219 — كابلات السويدي', en: 'PO-219 — Elsewedy Cables' },
+        { typeAr: 'مقاول', typeEn: 'Contractor', ar: 'شركة الأهرام للرخام', en: 'Al-Ahram Marble Co.' }
+      ];
+
+      function fmtNum(val) {
+        return new Intl.NumberFormat(currentLang === 'ar' ? 'ar-EG' : 'en-US').format(val);
+      }
+
+      function fmtCurrency(val) {
+        const cur = TRANSLATIONS[currentLang].currency;
+        return `${fmtNum(val)} ${cur}`;
+      }
+
+      function fmtDate(iso) {
+        const d = new Date(iso);
+        return new Intl.DateTimeFormat(currentLang === 'ar' ? 'ar-EG' : 'en-US', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric'
+        }).format(d);
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.classList.remove('hidden');
+        setTimeout(() => toast.classList.add('hidden'), 2800);
+      }
+
+      function applyTranslations() {
+        const t = TRANSLATIONS[currentLang];
+        document.documentElement.lang = currentLang;
+        document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('lang-switcher-label').textContent = t.topbar.langSwitch;
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const path = el.getAttribute('data-i18n').split('.');
+          let val = t;
+          for (const k of path) val = val?.[k];
+          if (typeof val === 'string') el.textContent = val;
+        });
+
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+          const path = el.getAttribute('data-i18n-placeholder').split('.');
+          let val = t;
+          for (const k of path) val = val?.[k];
+          if (typeof val === 'string') el.setAttribute('placeholder', val);
+        });
+
+        renderRoles();
+        renderSidebar();
+        renderKPIs();
+        renderFinancialChart();
+        renderApprovals();
+        renderQCSales();
+        renderProjectsTable();
+      }
+
+      function renderRoles() {
+        const select = document.getElementById('role-switcher');
+        select.innerHTML = ROLES.map(r =>
+          `<option value="${r.id}" ${r.id === currentRole ? 'selected' : ''}>${currentLang === 'ar' ? r.ar : r.en}</option>`
+        ).join('');
+        const activeRole = ROLES.find(r => r.id === currentRole) || ROLES[0];
+        const roleLabel = currentLang === 'ar' ? activeRole.ar : activeRole.en;
+        document.getElementById('sidebar-role-name').textContent = roleLabel;
+        document.getElementById('topbar-role-label').textContent = roleLabel;
+      }
+
+      function renderSidebar() {
+        const nav = document.getElementById('sidebar-nav');
+        nav.innerHTML = NAV_MODULES.filter(m => m.roles.includes('all') || m.roles.includes(currentRole)).map(m => {
+          const activeCls = m.active
+            ? 'bg-accent text-on-accent font-semibold'
+            : 'text-on-primary/80 hover:bg-secondary hover:text-on-primary';
+          return `
+            <a href="#${m.id}" class="flex items-center gap-3 px-3 py-2 rounded transition-colors duration-state-change ${activeCls}">
+              <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">${m.icon}</span>
+              <span data-design-text-token="label-lg" class="sidebar-label font-label text-label-lg truncate">${currentLang === 'ar' ? m.ar : m.en}</span>
+            </a>
+          `;
+        }).join('');
+      }
+
+      function renderKPIs() {
+        const grid = document.getElementById('kpi-grid');
+        grid.innerHTML = KPI_DATA.map(k => {
+          let formatted = fmtNum(k.val);
+          if (k.isCurrency) formatted = fmtCurrency(k.val);
+          if (k.isPercent) formatted = `${fmtNum(k.val)}%`;
+
+          const toneMap = {
+            accent: 'bg-accent-container text-on-accent-container',
+            success: 'bg-success-container text-on-success-container',
+            warning: 'bg-warning-container text-on-warning-container',
+            danger: 'bg-danger-container text-on-danger-container',
+            info: 'bg-info-container text-on-info-container'
+          };
+
+          const colSpan = k.wide ? 'sm:col-span-2 lg:col-span-2' : '';
+          const trendText = currentLang === 'ar' ? k.trendAr : k.trendEn;
+          const trendColor = k.wide ? 'text-on-surface-variant' : (k.trendUp ? 'text-on-success-container' : 'text-accent');
+
+          return `
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="${colSpan} bg-surface border border-outline-variant rounded-md p-4 shadow-sm flex flex-col justify-between gap-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">${currentLang === 'ar' ? k.ar : k.en}</span>
+                <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${toneMap[k.tone]}">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${k.icon}</span>
+                </span>
+              </div>
+              <p data-design-text-token="title-lg" class="font-headline text-title-lg text-primary tabular-nums">${formatted}</p>
+              <p class="font-label text-label-sm ${trendColor} truncate">${trendText}</p>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderFinancialChart() {
+        const container = document.getElementById('financial-chart-container');
+        const labels = document.getElementById('financial-chart-labels');
+        const maxVal = 18;
+        container.innerHTML = MONTHLY_CHART.map(item => {
+          const hPlanned = Math.round((item.planned / maxVal) * 100);
+          const hActual = Math.round((item.actual / maxVal) * 100);
+          return `
+            <div class="flex-1 h-full flex items-end justify-center gap-1.5 group">
+              <div class="w-5 sm:w-6 bg-primary rounded-t transition-all duration-state-change" style="height: ${hPlanned}%" title="${item.planned}M"></div>
+              <div class="w-5 sm:w-6 bg-accent rounded-t transition-all duration-state-change" style="height: ${hActual}%" title="${item.actual}M"></div>
+            </div>
+          `;
+        }).join('');
+        labels.innerHTML = MONTHLY_CHART.map(item =>
+          `<div class="flex-1 text-center font-label text-label-md">${currentLang === 'ar' ? item.ar : item.en}</div>`
+        ).join('');
+
+        document.getElementById('ar-value').textContent = fmtCurrency(18420000);
+        document.getElementById('ap-value').textContent = fmtCurrency(7150000);
+      }
+
+      function renderApprovals() {
+        const t = TRANSLATIONS[currentLang].approvals;
+        const list = document.getElementById('approvals-list');
+        document.getElementById('pending-approvals-badge').textContent = fmtNum(APPROVALS_DATA.length);
+
+        if (APPROVALS_DATA.length === 0) {
+          list.innerHTML = `
+            <div class="flex-1 flex flex-col items-center justify-center py-8 text-center text-on-surface-variant gap-2">
+              <span class="material-symbols-outlined text-[32px] text-success" aria-hidden="true">task_alt</span>
+              <span class="font-body text-body-md">${t.empty}</span>
+            </div>
+          `;
+          return;
+        }
+
+        list.innerHTML = APPROVALS_DATA.map(a => `
+          <div class="border border-outline-variant rounded p-3 bg-surface-container-low flex flex-col gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 data-design-text-token="label-lg" class="font-label text-label-lg text-primary">${currentLang === 'ar' ? a.arTitle : a.enTitle}</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">${currentLang === 'ar' ? a.arDesc : a.enDesc}</p>
+              </div>
+              <span data-design-text-token="label-md" class="font-mono text-mono-sm text-primary tabular-nums shrink-0">${fmtCurrency(a.amount)}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <button type="button" onclick="window.handleApproval('${a.id}', 'approve')" class="px-2.5 py-1 rounded bg-success-container text-on-success-container font-label text-label-sm hover:opacity-90">${t.approve}</button>
+              <button type="button" onclick="window.handleApproval('${a.id}', 'modify')" class="px-2.5 py-1 rounded bg-info-container text-on-info-container font-label text-label-sm hover:opacity-90">${t.modify}</button>
+              <button type="button" onclick="window.handleApproval('${a.id}', 'reject')" class="px-2.5 py-1 rounded bg-danger-container text-on-danger-container font-label text-label-sm hover:opacity-90">${t.reject}</button>
+              <button type="button" onclick="window.handleApproval('${a.id}', 'info')" class="px-2.5 py-1 rounded bg-surface border border-outline-variant text-on-surface font-label text-label-sm hover:bg-surface-container">${t.info}</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      window.handleApproval = function (id, action) {
+        APPROVALS_DATA = APPROVALS_DATA.filter(item => item.id !== id);
+        renderApprovals();
+        showToast(`${TRANSLATIONS[currentLang].toastApproved} ${id}`);
+      };
+
+      function renderQCSales() {
+        const qcT = TRANSLATIONS[currentLang].qc;
+        const salesT = TRANSLATIONS[currentLang].sales;
+        const qcItems = [
+          { label: qcT.totalIrs, val: fmtNum(142), tone: 'text-primary' },
+          { label: qcT.pending, val: fmtNum(14), tone: 'text-on-warning-container' },
+          { label: qcT.approved, val: fmtNum(108), tone: 'text-on-success-container' },
+          { label: qcT.rejected, val: fmtNum(12), tone: 'text-on-danger-container' },
+          { label: qcT.reinspections, val: fmtNum(8), tone: 'text-on-info-container' },
+          { label: qcT.rejectionRate, val: `${fmtNum(8.5)}%`, tone: 'text-on-danger-container' }
+        ];
+        document.getElementById('qc-metrics-grid').innerHTML = qcItems.map(i => `
+          <div class="bg-surface-container-low rounded p-3 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-variant">${i.label}</span>
+            <span class="font-headline text-title-lg tabular-nums ${i.tone}">${i.val}</span>
+          </div>
+        `).join('');
+
+        const salesItems = [
+          { label: salesT.newLeads, val: fmtNum(15), tone: 'text-primary' },
+          { label: salesT.scheduledVisits, val: fmtNum(9), tone: 'text-on-info-container' },
+          { label: salesT.completedVisits, val: fmtNum(11), tone: 'text-primary' },
+          { label: salesT.quotationsSent, val: fmtNum(8), tone: 'text-on-warning-container' },
+          { label: salesT.contractsWon, val: fmtNum(4), tone: 'text-on-success-container' },
+          { label: salesT.pipelineValue, val: fmtCurrency(38400000), tone: 'text-primary' }
+        ];
+        document.getElementById('sales-metrics-grid').innerHTML = salesItems.map(i => `
+          <div class="bg-surface-container-low rounded p-3 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-variant">${i.label}</span>
+            <span class="font-headline text-title-md tabular-nums ${i.tone}">${i.val}</span>
+          </div>
+        `).join('');
+      }
+
+      function renderProjectsTable() {
+        const t = TRANSLATIONS[currentLang].projectsTable;
+        const head = document.getElementById('projects-table-head');
+        head.innerHTML = t.cols.map(c =>
+          `<th scope="col" class="px-4 py-3 text-start font-label text-label-md text-on-surface-variant whitespace-nowrap">${c}</th>`
+        ).join('');
+
+        const query = (document.getElementById('project-table-search').value || '').toLowerCase();
+        const filtered = PROJECTS_DATA.filter(p =>
+          p.arName.toLowerCase().includes(query) ||
+          p.enName.toLowerCase().includes(query) ||
+          p.arClient.toLowerCase().includes(query) ||
+          p.enClient.toLowerCase().includes(query)
+        );
+
+        const statusLabels = {
+          onTrack: { ar: 'منتظم', en: 'On Track', cls: 'bg-success-container text-on-success-container' },
+          delayed: { ar: 'متأخر', en: 'Delayed', cls: 'bg-danger-container text-on-danger-container' },
+          atRisk: { ar: 'قيد المتابعة', en: 'At Risk', cls: 'bg-warning-container text-on-warning-container' }
+        };
+
+        document.getElementById('projects-table-body').innerHTML = filtered.map(p => {
+          const st = statusLabels[p.status];
+          return `
+            <tr class="hover:bg-surface-container-low transition-colors duration-state-change">
+              <td class="px-4 py-4 font-label text-label-lg text-primary">${currentLang === 'ar' ? p.arName : p.enName}</td>
+              <td class="px-4 py-4 font-body text-body-md text-on-surface whitespace-nowrap">${currentLang === 'ar' ? p.arClient : p.enClient}</td>
+              <td class="px-4 py-4 font-body text-body-md text-on-surface-variant whitespace-nowrap">${currentLang === 'ar' ? p.arPm : p.enPm}</td>
+              <td class="px-4 py-4 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">${fmtCurrency(p.contract)}</td>
+              <td class="px-4 py-4 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">${fmtCurrency(p.cost)}</td>
+              <td class="px-4 py-4 font-label text-label-md text-on-success-container tabular-nums whitespace-nowrap">${fmtCurrency(p.profit)}</td>
+              <td class="px-4 py-4 whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <div class="w-16 h-2 rounded-full bg-surface-container-high overflow-hidden">
+                    <div class="h-full bg-accent rounded-full" style="width: ${p.completion}%"></div>
+                  </div>
+                  <span class="font-label text-label-md tabular-nums text-on-surface">${fmtNum(p.completion)}%</span>
+                </div>
+              </td>
+              <td class="px-4 py-4 whitespace-nowrap">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-md whitespace-nowrap ${st.cls}">${currentLang === 'ar' ? st.ar : st.en}</span>
+              </td>
+              <td class="px-4 py-4 font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">${fmtDate(p.deadline)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Event Listeners
+      document.getElementById('lang-switcher-btn').addEventListener('click', () => {
+        currentLang = currentLang === 'ar' ? 'en' : 'ar';
+        try { localStorage.setItem(STORAGE_KEY_LANG, currentLang); } catch (e) {}
+        applyTranslations();
+      });
+
+      document.getElementById('role-switcher').addEventListener('change', (e) => {
+        currentRole = e.target.value;
+        try { localStorage.setItem(STORAGE_KEY_ROLE, currentRole); } catch (err) {}
+        renderRoles();
+        renderSidebar();
+      });
+
+      document.getElementById('toggle-sidebar-btn').addEventListener('click', () => {
+        const sb = document.getElementById('sidebar');
+        sb.classList.toggle('w-64');
+        sb.classList.toggle('w-20');
+        document.querySelectorAll('.sidebar-label').forEach(el => el.classList.toggle('hidden'));
+      });
+
+      document.getElementById('project-table-search').addEventListener('input', renderProjectsTable);
+
+      document.getElementById('export-report-btn').addEventListener('click', () => {
+        showToast(TRANSLATIONS[currentLang].toastExport);
+      });
+
+      const searchInput = document.getElementById('global-search-input');
+      const searchDropdown = document.getElementById('global-search-results');
+      searchInput.addEventListener('input', () => {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) {
+          searchDropdown.classList.add('hidden');
+          return;
+        }
+        const matches = SEARCH_INDEX.filter(item =>
+          item.ar.toLowerCase().includes(q) || item.en.toLowerCase().includes(q)
+        );
+        searchDropdown.innerHTML = matches.length
+          ? matches.map(m => `
+              <div class="px-3 py-2 rounded hover:bg-surface-container-low cursor-pointer flex items-center justify-between gap-2">
+                <span class="font-body text-body-md text-on-surface">${currentLang === 'ar' ? m.ar : m.en}</span>
+                <span class="px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm">${currentLang === 'ar' ? m.typeAr : m.typeEn}</span>
+              </div>
+            `).join('')
+          : `<div class="px-3 py-4 text-center text-body-sm text-on-surface-variant">${currentLang === 'ar' ? 'لا توجد نتائج مطابقة' : 'No matching records'}</div>`;
+        searchDropdown.classList.remove('hidden');
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!searchInput.contains(e.target) && !searchDropdown.contains(e.target)) {
+          searchDropdown.classList.add('hidden');
+        }
+      });
+
+      applyTranslations();
+    })();
+  </script>
+
+
+</body></html>

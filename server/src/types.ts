@@ -1,0 +1,194 @@
+export type LeadStatus = 'new' | 'visit' | 'drawings' | 'negotiation' | 'contracted';
+
+export interface LeadFollowUp {
+  id: string;
+  date: string;
+  arNote: string;
+  enNote: string;
+  byAr: string;
+  byEn: string;
+}
+
+export interface Lead {
+  id: string;
+  arName: string;
+  enName: string;
+  phone: string;
+  arLoc: string;
+  enLoc: string;
+  area: number;
+  arFinish: string;
+  enFinish: string;
+  arEmp: string;
+  enEmp: string;
+  status: LeadStatus;
+  followUp: string;
+  followUps?: LeadFollowUp[];
+}
+
+export interface DrawingRequest {
+  id: string;
+  leadId: string;
+  arClient: string;
+  enClient: string;
+  arLoc: string;
+  enLoc: string;
+  types: string[];
+  requestedAt: string;
+  status: 'pending' | 'in_review' | 'issued';
+}
+
+export interface ApprovalItem {
+  id: string;
+  arTitle: string;
+  enTitle: string;
+  arDesc: string;
+  enDesc: string;
+  amount: number;
+}
+
+export type ProjectStatus = 'onTrack' | 'delayed' | 'atRisk';
+
+export interface ProjectItem {
+  id: string;
+  arName: string;
+  enName: string;
+  arClient: string;
+  enClient: string;
+  arPm: string;
+  enPm: string;
+  contract: number;
+  cost: number;
+  profit: number;
+  completion: number;
+  status: ProjectStatus;
+  deadline: string;
+}
+
+export type IRStatus = 'pending' | 'approved' | 'comments' | 'rejected';
+export type CheckVal = 'pass' | 'fail' | 'na';
+
+export interface InspectionRequest {
+  id: string;
+  arProj: string;
+  enProj: string;
+  arItem: string;
+  enItem: string;
+  arEng: string;
+  enEng: string;
+  status: IRStatus;
+  signedScan: boolean;
+  drawingRef?: string;
+  snagReason?: string;
+  reinspectionDate?: string;
+  checklist: CheckVal[];
+}
+
+export type DeptId = 'site' | 'tech' | 'qc' | 'sales';
+
+export interface StaffMember {
+  id: string;
+  arName: string;
+  enName: string;
+  arTitle: string;
+  enTitle: string;
+  dept: DeptId;
+  arProj: string;
+  enProj: string;
+  status: 'active' | 'onLeave';
+  checkIn: string;
+  checkOut: string;
+  hours: number;
+  attStatus: 'present' | 'late';
+  basic: number;
+  siteAllow: number;
+  incentive: number;
+  bonus: number;
+  deduct: number;
+  payStatus: 'paid' | 'pending';
+  kpiAtt: number;
+  kpiQc: number;
+  kpiTask: number;
+}
+
+export interface TaskItem {
+  id: string;
+  arTitle: string;
+  enTitle: string;
+  empId: string;
+  arProj: string;
+  enProj: string;
+  deadline: string;
+  status: 'inProgress' | 'done';
+}
+
+export interface SnagItem {
+  id: string;
+  arTitle: string;
+  enTitle: string;
+  arProj: string;
+  enProj: string;
+  status: 'open' | 'resolved';
+  date: string;
+}
+
+export interface DailySiteReport {
+  id: string;
+  arProj: string;
+  enProj: string;
+  workers: number;
+  weather: string;
+  activities: string;
+  date: string;
+}
+
+export interface MaterialRequest {
+  id: string;
+  arProj: string;
+  enProj: string;
+  material: string;
+  qty: number;
+  date: string;
+  status: 'pending' | 'approved';
+}
+
+export type ModuleId =
+  | 'overview'
+  | 'sales'
+  | 'tech'
+  | 'qc'
+  | 'projects'
+  | 'field'
+  | 'portal'
+  | 'procurement'
+  | 'warehouse'
+  | 'contractors'
+  | 'accounting'
+  | 'hr'
+  | 'reports'
+  | 'tasks'
+  | 'settings';
+
+export interface NotificationItem {
+  id: string;
+  arText: string;
+  enText: string;
+  timeAr: string;
+  timeEn: string;
+  module: ModuleId;
+  read: boolean;
+}
+
+export interface DyarErpState {
+  approvals: ApprovalItem[];
+  projects: ProjectItem[];
+  leads: Lead[];
+  drawingRequests: DrawingRequest[];
+  irs: InspectionRequest[];
+  staff: StaffMember[];
+  tasks: TaskItem[];
+  snags: SnagItem[];
+  dailyReports: DailySiteReport[];
+  materialRequests: MaterialRequest[];
+  notifications: NotificationItem[];
+}

@@ -1,0 +1,610 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DYAR — HR, Engineers, Attendance, Payroll &amp; KPIs | الموارد البشرية والمهندسين</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="cd25895d332daa9c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#121417',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2229',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#1E2229',
+        'on-secondary': '#FFFFFF',
+        'accent': '#C8191E',
+        'on-accent': '#FFFFFF',
+        'accent-container': '#FCEAEA',
+        'on-accent-container': '#8F1115',
+        'background': '#F4F5F7',
+        'on-background': '#121417',
+        'surface': '#FFFFFF',
+        'on-surface': '#121417',
+        'surface-subtle': '#F4F5F7',
+        'on-surface-subtle': '#4B525E',
+        'surface-container-low': '#F8F9FA',
+        'surface-container': '#ECEEF2',
+        'surface-container-high': '#E2E5EA',
+        'on-surface-variant': '#565E6B',
+        'outline': '#1E2229',
+        'outline-variant': '#2B313B',
+        'success': '#16A36A',
+        'on-success': '#282828',
+        'success-container': '#E8F7F0',
+        'on-success-container': '#0F6E47',
+        'warning': '#E9A23B',
+        'on-warning': '#121417',
+        'warning-container': '#FDF4E6',
+        'on-warning-container': '#8A5608',
+        'danger': '#C8191E',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FCEAEA',
+        'on-danger-container': '#8F1115',
+        'info': '#3B7DDD',
+        'on-info': '#121417',
+        'info-container': '#ECF3FC',
+        'on-info-container': '#1F5A9C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+        'card-pad': '20px',
+      },
+      fontFamily: {
+        'display': ['"Cairo"', 'sans-serif'],
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"Cairo"', 'sans-serif'],
+        'label': ['"Cairo"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen w-full flex bg-background overflow-x-hidden">
+    <!-- Persistent Sidebar -->
+    <aside class="w-64 shrink-0 bg-primary text-on-primary min-h-screen flex flex-col border-e border-secondary">
+      <div class="h-16 px-4 flex items-center justify-between border-b border-secondary">
+        <div class="flex items-center gap-2.5">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCPyct9drDPvmnW3zV2Wax4U_BTnvMhjRL4NJfjLkJN66fa0XaP7DW52zVWcX1_ek_bueaXw-XBgOgNi_J-3Yc1Yxc3xUAFuId0G_eFi0ME0b-WejgAwt6Yr8IJ49iO6yStYmGV9f7yfJ6OMSQWuFZGrqVkX-lK5hLUlAbN_1E7BNHzjXjXlnB4ALlJXqebIUP2NEodurBHWHefaZIOIeNL9aeEeYK48wKo1ddZG4O-3oHZBj1Q8y9W_0w" alt="DYAR Logo" class="w-10 h-10 rounded object-cover border border-outline/40 shrink-0" data-stitch-original-src="b0fbb09c0a046bc2===../../uploads/image-9206d6.png">
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-primary leading-tight" data-i18n="brand.name">ديار</span>
+            <span class="font-label text-label-sm text-accent-container opacity-90" data-i18n="brand.subtitle">إدارة الإنشاءات والتشطيبات</span>
+          </div>
+        </div>
+      </div>
+
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto py-3 px-2.5 flex flex-col gap-1" aria-label="Main Navigation"></nav>
+
+      <div class="p-3 border-t border-secondary">
+        <div class="flex items-center gap-2.5 px-2 py-2 rounded bg-secondary/60">
+          <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">admin_panel_settings</span>
+          <div class="flex flex-col">
+            <span class="font-label text-label-md text-on-primary" data-i18n="role.name">الحساب الرئيسي (Admin)</span>
+            <span class="font-label text-label-sm text-on-primary/70" data-i18n="role.scope">إدارة الموارد البشرية والاعتمادات</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+      <!-- Topbar -->
+      <header class="h-16 bg-surface border-b border-outline-variant px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <div class="relative flex-1 max-w-md">
+          <span class="material-symbols-outlined text-[18px] text-outline absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+          <input id="hr-search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث باسم المهندس، القسم، أو المشروع..." class="w-full rounded border border-outline-variant bg-surface-subtle ps-9 pe-3 py-2 text-body-sm text-on-surface placeholder:text-outline focus:border-accent">
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button id="open-assign-task-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-accent text-on-accent font-label text-label-md hover:opacity-90">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_task</span>
+            <span data-i18n="actions.assignTask">تكليف بمهمة</span>
+          </button>
+
+          <button id="lang-switcher-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-md">
+            <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">translate</span>
+            <span id="lang-switcher-label">English</span>
+          </button>
+
+          <div class="flex items-center gap-2 ps-2 border-s border-outline-variant">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md font-bold">م.ف</div>
+            <div class="hidden xl:flex flex-col">
+              <span class="font-label text-label-md text-on-surface leading-tight">م. محمد فوزي</span>
+              <span class="font-label text-label-sm text-on-surface-variant" data-i18n="role.name">الحساب الرئيسي (Admin)</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Workspace -->
+      <main class="flex-1 p-page-margin pb-24 flex flex-col gap-section">
+        <!-- Page Header -->
+        <section class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <h1 class="font-headline text-headline-lg text-primary" data-i18n="pageTitle">إدارة الموارد البشرية والمهندسين (HR)</h1>
+            <p class="font-body text-body-md text-on-surface-variant" data-i18n="pageSub">دليل المهندسين، سجل الحضور والانصراف، مسيرات الرواتب، المهام، ومؤشرات الأداء (KPIs)</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="dept-filter" aria-label="Department Filter" class="rounded border border-outline-variant bg-surface px-3 py-2 text-body-sm text-on-surface focus:border-accent">
+              <option value="all" data-i18n="filters.allDepts">جميع الأقسام</option>
+              <option value="site" data-i18n="depts.site">إدارة المواقع</option>
+              <option value="tech" data-i18n="depts.tech">المكتب الفني</option>
+              <option value="qc" data-i18n="depts.qc">مراقبة الجودة</option>
+              <option value="sales" data-i18n="depts.sales">المبيعات</option>
+            </select>
+          </div>
+        </section>
+
+        <!-- HR Executive KPI Cards -->
+        <section id="hr-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-md"></section>
+
+        <!-- HR Sub-Module Navigation Tabs -->
+        <section class="bg-surface border border-outline-variant rounded-md overflow-hidden">
+          <div class="px-5 border-b border-outline-variant flex flex-wrap items-center gap-2 bg-surface-container-low">
+            <button type="button" onclick="window.switchHrTab(&#39;directory&#39;)" id="tab-directory" class="py-3.5 px-3 border-b-2 border-accent font-label text-label-lg text-primary" data-i18n="tabs.directory">المهندسين والموظفين</button>
+            <button type="button" onclick="window.switchHrTab(&#39;attendance&#39;)" id="tab-attendance" class="py-3.5 px-3 border-b-2 border-transparent font-label text-label-lg text-on-surface-variant hover:text-primary" data-i18n="tabs.attendance">الحضور والانصراف</button>
+            <button type="button" onclick="window.switchHrTab(&#39;payroll&#39;)" id="tab-payroll" class="py-3.5 px-3 border-b-2 border-transparent font-label text-label-lg text-on-surface-variant hover:text-primary" data-i18n="tabs.payroll">الرواتب والمستحقات</button>
+            <button type="button" onclick="window.switchHrTab(&#39;tasks&#39;)" id="tab-tasks" class="py-3.5 px-3 border-b-2 border-transparent font-label text-label-lg text-on-surface-variant hover:text-primary" data-i18n="tabs.tasks">المهام والتكليفات</button>
+            <button type="button" onclick="window.switchHrTab(&#39;kpis&#39;)" id="tab-kpis" class="py-3.5 px-3 border-b-2 border-transparent font-label text-label-lg text-on-surface-variant hover:text-primary" data-i18n="tabs.kpis">مؤشرات الأداء (KPIs)</button>
+          </div>
+
+          <!-- Tab Content Container -->
+          <div class="overflow-x-auto">
+            <table class="w-full text-start border-collapse">
+              <thead class="bg-surface-container-low border-b border-outline-variant">
+                <tr id="hr-table-head"></tr>
+              </thead>
+              <tbody id="hr-table-body" class="divide-y divide-outline-variant"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Assign Task Modal -->
+  <div id="task-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-primary/50 p-4">
+    <div class="bg-surface border border-outline-variant rounded-md max-w-md w-full p-6 shadow-xl flex flex-col gap-4">
+      <h3 class="font-headline text-headline-md text-primary" data-i18n="modal.title">تكليف مهندس بمهمة جديدة</h3>
+      <label class="flex flex-col gap-1">
+        <span class="font-label text-label-md text-on-surface" data-i18n="modal.engineer">المهندس / الموظف</span>
+        <select id="modal-eng-select" class="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface"></select>
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="font-label text-label-md text-on-surface" data-i18n="modal.taskTitle">عنوان المهمة</span>
+        <input id="modal-task-title" type="text" class="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface" placeholder="...">
+      </label>
+      <label class="flex flex-col gap-1">
+        <span class="font-label text-label-md text-on-surface" data-i18n="modal.project">المشروع المرتبط</span>
+        <select id="modal-proj-select" class="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface">
+          <option value="فيلا ميفيدا 42|Mivida Villa 42">فيلا ميفيدا 42 / Mivida Villa 42</option>
+          <option value="بالم هيلز 18|Palm Hills 18">بالم هيلز 18 / Palm Hills 18</option>
+          <option value="برج العاصمة الإدارية B|New Capital Tower B">برج العاصمة الإدارية B / New Capital Tower B</option>
+        </select>
+      </label>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="cancel-task-btn" type="button" class="px-4 py-2 rounded border border-outline-variant bg-surface text-on-surface font-label text-label-md" data-i18n="modal.cancel">إلغاء</button>
+        <button id="save-task-btn" type="button" class="px-4 py-2 rounded bg-accent text-on-accent font-label text-label-md" data-i18n="modal.save">حفظ وإسناد المهمة</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 end-6 z-50 bg-primary text-on-primary px-4 py-3 rounded-md shadow-lg flex items-center gap-2 text-label-md font-label">
+    <span class="material-symbols-outlined text-[18px] text-accent" aria-hidden="true">check_circle</span>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    (function () {
+      let currentLang = 'ar';
+      let activeTab = 'directory';
+      try {
+        const saved = localStorage.getItem('dyar_lang');
+        if (saved === 'en' || saved === 'ar') currentLang = saved;
+      } catch (e) {}
+
+      const T = {
+        ar: {
+          brand: { name: 'ديار', subtitle: 'إدارة الإنشاءات والتشطيبات' },
+          role: { name: 'الحساب الرئيسي (Admin)', scope: 'إدارة الموارد البشرية والاعتمادات' },
+          searchPlaceholder: 'ابحث باسم المهندس، القسم، أو المشروع...',
+          langSwitch: 'English',
+          pageTitle: 'إدارة الموارد البشرية والمهندسين (HR)',
+          pageSub: 'دليل المهندسين، سجل الحضور والانصراف، مسيرات الرواتب، المهام، ومؤشرات الأداء (KPIs)',
+          actions: { assignTask: 'تكليف بمهمة', markPresent: 'تسجيل حضور', complete: 'إتمام', approvePay: 'اعتماد الصرف' },
+          filters: { allDepts: 'جميع الأقسام' },
+          depts: { site: 'إدارة المواقع', tech: 'المكتب الفني', qc: 'مراقبة الجودة', sales: 'المبيعات' },
+          tabs: {
+            directory: 'المهندسين والموظفين',
+            attendance: 'الحضور والانصراف',
+            payroll: 'الرواتب والمستحقات',
+            tasks: 'المهام والتكليفات',
+            kpis: 'مؤشرات الأداء (KPIs)'
+          },
+          kpis: ['إجمالي المهندسين والموظفين', 'الحاضرون اليوم', 'إجمالي الرواتب الصافية', 'المهام الجارية', 'متوسط مؤشر الأداء'],
+          cols: {
+            directory: ['الكود', 'الاسم', 'المسمى الوظيفي', 'القسم', 'المشروع المسند', 'الحالة'],
+            attendance: ['الاسم', 'موقع العمل', 'وقت الحضور', 'وقت الانصراف', 'ساعات العمل', 'الحالة', 'إجراء'],
+            payroll: ['الاسم', 'الراتب الأساسي', 'بدل موقع', 'حافز جودة / عمولة', 'مكافآت', 'خصومات', 'صافي الراتب', 'الحالة'],
+            tasks: ['الكود', 'المهمة', 'المهندس المسؤول', 'المشروع', 'الموعد النهائي', 'الحالة', 'إجراء'],
+            kpis: ['المهندس / الموظف', 'القسم', 'نسبة الحضور', 'نجاح استلامات QC', 'إنجاز المهام بالموعد', 'التقييم العام']
+          },
+          statuses: { active: 'نشط', onLeave: 'إجازة', present: 'حاضر', late: 'تأخير', paid: 'تم الاعتماد', pending: 'قيد المراجعة', inProgress: 'قيد التنفيذ', done: 'مكتمل' },
+          modal: { title: 'تكليف مهندس بمهمة جديدة', engineer: 'المهندس / الموظف', taskTitle: 'عنوان المهمة', project: 'المشروع المرتبط', cancel: 'إلغاء', save: 'حفظ وإسناد المهمة' },
+          currency: 'ج.م',
+          toastTask: 'تم إسناد المهمة الجديدة بنجاح',
+          toastAttendance: 'تم تحديث سجل الحضور والانصراف',
+          toastPayroll: 'تم اعتماد مسير الراتب بنجاح'
+        },
+        en: {
+          brand: { name: 'DYAR', subtitle: 'Construction & Finishing ERP' },
+          role: { name: 'Main Account (Admin)', scope: 'HR, Engineers & Approvals' },
+          searchPlaceholder: 'Search by engineer, department, or project...',
+          langSwitch: 'العربية',
+          pageTitle: 'HR, Engineers & Performance (HR)',
+          pageSub: 'Engineers directory, attendance logs, monthly payroll, assigned tasks, and employee KPIs',
+          actions: { assignTask: 'Assign Task', markPresent: 'Check In', complete: 'Complete', approvePay: 'Approve' },
+          filters: { allDepts: 'All Departments' },
+          depts: { site: 'Site Management', tech: 'Technical Office', qc: 'Quality Control', sales: 'Sales & CRM' },
+          tabs: {
+            directory: 'Engineers & Staff',
+            attendance: 'Attendance & Logs',
+            payroll: 'Payroll & Allowances',
+            tasks: 'Assigned Tasks',
+            kpis: 'Performance KPIs'
+          },
+          kpis: ['Total Engineers & Staff', 'Present Today', 'Monthly Net Payroll', 'Active Tasks', 'Avg KPI Score'],
+          cols: {
+            directory: ['ID', 'Name', 'Job Title', 'Department', 'Assigned Project', 'Status'],
+            attendance: ['Employee', 'Work Location', 'Check-in', 'Check-out', 'Hours', 'Status', 'Action'],
+            payroll: ['Employee', 'Basic Salary', 'Site Allowance', 'QC / Commission', 'Bonuses', 'Deductions', 'Net Salary', 'Status'],
+            tasks: ['Task ID', 'Task Title', 'Assigned Engineer', 'Project', 'Deadline', 'Status', 'Action'],
+            kpis: ['Engineer / Staff', 'Department', 'Attendance %', 'QC Pass Rate', 'On-Time Tasks', 'Overall KPI']
+          },
+          statuses: { active: 'Active', onLeave: 'On Leave', present: 'Present', late: 'Late', paid: 'Approved', pending: 'Pending', inProgress: 'In Progress', done: 'Completed' },
+          modal: { title: 'Assign New Engineer Task', engineer: 'Engineer / Employee', taskTitle: 'Task Title', project: 'Related Project', cancel: 'Cancel', save: 'Save & Assign Task' },
+          currency: 'EGP',
+          toastTask: 'New task assigned successfully',
+          toastAttendance: 'Attendance log updated',
+          toastPayroll: 'Payroll entry approved'
+        }
+      };
+
+      const NAV_ITEMS = [
+        { icon: 'dashboard', ar: 'نظرة عامة', en: 'Overview', active: false },
+        { icon: 'trending_up', ar: 'المبيعات وإدارة العملاء', en: 'Sales & CRM', active: false },
+        { icon: 'architecture', ar: 'المكتب الفني', en: 'Technical Office', active: false },
+        { icon: 'verified', ar: 'مراقبة الجودة (QC)', en: 'Quality Control', active: false },
+        { icon: 'apartment', ar: 'المشاريع والمواقع', en: 'Projects & Sites', active: false },
+        { icon: 'account_balance', ar: 'المحاسبة والمالية', en: 'Accounting & Finance', active: false },
+        { icon: 'groups', ar: 'الموارد البشرية والمهندسين', en: 'HR & Engineers', active: true },
+        { icon: 'calendar_month', ar: 'المهام والتقويم', en: 'Tasks & Calendar', active: false }
+      ];
+
+      let STAFF = [
+        { id: 'EMP-101', arName: 'م. أحمد سليم', enName: 'Eng. Ahmed Selim', arTitle: 'مدير مشروع أول', enTitle: 'Senior Project Manager', dept: 'site', arProj: 'فيلا ميفيدا 42', enProj: 'Mivida Villa 42', status: 'active', checkIn: '08:05', checkOut: '17:15', hours: 9.2, attStatus: 'present', basic: 28000, siteAllow: 4500, incentive: 3200, bonus: 2000, deduct: 0, payStatus: 'paid', kpiAtt: 98, kpiQc: 94, kpiTask: 96 },
+        { id: 'EMP-102', arName: 'م. سارة نبيل', enName: 'Eng. Sara Nabil', arTitle: 'مهندسة مكتب فني أول', enTitle: 'Senior Technical Engineer', dept: 'tech', arProj: 'بالم هيلز 18', enProj: 'Palm Hills 18', status: 'active', checkIn: '08:45', checkOut: '17:00', hours: 8.3, attStatus: 'present', basic: 24000, siteAllow: 1500, incentive: 2500, bonus: 1500, deduct: 0, payStatus: 'paid', kpiAtt: 96, kpiQc: 97, kpiTask: 95 },
+        { id: 'EMP-103', arName: 'م. محمود فتحي', enName: 'Eng. Mahmoud Fathy', arTitle: 'مهندس موقع', enTitle: 'Site Engineer', dept: 'site', arProj: 'برج العاصمة الإدارية B', enProj: 'New Capital Tower B', status: 'active', checkIn: '09:20', checkOut: '17:30', hours: 8.1, attStatus: 'late', basic: 18500, siteAllow: 3500, incentive: 1800, bonus: 0, deduct: 450, payStatus: 'pending', kpiAtt: 88, kpiQc: 85, kpiTask: 82 },
+        { id: 'EMP-104', arName: 'م. عمر حسن', enName: 'Eng. Omar Hassan', arTitle: 'مهندس مراقبة جودة', enTitle: 'QC Engineer', dept: 'qc', arProj: 'مول زايد التجاري', enProj: 'Zayed Commercial Mall', status: 'active', checkIn: '08:00', checkOut: '16:45', hours: 8.7, attStatus: 'present', basic: 21000, siteAllow: 3000, incentive: 4000, bonus: 1000, deduct: 0, payStatus: 'pending', kpiAtt: 99, kpiQc: 98, kpiTask: 94 },
+        { id: 'EMP-105', arName: 'أ. نور الهدى', enName: 'Ms. Nour El-Hoda', arTitle: 'أخصائية مبيعات أولى', enTitle: 'Senior Sales Specialist', dept: 'sales', arProj: 'ميفيدا / القطامية', enProj: 'Mivida / Katameya', status: 'active', checkIn: '09:00', checkOut: '17:00', hours: 8.0, attStatus: 'present', basic: 16000, siteAllow: 0, incentive: 12500, bonus: 2500, deduct: 0, payStatus: 'paid', kpiAtt: 95, kpiQc: 92, kpiTask: 93 }
+      ];
+
+      let TASKS = [
+        { id: 'TSK-401', arTitle: 'مراجعة لوحات الشوب دروينج للرخام', enTitle: 'Review Marble Shop Drawings', empId: 'EMP-102', arProj: 'فيلا ميفيدا 42', enProj: 'Mivida Villa 42', deadline: '2026-12-11', status: 'inProgress' },
+        { id: 'TSK-402', arTitle: 'تجهيز طلب استلام عزل الحمامات (IR)', enTitle: 'Prepare Waterproofing IR', empId: 'EMP-103', arProj: 'برج العاصمة الإدارية B', enProj: 'New Capital Tower B', deadline: '2026-12-10', status: 'inProgress' },
+        { id: 'TSK-403', arTitle: 'اعتماد قائمة الملاحظات الدور الأول', enTitle: 'Approve Floor 1 Snag List', empId: 'EMP-104', arProj: 'مول زايد التجاري', enProj: 'Zayed Commercial Mall', deadline: '2026-12-09', status: 'done' }
+      ];
+
+      function fmtNum(v) {
+        return new Intl.NumberFormat(currentLang === 'ar' ? 'ar-EG' : 'en-US').format(v);
+      }
+
+      function fmtCurrency(v) {
+        return `${fmtNum(v)} ${T[currentLang].currency}`;
+      }
+
+      function fmtDate(iso) {
+        return new Intl.DateTimeFormat(currentLang === 'ar' ? 'ar-EG' : 'en-US', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        document.getElementById('toast-message').textContent = msg;
+        toast.classList.remove('hidden');
+        setTimeout(() => toast.classList.add('hidden'), 2600);
+      }
+
+      function render() {
+        const t = T[currentLang];
+        document.documentElement.lang = currentLang;
+        document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('lang-switcher-label').textContent = t.langSwitch;
+
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const keys = el.getAttribute('data-i18n').split('.');
+          let val = t;
+          for (const k of keys) val = val?.[k];
+          if (typeof val === 'string') el.textContent = val;
+        });
+
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+          const val = t[el.getAttribute('data-i18n-placeholder')];
+          if (val) el.setAttribute('placeholder', val);
+        });
+
+        document.getElementById('sidebar-nav').innerHTML = NAV_ITEMS.map(m => `
+          <a href="#nav" class="flex items-center gap-3 px-3 py-2 rounded ${m.active ? 'bg-accent text-on-accent font-semibold' : 'text-on-primary/80 hover:bg-secondary hover:text-on-primary'}">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">${m.icon}</span>
+            <span class="font-label text-label-lg">${currentLang === 'ar' ? m.ar : m.en}</span>
+          </a>
+        `).join('');
+
+        // KPI Grid
+        const totalNet = STAFF.reduce((acc, s) => acc + (s.basic + s.siteAllow + s.incentive + s.bonus - s.deduct), 0);
+        const avgKpi = Math.round(STAFF.reduce((acc, s) => acc + Math.round((s.kpiAtt + s.kpiQc + s.kpiTask) / 3), 0) / STAFF.length);
+        const kpiVals = [
+          { val: fmtNum(48), icon: 'groups', tone: 'bg-surface-container text-primary' },
+          { val: fmtNum(44), icon: 'how_to_reg', tone: 'bg-success-container text-on-success-container' },
+          { val: fmtCurrency(totalNet * 6), icon: 'payments', tone: 'bg-accent-container text-on-accent-container' },
+          { val: fmtNum(TASKS.filter(x => x.status === 'inProgress').length + 18), icon: 'assignment', tone: 'bg-info-container text-on-info-container' },
+          { val: `${fmtNum(avgKpi)}%`, icon: 'speed', tone: 'bg-success-container text-on-success-container' }
+        ];
+        document.getElementById('hr-kpi-grid').innerHTML = t.kpis.map((label, i) => `
+          <article class="bg-surface border border-outline-variant rounded-md p-4 flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-label text-label-md text-on-surface-variant">${label}</span>
+              <span class="w-8 h-8 rounded flex items-center justify-center shrink-0 ${kpiVals[i].tone}">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">${kpiVals[i].icon}</span>
+              </span>
+            </div>
+            <p class="font-headline text-title-lg text-primary tabular-nums">${kpiVals[i].val}</p>
+          </article>
+        `).join('');
+
+        // Populate modal engineer select
+        document.getElementById('modal-eng-select').innerHTML = STAFF.map(s =>
+          `<option value="${s.id}">${currentLang === 'ar' ? s.arName : s.enName}</option>`
+        ).join('');
+
+        renderActiveTable();
+      }
+
+      function renderActiveTable() {
+        const t = T[currentLang];
+        const q = (document.getElementById('hr-search').value || '').toLowerCase();
+        const dept = document.getElementById('dept-filter').value;
+
+        const filteredStaff = STAFF.filter(s => {
+          const matchQ = s.arName.toLowerCase().includes(q) || s.enName.toLowerCase().includes(q) || s.arProj.toLowerCase().includes(q) || s.enProj.toLowerCase().includes(q);
+          const matchD = dept === 'all' || s.dept === dept;
+          return matchQ && matchD;
+        });
+
+        document.getElementById('hr-table-head').innerHTML = t.cols[activeTab].map(c =>
+          `<th scope="col" class="px-4 py-3 text-start font-label text-label-md text-on-surface-variant whitespace-nowrap">${c}</th>`
+        ).join('');
+
+        const body = document.getElementById('hr-table-body');
+
+        if (activeTab === 'directory') {
+          body.innerHTML = filteredStaff.map(s => `
+            <tr class="hover:bg-surface-container-low">
+              <td class="px-4 py-3.5 font-mono text-mono-sm text-primary">${s.id}</td>
+              <td class="px-4 py-3.5 font-label text-label-lg text-on-surface">${currentLang === 'ar' ? s.arName : s.enName}</td>
+              <td class="px-4 py-3.5 font-body text-body-md text-on-surface-variant">${currentLang === 'ar' ? s.arTitle : s.enTitle}</td>
+              <td class="px-4 py-3.5 font-body text-body-md text-on-surface">${t.depts[s.dept]}</td>
+              <td class="px-4 py-3.5 font-body text-body-md text-on-surface">${currentLang === 'ar' ? s.arProj : s.enProj}</td>
+              <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">${t.statuses[s.status]}</span></td>
+            </tr>
+          `).join('');
+        } else if (activeTab === 'attendance') {
+          body.innerHTML = filteredStaff.map(s => `
+            <tr class="hover:bg-surface-container-low">
+              <td class="px-4 py-3.5 font-label text-label-lg text-primary">${currentLang === 'ar' ? s.arName : s.enName}</td>
+              <td class="px-4 py-3.5 font-body text-body-md text-on-surface">${currentLang === 'ar' ? s.arProj : s.enProj}</td>
+              <td class="px-4 py-3.5 font-mono text-mono-sm text-on-surface tabular-nums">${s.checkIn}</td>
+              <td class="px-4 py-3.5 font-mono text-mono-sm text-on-surface tabular-nums">${s.checkOut}</td>
+              <td class="px-4 py-3.5 font-body text-body-md text-on-surface tabular-nums">${fmtNum(s.hours)}</td>
+              <td class="px-4 py-3.5">
+                <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm ${s.attStatus === 'present' ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}">${t.statuses[s.attStatus]}</span>
+              </td>
+              <td class="px-4 py-3.5">
+                <button type="button" onclick="window.toggleAttendance('${s.id}')" class="px-3 py-1 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-sm">${t.actions.markPresent}</button>
+              </td>
+            </tr>
+          `).join('');
+        } else if (activeTab === 'payroll') {
+          body.innerHTML = filteredStaff.map(s => {
+            const net = s.basic + s.siteAllow + s.incentive + s.bonus - s.deduct;
+            return `
+              <tr class="hover:bg-surface-container-low">
+                <td class="px-4 py-3.5 font-label text-label-lg text-primary">${currentLang === 'ar' ? s.arName : s.enName}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm tabular-nums">${fmtCurrency(s.basic)}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm tabular-nums">${fmtCurrency(s.siteAllow)}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm tabular-nums">${fmtCurrency(s.incentive)}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm tabular-nums">${fmtCurrency(s.bonus)}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm text-on-danger-container tabular-nums">${fmtCurrency(s.deduct)}</td>
+                <td class="px-4 py-3.5 font-headline text-title-md text-primary tabular-nums">${fmtCurrency(net)}</td>
+                <td class="px-4 py-3.5">
+                  ${s.payStatus === 'paid'
+                    ? `<span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">${t.statuses.paid}</span>`
+                    : `<button type="button" onclick="window.approvePay('${s.id}')" class="px-3 py-1 rounded bg-accent text-on-accent font-label text-label-sm">${t.actions.approvePay}</button>`}
+                </td>
+              </tr>
+            `;
+          }).join('');
+        } else if (activeTab === 'tasks') {
+          body.innerHTML = TASKS.map(tsk => {
+            const emp = STAFF.find(s => s.id === tsk.empId) || STAFF[0];
+            return `
+              <tr class="hover:bg-surface-container-low">
+                <td class="px-4 py-3.5 font-mono text-mono-sm text-primary">${tsk.id}</td>
+                <td class="px-4 py-3.5 font-label text-label-lg text-on-surface">${currentLang === 'ar' ? tsk.arTitle : tsk.enTitle}</td>
+                <td class="px-4 py-3.5 font-body text-body-md text-on-surface">${currentLang === 'ar' ? emp.arName : emp.enName}</td>
+                <td class="px-4 py-3.5 font-body text-body-md text-on-surface-variant">${currentLang === 'ar' ? tsk.arProj : tsk.enProj}</td>
+                <td class="px-4 py-3.5 font-body text-body-sm tabular-nums">${fmtDate(tsk.deadline)}</td>
+                <td class="px-4 py-3.5">
+                  <span class="px-2.5 py-0.5 rounded-full font-label text-label-sm ${tsk.status === 'done' ? 'bg-success-container text-on-success-container' : 'bg-info-container text-on-info-container'}">${t.statuses[tsk.status]}</span>
+                </td>
+                <td class="px-4 py-3.5">
+                  ${tsk.status !== 'done'
+                    ? `<button type="button" onclick="window.completeTask('${tsk.id}')" class="px-3 py-1 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-sm">${t.actions.complete}</button>`
+                    : '—'}
+                </td>
+              </tr>
+            `;
+          }).join('');
+        } else if (activeTab === 'kpis') {
+          body.innerHTML = filteredStaff.map(s => {
+            const overall = Math.round((s.kpiAtt + s.kpiQc + s.kpiTask) / 3);
+            return `
+              <tr class="hover:bg-surface-container-low">
+                <td class="px-4 py-3.5 font-label text-label-lg text-primary">${currentLang === 'ar' ? s.arName : s.enName}</td>
+                <td class="px-4 py-3.5 font-body text-body-md text-on-surface-variant">${t.depts[s.dept]}</td>
+                <td class="px-4 py-3.5 font-label text-label-md tabular-nums">${fmtNum(s.kpiAtt)}%</td>
+                <td class="px-4 py-3.5 font-label text-label-md tabular-nums">${fmtNum(s.kpiQc)}%</td>
+                <td class="px-4 py-3.5 font-label text-label-md tabular-nums">${fmtNum(s.kpiTask)}%</td>
+                <td class="px-4 py-3.5">
+                  <div class="flex items-center gap-2">
+                    <div class="w-20 h-2 rounded-full bg-surface-container-high overflow-hidden">
+                      <div class="h-full bg-accent rounded-full" style="width: ${overall}%"></div>
+                    </div>
+                    <span class="font-headline text-label-lg text-primary tabular-nums">${fmtNum(overall)}%</span>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      window.switchHrTab = function (tab) {
+        activeTab = tab;
+        ['directory', 'attendance', 'payroll', 'tasks', 'kpis'].forEach(k => {
+          const btn = document.getElementById(`tab-${k}`);
+          if (k === tab) {
+            btn.className = 'py-3.5 px-3 border-b-2 border-accent font-label text-label-lg text-primary';
+          } else {
+            btn.className = 'py-3.5 px-3 border-b-2 border-transparent font-label text-label-lg text-on-surface-variant hover:text-primary';
+          }
+        });
+        renderActiveTable();
+      };
+
+      window.toggleAttendance = function (id) {
+        STAFF = STAFF.map(s => s.id === id ? { ...s, attStatus: 'present', checkIn: '08:00' } : s);
+        renderActiveTable();
+        showToast(T[currentLang].toastAttendance);
+      };
+
+      window.approvePay = function (id) {
+        STAFF = STAFF.map(s => s.id === id ? { ...s, payStatus: 'paid' } : s);
+        renderActiveTable();
+        showToast(T[currentLang].toastPayroll);
+      };
+
+      window.completeTask = function (id) {
+        TASKS = TASKS.map(tsk => tsk.id === id ? { ...tsk, status: 'done' } : tsk);
+        render();
+      };
+
+      document.getElementById('open-assign-task-btn').addEventListener('click', () => {
+        document.getElementById('task-modal').classList.remove('hidden');
+      });
+      document.getElementById('cancel-task-btn').addEventListener('click', () => {
+        document.getElementById('task-modal').classList.add('hidden');
+      });
+      document.getElementById('save-task-btn').addEventListener('click', () => {
+        const title = document.getElementById('modal-task-title').value.trim() || (currentLang === 'ar' ? 'متابعة أعمال الموقع' : 'Site Inspection Follow-up');
+        const empId = document.getElementById('modal-eng-select').value;
+        const [arProj, enProj] = document.getElementById('modal-proj-select').value.split('|');
+        TASKS.unshift({
+          id: `TSK-${404 + TASKS.length}`,
+          arTitle: title,
+          enTitle: title,
+          empId,
+          arProj,
+          enProj,
+          deadline: '2026-12-14',
+          status: 'inProgress'
+        });
+        document.getElementById('task-modal').classList.add('hidden');
+        document.getElementById('modal-task-title').value = '';
+        window.switchHrTab('tasks');
+        render();
+        showToast(T[currentLang].toastTask);
+      });
+
+      document.getElementById('hr-search').addEventListener('input', renderActiveTable);
+      document.getElementById('dept-filter').addEventListener('change', renderActiveTable);
+      document.getElementById('lang-switcher-btn').addEventListener('click', () => {
+        currentLang = currentLang === 'ar' ? 'en' : 'ar';
+        try { localStorage.setItem('dyar_lang', currentLang); } catch (e) {}
+        render();
+      });
+
+      render();
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,14 @@
+---
+description: Always commit and push completed work to GitHub origin
+alwaysApply: true
+---
+
+# GitHub sync
+
+This project must stay on GitHub after every completed change.
+
+- After finishing a task, create a git commit (unless there is nothing to commit) and `git push origin HEAD`.
+- Do not wait for the user to ask again; they already requested continuous GitHub updates.
+- Never commit `.env`, `.env.local`, `server/.env`, or other secrets. `.env.example` files are allowed.
+- Never force-push to `main` unless the user explicitly asks.
+- Skip empty commits. If the working tree is clean, do not push.

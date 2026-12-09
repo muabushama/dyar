@@ -1,0 +1,6 @@
+{
+  "name": "DYAR — Construction & Finishing ERP",
+  "description": "Bilingual Arabic/English enterprise ERP for construction and finishing management featuring Executive Dashboard, Sales & CRM, Quality Control (IR), HR & Engineers, and Mobile Field Site Operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

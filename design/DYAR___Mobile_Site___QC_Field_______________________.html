@@ -1,0 +1,331 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DYAR Mobile — Site &amp; QC Field | تطبيق الموقع والجودة</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="cd25895d332daa9c===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#121417',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1E2229',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#1E2229',
+        'on-secondary': '#FFFFFF',
+        'accent': '#C8191E',
+        'on-accent': '#FFFFFF',
+        'accent-container': '#FCEAEA',
+        'on-accent-container': '#8F1115',
+        'background': '#F4F5F7',
+        'on-background': '#121417',
+        'surface': '#FFFFFF',
+        'on-surface': '#121417',
+        'surface-subtle': '#F4F5F7',
+        'on-surface-subtle': '#4B525E',
+        'surface-container-low': '#F8F9FA',
+        'surface-container': '#ECEEF2',
+        'surface-container-high': '#E2E5EA',
+        'on-surface-variant': '#565E6B',
+        'outline': '#1E2229',
+        'outline-variant': '#2B313B',
+        'success': '#16A36A',
+        'on-success': '#282828',
+        'success-container': '#E8F7F0',
+        'on-success-container': '#0F6E47',
+        'warning': '#E9A23B',
+        'on-warning': '#121417',
+        'warning-container': '#FDF4E6',
+        'on-warning-container': '#8A5608',
+        'danger': '#C8191E',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FCEAEA',
+        'on-danger-container': '#8F1115',
+        'info': '#3B7DDD',
+        'on-info': '#121417',
+        'info-container': '#ECF3FC',
+        'on-info-container': '#1F5A9C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+        'card-pad': '20px',
+      },
+      fontFamily: {
+        'display': ['"Cairo"', 'sans-serif'],
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"Cairo"', 'sans-serif'],
+        'label': ['"Cairo"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen w-full flex flex-col bg-background overflow-x-hidden">
+    <!-- Mobile Field Header -->
+    <header class="bg-primary text-on-primary px-4 py-3.5 flex items-center justify-between gap-2 sticky top-0 z-20">
+      <div class="flex items-center gap-2.5">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCPyct9drDPvmnW3zV2Wax4U_BTnvMhjRL4NJfjLkJN66fa0XaP7DW52zVWcX1_ek_bueaXw-XBgOgNi_J-3Yc1Yxc3xUAFuId0G_eFi0ME0b-WejgAwt6Yr8IJ49iO6yStYmGV9f7yfJ6OMSQWuFZGrqVkX-lK5hLUlAbN_1E7BNHzjXjXlnB4ALlJXqebIUP2NEodurBHWHefaZIOIeNL9aeEeYK48wKo1ddZG4O-3oHZBj1Q8y9W_0w" alt="DYAR Logo" class="w-9 h-9 rounded object-cover border border-outline/40 shrink-0" data-stitch-original-src="b0fbb09c0a046bc2===../../uploads/image-9206d6.png">
+        <div class="flex flex-col">
+          <span class="font-headline text-title-md text-on-primary leading-tight" data-i18n="header.title">ديار الميداني</span>
+          <span class="font-label text-label-sm text-accent-container opacity-90" data-i18n="header.role">مهندس موقع • فيلا ميفيدا 42</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="lang-switcher-btn" type="button" class="px-2.5 py-1 rounded bg-secondary text-on-secondary font-label text-label-sm">EN</button>
+        <button type="button" aria-label="Notifications" class="relative w-8 h-8 rounded bg-secondary text-on-secondary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">notifications</span>
+          <span class="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-danger text-on-danger text-label-sm flex items-center justify-center">2</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Mobile Scroll Area -->
+    <main class="flex-1 p-4 flex flex-col gap-4 pb-24">
+      <!-- Quick Field Actions Grid -->
+      <section class="grid grid-cols-2 gap-2.5" aria-label="Field Quick Actions">
+        <button type="button" onclick="window.switchTab(&#39;ir&#39;)" id="btn-tab-ir" class="p-3 rounded-md bg-primary text-on-primary flex flex-col items-start gap-1.5 text-start">
+          <span class="material-symbols-outlined text-[22px] text-accent" aria-hidden="true">fact_check</span>
+          <span class="font-label text-label-md" data-i18n="actions.quickIr">طلب استلام سريع (IR)</span>
+        </button>
+        <button type="button" onclick="window.switchTab(&#39;dsr&#39;)" id="btn-tab-dsr" class="p-3 rounded-md bg-surface border border-outline-variant text-on-surface flex flex-col items-start gap-1.5 text-start">
+          <span class="material-symbols-outlined text-[22px] text-primary" aria-hidden="true">assignment</span>
+          <span class="font-label text-label-md" data-i18n="actions.dailyReport">تقرير يومي للموقع</span>
+        </button>
+        <button type="button" onclick="window.switchTab(&#39;snag&#39;)" id="btn-tab-snag" class="p-3 rounded-md bg-surface border border-outline-variant text-on-surface flex flex-col items-start gap-1.5 text-start">
+          <span class="material-symbols-outlined text-[22px] text-danger" aria-hidden="true">report_problem</span>
+          <span class="font-label text-label-md" data-i18n="actions.snagList">قائمة الملاحظات (Snag)</span>
+        </button>
+        <button type="button" onclick="window.switchTab(&#39;mr&#39;)" id="btn-tab-mr" class="p-3 rounded-md bg-surface border border-outline-variant text-on-surface flex flex-col items-start gap-1.5 text-start">
+          <span class="material-symbols-outlined text-[22px] text-accent" aria-hidden="true">inventory_2</span>
+          <span class="font-label text-label-md" data-i18n="actions.materialReq">طلب خامات (MR)</span>
+        </button>
+      </section>
+
+      <!-- Tab Panel: Quick Inspection Request -->
+      <section id="panel-ir" class="bg-surface border border-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <h2 class="font-headline text-title-md text-primary" data-i18n="irForm.title">إرسال طلب استلام جديد (IR)</h2>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-on-surface" data-i18n="irForm.workItem">البند المطلوب استلامه</span>
+          <input id="mob-ir-item" type="text" value="استلام أعمال الجبس بورد — الدور الأول" class="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm text-on-surface">
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-on-surface" data-i18n="irForm.drawing">اللوحة المرجعية</span>
+          <select dir="ltr" class="rounded border border-outline-variant bg-surface-subtle ps-3 pe-8 py-2 text-body-sm text-on-surface text-start">
+            <option>DWG-ARC-104 (Rev 03 — Approved)</option>
+            <option>DWG-ELC-202 (Rev 02 — Approved)</option>
+          </select>
+        </label>
+        <button type="button" onclick="window.showMobToast(&#39;photo&#39;)" class="w-full py-2.5 px-3 rounded border border-dashed border-accent bg-accent-container/40 text-on-accent-container flex items-center justify-center gap-2 font-label text-label-md">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span>
+          <span data-i18n="irForm.attachPhoto">إرفاق صور من الكاميرا (3 صور)</span>
+        </button>
+        <button type="button" onclick="window.showMobToast(&#39;irSent&#39;)" class="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg" data-i18n="irForm.submit">إرسال لمهندس الجودة</button>
+      </section>
+
+      <!-- Tab Panel: Daily Site Report -->
+      <section id="panel-dsr" class="hidden bg-surface border border-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <h2 class="font-headline text-title-md text-primary" data-i18n="dsrForm.title">التقرير اليومي للموقع</h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-on-surface-variant" data-i18n="dsrForm.workers">عدد العمالة</span>
+            <input type="number" value="24" class="rounded border border-outline-variant bg-surface-subtle px-3 py-1.5 text-body-sm tabular-nums">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-on-surface-variant" data-i18n="dsrForm.weather">الطقس</span>
+            <input type="text" value="مشمس 23°م" class="rounded border border-outline-variant bg-surface-subtle px-3 py-1.5 text-body-sm">
+          </label>
+        </div>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-on-surface" data-i18n="dsrForm.activities">الأعمال المنجزة اليوم</span>
+          <textarea rows="3" class="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm">استكمال تركيب شاسيهات الجبس بورد بالصالة الرئيسية وتوريد خامات البورسلين.</textarea>
+        </label>
+        <button type="button" onclick="window.showMobToast(&#39;dsrSent&#39;)" class="w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg" data-i18n="dsrForm.submit">حفظ وإرسال التقرير</button>
+      </section>
+
+      <!-- Tab Panel: Snag List -->
+      <section id="panel-snag" class="hidden flex flex-col gap-2.5">
+        <h2 class="font-headline text-title-md text-primary" data-i18n="snagList.title">قائمة الملاحظات المفتوحة (2)</h2>
+        <div class="bg-surface border border-outline-variant rounded-md p-3.5 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-mono-sm text-primary">SNG-041</span>
+            <span class="px-2 py-0.5 rounded-full bg-danger-container text-on-danger-container font-label text-label-sm" data-i18n="snagList.open">مفتوح</span>
+          </div>
+          <p class="font-body text-body-sm text-on-surface" data-i18n="snagList.item1">ضبط استقامة زاوية الجبس بورد بجوار نافذة الاستقبال</p>
+          <button type="button" onclick="window.showMobToast(&#39;snagFixed&#39;)" class="self-start px-3 py-1 rounded bg-success-container text-on-success-container font-label text-label-sm" data-i18n="snagList.resolve">تأكيد الإصلاح وإعادة الاستلام</button>
+        </div>
+      </section>
+
+      <!-- Tab Panel: Material Request -->
+      <section id="panel-mr" class="hidden bg-surface border border-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <h2 class="font-headline text-title-md text-primary" data-i18n="mrForm.title">طلب خامات موقع (MR)</h2>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-on-surface" data-i18n="mrForm.material">الخامة المطلوبة</span>
+          <input type="text" value="ألواح جبس بورد مقاوم للرطوبة (أخضر)" class="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm">
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-md text-on-surface" data-i18n="mrForm.qty">الكمية (متاح بالمقايسة: 180 لوح)</span>
+          <input type="number" value="65" class="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm tabular-nums">
+        </label>
+        <button type="button" onclick="window.showMobToast(&#39;mrSent&#39;)" class="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg" data-i18n="mrForm.submit">إرسال للمكتب الفني</button>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="fixed bottom-0 w-full max-w-[390px] bg-surface border-t border-outline-variant px-4 py-2 flex items-center justify-around z-20" aria-label="Mobile Navigation">
+      <button type="button" onclick="window.switchTab(&#39;ir&#39;)" class="flex flex-col items-center gap-0.5 text-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">fact_check</span>
+        <span class="font-label text-label-sm" data-i18n="nav.ir">الاستلامات</span>
+      </button>
+      <button type="button" onclick="window.switchTab(&#39;dsr&#39;)" class="flex flex-col items-center gap-0.5 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">assignment</span>
+        <span class="font-label text-label-sm" data-i18n="nav.dsr">التقرير</span>
+      </button>
+      <button type="button" onclick="window.switchTab(&#39;snag&#39;)" class="flex flex-col items-center gap-0.5 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">report_problem</span>
+        <span class="font-label text-label-sm" data-i18n="nav.snag">الملاحظات</span>
+      </button>
+      <button type="button" onclick="window.switchTab(&#39;mr&#39;)" class="flex flex-col items-center gap-0.5 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
+        <span class="font-label text-label-sm" data-i18n="nav.mr">الخامات</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast -->
+  <div id="mob-toast" class="hidden fixed bottom-16 start-1/2 -translate-x-1/2 z-50 bg-primary text-on-primary px-4 py-2.5 rounded-md shadow-lg text-label-md font-label whitespace-nowrap"></div>
+
+  <script>
+    (function () {
+      let currentLang = 'ar';
+      try {
+        const saved = localStorage.getItem('dyar_lang');
+        if (saved === 'en' || saved === 'ar') currentLang = saved;
+      } catch (e) {}
+
+      const T = {
+        ar: {
+          langSwitch: 'EN',
+          header: { title: 'ديار الميداني', role: 'مهندس موقع • فيلا ميفيدا 42' },
+          actions: { quickIr: 'طلب استلام سريع (IR)', dailyReport: 'تقرير يومي للموقع', snagList: 'قائمة الملاحظات (Snag)', materialReq: 'طلب خامات (MR)' },
+          irForm: { title: 'إرسال طلب استلام جديد (IR)', workItem: 'البند المطلوب استلامه', drawing: 'اللوحة المرجعية', attachPhoto: 'إرفاق صور من الكاميرا (3 صور)', submit: 'إرسال لمهندس الجودة' },
+          dsrForm: { title: 'التقرير اليومي للموقع', workers: 'عدد العمالة', weather: 'الطقس', activities: 'الأعمال المنجزة اليوم', submit: 'حفظ وإرسال التقرير' },
+          snagList: { title: 'قائمة الملاحظات المفتوحة (2)', open: 'مفتوح', item1: 'ضبط استقامة زاوية الجبس بورد بجوار نافذة الاستقبال', resolve: 'تأكيد الإصلاح وإعادة الاستلام' },
+          mrForm: { title: 'طلب خامات موقع (MR)', material: 'الخامة المطلوبة', qty: 'الكمية (متاح بالمقايسة: 180 لوح)', submit: 'إرسال للمكتب الفني' },
+          nav: { ir: 'الاستلامات', dsr: 'التقرير', snag: 'الملاحظات', mr: 'الخامات' },
+          toasts: { photo: 'تم إرفاق 3 صور بنجاح', irSent: 'تم إرسال طلب الاستلام لمهندس الجودة', dsrSent: 'تم إرسال التقرير اليومي', snagFixed: 'تم طلب إعادة الاستلام', mrSent: 'تم إرسال طلب الخامات للمكتب الفني' }
+        },
+        en: {
+          langSwitch: 'عربي',
+          header: { title: 'DYAR Field', role: 'Site Engineer • Mivida Villa 42' },
+          actions: { quickIr: 'Quick IR Request', dailyReport: 'Daily Site Report', snagList: 'Snag List', materialReq: 'Material Request' },
+          irForm: { title: 'Submit Quick Inspection Request', workItem: 'Work Item', drawing: 'Reference Drawing', attachPhoto: 'Attach Camera Photos (3)', submit: 'Submit to QC Engineer' },
+          dsrForm: { title: 'Daily Site Report', workers: 'Workers Count', weather: 'Weather', activities: 'Completed Activities Today', submit: 'Save & Submit Report' },
+          snagList: { title: 'Open Snag Items (2)', open: 'Open', item1: 'Adjust gypsum board corner alignment near reception window', resolve: 'Mark Fixed & Request Re-inspection' },
+          mrForm: { title: 'Site Material Request (MR)', material: 'Material', qty: 'Quantity (BOQ Available: 180)', submit: 'Send to Technical Office' },
+          nav: { ir: 'IRs', dsr: 'Report', snag: 'Snags', mr: 'Materials' },
+          toasts: { photo: '3 site photos attached', irSent: 'IR submitted to QC Engineer', dsrSent: 'Daily Site Report submitted', snagFixed: 'Re-inspection requested', mrSent: 'Material Request sent to Technical Office' }
+        }
+      };
+
+      function apply() {
+        const t = T[currentLang];
+        document.documentElement.lang = currentLang;
+        document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('lang-switcher-btn').textContent = t.langSwitch;
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          const keys = el.getAttribute('data-i18n').split('.');
+          let val = t;
+          for (const k of keys) val = val?.[k];
+          if (typeof val === 'string') el.textContent = val;
+        });
+      }
+
+      window.switchTab = function (tab) {
+        ['ir', 'dsr', 'snag', 'mr'].forEach(k => {
+          document.getElementById(`panel-${k}`).classList.toggle('hidden', k !== tab);
+          const btn = document.getElementById(`btn-tab-${k}`);
+          if (k === tab) {
+            btn.className = 'p-3 rounded-md bg-primary text-on-primary flex flex-col items-start gap-1.5 text-start';
+          } else {
+            btn.className = 'p-3 rounded-md bg-surface border border-outline-variant text-on-surface flex flex-col items-start gap-1.5 text-start';
+          }
+        });
+      };
+
+      window.showMobToast = function (key) {
+        const el = document.getElementById('mob-toast');
+        el.textContent = T[currentLang].toasts[key];
+        el.classList.remove('hidden');
+        setTimeout(() => el.classList.add('hidden'), 2400);
+      };
+
+      document.getElementById('lang-switcher-btn').addEventListener('click', () => {
+        currentLang = currentLang === 'ar' ? 'en' : 'ar';
+        try { localStorage.setItem('dyar_lang', currentLang); } catch (e) {}
+        apply();
+      });
+
+      apply();
+    })();
+  </script>
+
+
+</body></html>

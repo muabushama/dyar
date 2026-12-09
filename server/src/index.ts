@@ -1,0 +1,25 @@
+import { createApp } from './app.js';
+import { config } from './config.js';
+import { closeDatabase, connectDatabase } from './db.js';
+
+async function main() {
+  const mode = await connectDatabase();
+  const app = createApp();
+  const server = app.listen(config.port, () => {
+    console.log(`DYAR API listening on http://localhost:${config.port} (${mode} db)`);
+  });
+
+  const shutdown = async () => {
+    server.close();
+    await closeDatabase();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+main().catch((error) => {
+  console.error('Failed to start DYAR API', error);
+  process.exit(1);
+});
