@@ -1,7 +1,6 @@
 import { DyarErpState, ModuleId, RoleId } from './dyar-types';
 
-export const DYAR_LOGO_URL =
-  'https://lh3.googleusercontent.com/aida/ALJJyrCPyct9drDPvmnW3zV2Wax4U_BTnvMhjRL4NJfjLkJN66fa0XaP7DW52zVWcX1_ek_bueaXw-XBgOgNi_J-3Yc1Yxc3xUAFuId0G_eFi0ME0b-WejgAwt6Yr8IJ49iO6yStYmGV9f7yfJ6OMSQWuFZGrqVkX-lK5hLUlAbN_1E7BNHzjXjXlnB4ALlJXqebIUP2NEodurBHWHefaZIOIeNL9aeEeYK48wKo1ddZG4O-3oHZBj1Q8y9W_0w';
+export const DYAR_LOGO_URL = '/dyar-logo.jpg';
 
 export interface RoleOption {
   id: RoleId;

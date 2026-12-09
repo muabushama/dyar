@@ -21,6 +21,7 @@ import { useDyar } from '@/lib/dyar-context';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
 import { DyarLogo } from './dyar-logo';
+import { DyarFooter } from './dyar-footer';
 import { DyarIcon } from './dyar-icon';
 
 interface SearchResultItem {
@@ -293,6 +294,7 @@ export function DyarShell({
         {/* Global Topbar */}
         <header className="h-16 bg-surface border-b border-outline-variant px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <DyarLogo size="sm" />
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
@@ -526,6 +528,7 @@ export function DyarShell({
         {/* Main Workspace Content */}
         <main className="flex-1 p-4 lg:p-page-margin pb-24 flex flex-col gap-6">
           {children}
+          <DyarFooter />
         </main>
       </div>
 

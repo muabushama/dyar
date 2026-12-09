@@ -708,6 +708,7 @@ export function ReportsScreen() {
       <style>{`
         @media print {
           aside, header, .dyar-no-print { display: none !important; }
+          footer { display: flex !important; }
           main { padding: 0 !important; }
           #dyar-report-print { color: #000; }
           table { font-size: 11px; }
