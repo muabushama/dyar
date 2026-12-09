@@ -1,6 +1,8 @@
 import { DyarErpState } from './dyar-types';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000');
 const API_SECRET = process.env.NEXT_PUBLIC_API_SECRET || '';
 
 export class DyarApiError extends Error {

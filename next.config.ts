@@ -25,8 +25,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  output: 'standalone',
   transpilePackages: ['motion'],
+  async rewrites() {
+    const apiPort = process.env.DYAR_API_PORT || '4000';
+    const apiOrigin = `http://127.0.0.1:${apiPort}`;
+    return [
+      { source: '/health', destination: `${apiOrigin}/health` },
+      { source: '/api/:path*', destination: `${apiOrigin}/api/:path*` },
+    ];
+  },
   webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
