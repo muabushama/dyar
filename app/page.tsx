@@ -12,14 +12,16 @@ import { MobileFieldScreen } from '@/components/screens/mobile-field';
 import { ErpModuleView } from '@/components/screens/erp-modules';
 import { SettingsScreen } from '@/components/screens/settings-screen';
 import { ReportsScreen } from '@/components/screens/reports-screen';
+import { ProjectsScreen } from '@/components/screens/projects-screen';
 
 function DyarWorkspace() {
   const { activeModule, setActiveModule } = useDyar();
   const [openNewLeadFlag, setOpenNewLeadFlag] = useState(false);
   const [openNewTaskFlag, setOpenNewTaskFlag] = useState(false);
+  const [openNewProjectFlag, setOpenNewProjectFlag] = useState(false);
   const [mobileInitialTab, setMobileInitialTab] = useState<'ir' | 'dsr' | 'snag' | 'mr'>('ir');
 
-  const handleQuickAction = (action: 'newLead' | 'newTask' | 'newIR' | 'newMR') => {
+  const handleQuickAction = (action: 'newLead' | 'newTask' | 'newIR' | 'newMR' | 'newProject') => {
     if (action === 'newLead') {
       setOpenNewLeadFlag(true);
       setActiveModule('sales');
@@ -32,6 +34,9 @@ function DyarWorkspace() {
     } else if (action === 'newMR') {
       setMobileInitialTab('mr');
       setActiveModule('field');
+    } else if (action === 'newProject') {
+      setOpenNewProjectFlag(true);
+      setActiveModule('projects');
     }
   };
 
@@ -62,13 +67,20 @@ function DyarWorkspace() {
           {activeModule === 'field' && <MobileFieldScreen initialTab={mobileInitialTab} />}
           {activeModule === 'settings' && <SettingsScreen />}
           {activeModule === 'reports' && <ReportsScreen />}
+          {activeModule === 'projects' && (
+            <ProjectsScreen
+              initialCreateOpen={openNewProjectFlag}
+              onClearCreateFlag={() => setOpenNewProjectFlag(false)}
+            />
+          )}
           {activeModule !== 'overview' &&
             activeModule !== 'sales' &&
             activeModule !== 'qc' &&
             activeModule !== 'hr' &&
             activeModule !== 'field' &&
             activeModule !== 'settings' &&
-            activeModule !== 'reports' && <ErpModuleView moduleId={activeModule} />}
+            activeModule !== 'reports' &&
+            activeModule !== 'projects' && <ErpModuleView moduleId={activeModule} />}
         </motion.div>
       </AnimatePresence>
     </DyarShell>

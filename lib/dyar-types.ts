@@ -99,6 +99,21 @@ export interface ProjectItem extends Timestamped {
   deadline: string;
 }
 
+export interface NewProjectInput {
+  arName: string;
+  enName: string;
+  arClient: string;
+  enClient: string;
+  arPm: string;
+  enPm: string;
+  contract: number;
+  cost: number;
+  profit?: number;
+  completion?: number;
+  status: ProjectStatus;
+  deadline: string;
+}
+
 export type IRStatus = 'pending' | 'approved' | 'comments' | 'rejected';
 export type CheckVal = 'pass' | 'fail' | 'na';
 

@@ -12,6 +12,7 @@ import {
   Lang,
   Lead,
   ModuleId,
+  NewProjectInput,
   RoleId,
 } from './dyar-types';
 
@@ -39,6 +40,7 @@ interface DyarContextValue {
   sendDrawingRequest: (leadId: string, types: string[]) => void;
   addLeadFollowUp: (leadId: string, note: string) => void;
   convertLeadToProject: (leadId: string, pmKey: string) => void;
+  addProject: (project: NewProjectInput) => void;
   updateIRChecklist: (irId: string, index: number, val: CheckVal) => void;
   decideIR: (irId: string, decision: IRStatus, snagReason?: string, reinspectionDate?: string) => void;
   toggleIRSignedScan: (irId: string) => void;
@@ -46,10 +48,16 @@ interface DyarContextValue {
   approvePayroll: (staffId: string) => void;
   assignTask: (empId: string, title: string, arProj: string, enProj: string) => void;
   completeTask: (taskId: string) => void;
-  submitFieldIR: (workItem: string, drawingRef: string) => void;
-  submitDailyReport: (workers: number, weather: string, activities: string) => void;
+  submitFieldIR: (workItem: string, drawingRef: string, arProj?: string, enProj?: string) => void;
+  submitDailyReport: (
+    workers: number,
+    weather: string,
+    activities: string,
+    arProj?: string,
+    enProj?: string
+  ) => void;
   resolveSnag: (snagId: string) => void;
-  submitMaterialRequest: (material: string, qty: number) => void;
+  submitMaterialRequest: (material: string, qty: number, arProj?: string, enProj?: string) => void;
   markAllNotificationsRead: () => void;
   resetDemoData: () => void;
   accounts: AppAccount[];
@@ -357,6 +365,16 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     [lang, runMutation]
   );
 
+  const addProject = useCallback(
+    (project: NewProjectInput) => {
+      void runMutation(
+        dyarFetch('/api/projects', { method: 'POST', body: JSON.stringify(project) }),
+        lang === 'ar' ? 'تم إنشاء المشروع وإضافته لكل أقسام النظام' : 'Project created across the system'
+      );
+    },
+    [lang, runMutation]
+  );
+
   const updateIRChecklist = useCallback((irId: string, index: number, val: CheckVal) => {
     void dyarFetch(`/api/irs/${encodeURIComponent(irId)}/checklist`, {
       method: 'PATCH',
@@ -434,11 +452,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitFieldIR = useCallback(
-    (workItem: string, drawingRef: string) => {
+    (workItem: string, drawingRef: string, arProj?: string, enProj?: string) => {
       void runMutation(
         dyarFetch('/api/irs', {
           method: 'POST',
-          body: JSON.stringify({ workItem, drawingRef }),
+          body: JSON.stringify({ workItem, drawingRef, arProj, enProj }),
         }),
         lang === 'ar' ? 'تم إرسال طلب الاستلام لمهندس الجودة' : 'IR submitted to QC Engineer'
       );
@@ -447,11 +465,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitDailyReport = useCallback(
-    (workers: number, weather: string, activities: string) => {
+    (workers: number, weather: string, activities: string, arProj?: string, enProj?: string) => {
       void runMutation(
         dyarFetch('/api/daily-reports', {
           method: 'POST',
-          body: JSON.stringify({ workers, weather, activities }),
+          body: JSON.stringify({ workers, weather, activities, arProj, enProj }),
         }),
         lang === 'ar' ? 'تم إرسال التقرير اليومي' : 'Daily Site Report submitted'
       );
@@ -470,11 +488,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitMaterialRequest = useCallback(
-    (material: string, qty: number) => {
+    (material: string, qty: number, arProj?: string, enProj?: string) => {
       void runMutation(
         dyarFetch('/api/material-requests', {
           method: 'POST',
-          body: JSON.stringify({ material, qty }),
+          body: JSON.stringify({ material, qty, arProj, enProj }),
         }),
         lang === 'ar'
           ? 'تم إرسال طلب الخامات للمكتب الفني'
@@ -624,6 +642,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         sendDrawingRequest,
         addLeadFollowUp,
         convertLeadToProject,
+        addProject,
         updateIRChecklist,
         decideIR,
         toggleIRSignedScan,

@@ -8,6 +8,7 @@ import {
   Languages,
   Menu,
   PanelLeftClose,
+  FolderPlus,
   Plus,
   Search,
   ShieldCheck,
@@ -36,7 +37,7 @@ export function DyarShell({
   onQuickAction,
 }: {
   children: React.ReactNode;
-  onQuickAction?: (action: 'newLead' | 'newTask' | 'newIR' | 'newMR') => void;
+  onQuickAction?: (action: 'newLead' | 'newTask' | 'newIR' | 'newMR' | 'newProject') => void;
 }) {
   const {
     lang,
@@ -394,6 +395,17 @@ export function DyarShell({
 
               {quickMenuOpen && (
                 <div className="absolute end-0 top-full mt-1.5 w-60 bg-surface border border-outline-variant rounded-md shadow-lg z-30 py-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      onQuickAction?.('newProject');
+                    }}
+                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
+                  >
+                    <FolderPlus className="w-4 h-4 text-accent" />
+                    <span>{lang === 'ar' ? 'مشروع جديد' : 'New Project'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {

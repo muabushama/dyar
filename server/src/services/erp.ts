@@ -16,7 +16,7 @@ import {
   type StaffRow,
   type TaskRow,
 } from '../mappers.js';
-import type { CheckVal, DyarErpState, IRStatus, Lead } from '../types.js';
+import type { CheckVal, DyarErpState, IRStatus, Lead, NewProjectInput } from '../types.js';
 
 const PM_MAP: Record<string, { ar: string; en: string }> = {
   ahmed: { ar: 'م. أحمد سليم', en: 'Eng. Ahmed Selim' },
@@ -165,6 +165,48 @@ export async function addLeadFollowUp(leadCode: string, note: string): Promise<D
         code, lead_id, follow_date, ar_note, en_note, by_ar, by_en
       ) values ($1,$2,$3,$4,$5,$6,$7)`,
       [code, row.id, todayISO(), trimmed, trimmed, 'مدير المبيعات', 'Sales Manager']
+    );
+  });
+  return getState();
+}
+
+export async function createProject(input: NewProjectInput): Promise<DyarErpState> {
+  const contract = Math.max(0, Number(input.contract) || 0);
+  const cost = Math.max(0, Number(input.cost) || 0);
+  const profit = Math.max(0, Math.round(input.profit ?? contract - cost));
+  const completion = Math.min(100, Math.max(0, Math.round(input.completion ?? 0)));
+  await withTransaction(async (client) => {
+    const code = await nextCode(client, 'projects');
+    await client.query(
+      `insert into public.projects (
+        code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+        contract, cost, profit, completion, status, deadline
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [
+        code,
+        input.arName.trim(),
+        input.enName.trim(),
+        input.arClient.trim(),
+        input.enClient.trim(),
+        input.arPm.trim(),
+        input.enPm.trim(),
+        contract,
+        cost,
+        profit,
+        completion,
+        input.status,
+        input.deadline,
+      ]
+    );
+    const notif = await nextCode(client, 'notifications');
+    await client.query(
+      `insert into public.notifications (code, ar_text, en_text, time_ar, time_en, module, is_read)
+       values ($1,$2,$3,'الآن','just now','projects', false)`,
+      [
+        notif,
+        `تم إنشاء مشروع جديد ${code} — ${input.arName.trim()}`,
+        `New project created ${code} — ${input.enName.trim()}`,
+      ]
     );
   });
   return getState();
@@ -319,17 +361,22 @@ export async function completeTask(taskCode: string): Promise<DyarErpState> {
   return getState();
 }
 
-export async function submitFieldIR(workItem: string, drawingRef: string): Promise<DyarErpState> {
+export async function submitFieldIR(
+  workItem: string,
+  drawingRef: string,
+  arProj = 'فيلا ميفيدا 42',
+  enProj = 'Mivida Villa 42'
+): Promise<DyarErpState> {
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'irs');
     await client.query(
       `insert into public.inspection_requests (
         code, ar_proj, en_proj, ar_item, en_item, ar_eng, en_eng, status, signed_scan, drawing_ref, checklist
       ) values (
-        $1, 'فيلا ميفيدا 42', 'Mivida Villa 42', $2, $2, 'م. أحمد سليم', 'Eng. Ahmed Selim',
+        $1, $4, $5, $2, $2, 'م. أحمد سليم', 'Eng. Ahmed Selim',
         'pending', false, $3, '["pass","pass","pass","pass","pass","pass","pass"]'::jsonb
       )`,
-      [code, workItem, drawingRef]
+      [code, workItem, drawingRef, arProj, enProj]
     );
   });
   return getState();
@@ -338,15 +385,17 @@ export async function submitFieldIR(workItem: string, drawingRef: string): Promi
 export async function submitDailyReport(
   workers: number,
   weather: string,
-  activities: string
+  activities: string,
+  arProj = 'فيلا ميفيدا 42',
+  enProj = 'Mivida Villa 42'
 ): Promise<DyarErpState> {
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'daily_reports');
     await client.query(
       `insert into public.daily_site_reports (
         code, ar_proj, en_proj, workers, weather, activities, report_date
-      ) values ($1, 'فيلا ميفيدا 42', 'Mivida Villa 42', $2, $3, $4, $5)`,
-      [code, workers, weather, activities, todayISO()]
+      ) values ($1, $6, $7, $2, $3, $4, $5)`,
+      [code, workers, weather, activities, todayISO(), arProj, enProj]
     );
   });
   return getState();
@@ -362,14 +411,19 @@ export async function resolveSnag(snagCode: string): Promise<DyarErpState> {
   return getState();
 }
 
-export async function submitMaterialRequest(material: string, qty: number): Promise<DyarErpState> {
+export async function submitMaterialRequest(
+  material: string,
+  qty: number,
+  arProj = 'فيلا ميفيدا 42',
+  enProj = 'Mivida Villa 42'
+): Promise<DyarErpState> {
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'material_requests');
     await client.query(
       `insert into public.material_requests (
         code, ar_proj, en_proj, material, qty, request_date, status
-      ) values ($1, 'فيلا ميفيدا 42', 'Mivida Villa 42', $2, $3, $4, 'pending')`,
-      [code, material, qty, todayISO()]
+      ) values ($1, $5, $6, $2, $3, $4, 'pending')`,
+      [code, material, qty, todayISO(), arProj, enProj]
     );
   });
   return getState();

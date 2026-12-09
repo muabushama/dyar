@@ -56,6 +56,28 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
       : 'Moisture-Resistant Gypsum Boards (Green)'
   );
   const [mrQty, setMrQty] = useState('65');
+  const [selectedProjectId, setSelectedProjectId] = useState(state.projects[0]?.id || '');
+  const selectedProject =
+    state.projects.find((project) => project.id === selectedProjectId) || state.projects[0];
+
+  const projectSelect = (
+    <label className="flex flex-col gap-1">
+      <span className="font-label text-label-md text-on-surface">
+        {lang === 'ar' ? 'المشروع / الموقع' : 'Project / Site'}
+      </span>
+      <select
+        value={selectedProject?.id || ''}
+        onChange={(e) => setSelectedProjectId(e.target.value)}
+        className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm text-on-surface"
+      >
+        {state.projects.map((project) => (
+          <option key={project.id} value={project.id}>
+            {project.id} — {lang === 'ar' ? project.arName : project.enName}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   const openSnagsCount = state.snags.filter((s) => s.status === 'open').length;
 
@@ -231,6 +253,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                     ? 'إرسال طلب استلام جديد (IR)'
                     : 'Submit Quick Inspection Request'}
                 </h2>
+                {projectSelect}
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-on-surface">
                     {lang === 'ar' ? 'البند المطلوب استلامه' : 'Work Item'}
@@ -281,7 +304,14 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 </button>
                 <button
                   type="button"
-                  onClick={() => submitFieldIR(irWorkItem, irDrawing)}
+                  onClick={() =>
+                    submitFieldIR(
+                      irWorkItem,
+                      irDrawing,
+                      selectedProject?.arName,
+                      selectedProject?.enName
+                    )
+                  }
                   className="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg hover:opacity-90"
                 >
                   {lang === 'ar' ? 'إرسال لمهندس الجودة' : 'Submit to QC Engineer'}
@@ -295,6 +325,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 <h2 className="font-headline text-title-md text-primary">
                   {lang === 'ar' ? 'التقرير اليومي للموقع' : 'Daily Site Report'}
                 </h2>
+                {projectSelect}
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="flex flex-col gap-1">
                     <span className="font-label text-label-sm text-on-surface-variant">
@@ -333,7 +364,13 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 <button
                   type="button"
                   onClick={() =>
-                    submitDailyReport(Number(dsrWorkers) || 20, dsrWeather, dsrActivities)
+                    submitDailyReport(
+                      Number(dsrWorkers) || 20,
+                      dsrWeather,
+                      dsrActivities,
+                      selectedProject?.arName,
+                      selectedProject?.enName
+                    )
                   }
                   className="w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg"
                 >
@@ -405,6 +442,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 <h2 className="font-headline text-title-md text-primary">
                   {lang === 'ar' ? 'طلب خامات موقع (MR)' : 'Site Material Request (MR)'}
                 </h2>
+                {projectSelect}
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-on-surface">
                     {lang === 'ar' ? 'الخامة المطلوبة' : 'Material'}
@@ -431,7 +469,14 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 </label>
                 <button
                   type="button"
-                  onClick={() => submitMaterialRequest(mrMaterial, Number(mrQty) || 50)}
+                  onClick={() =>
+                    submitMaterialRequest(
+                      mrMaterial,
+                      Number(mrQty) || 50,
+                      selectedProject?.arName,
+                      selectedProject?.enName
+                    )
+                  }
                   className="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg"
                 >
                   {lang === 'ar' ? 'إرسال للمكتب الفني' : 'Send to Technical Office'}

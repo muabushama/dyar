@@ -43,6 +43,21 @@ const convertSchema = z.object({
   pmKey: z.string().min(1),
 });
 
+const projectSchema = z.object({
+  arName: z.string().min(1),
+  enName: z.string().min(1),
+  arClient: z.string().min(1),
+  enClient: z.string().min(1),
+  arPm: z.string().min(1),
+  enPm: z.string().min(1),
+  contract: z.number().nonnegative(),
+  cost: z.number().nonnegative(),
+  profit: z.number().nonnegative().optional(),
+  completion: z.number().min(0).max(100).optional(),
+  status: z.enum(['onTrack', 'delayed', 'atRisk']),
+  deadline: z.string().min(1),
+});
+
 const checklistSchema = z.object({
   index: z.number().int().min(0),
   val: z.enum(['pass', 'fail', 'na']),
@@ -64,17 +79,23 @@ const taskSchema = z.object({
 const fieldIrSchema = z.object({
   workItem: z.string().min(1),
   drawingRef: z.string().min(1),
+  arProj: z.string().min(1).optional(),
+  enProj: z.string().min(1).optional(),
 });
 
 const dailySchema = z.object({
   workers: z.number().int().nonnegative(),
   weather: z.string().min(1),
   activities: z.string().min(1),
+  arProj: z.string().min(1).optional(),
+  enProj: z.string().min(1).optional(),
 });
 
 const materialSchema = z.object({
   material: z.string().min(1),
   qty: z.number().positive(),
+  arProj: z.string().min(1).optional(),
+  enProj: z.string().min(1).optional(),
 });
 
 const moduleEnum = z.enum([
@@ -157,6 +178,10 @@ router.post('/leads/:id/convert', async (req, res) => {
   res.json(await erp.convertLeadToProject(routeId(req), body.pmKey));
 });
 
+router.post('/projects', async (req, res) => {
+  res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
+});
+
 router.patch('/irs/:id/checklist', async (req, res) => {
   const body = parse(checklistSchema, req.body);
   res.json(await erp.updateIRChecklist(routeId(req), body.index, body.val));
@@ -173,7 +198,9 @@ router.patch('/irs/:id/signed-scan', async (req, res) => {
 
 router.post('/irs', async (req, res) => {
   const body = parse(fieldIrSchema, req.body);
-  res.status(201).json(await erp.submitFieldIR(body.workItem, body.drawingRef));
+  res.status(201).json(
+    await erp.submitFieldIR(body.workItem, body.drawingRef, body.arProj, body.enProj)
+  );
 });
 
 router.patch('/staff/:id/attendance', async (req, res) => {
@@ -195,7 +222,9 @@ router.patch('/tasks/:id/complete', async (req, res) => {
 
 router.post('/daily-reports', async (req, res) => {
   const body = parse(dailySchema, req.body);
-  res.status(201).json(await erp.submitDailyReport(body.workers, body.weather, body.activities));
+  res.status(201).json(
+    await erp.submitDailyReport(body.workers, body.weather, body.activities, body.arProj, body.enProj)
+  );
 });
 
 router.patch('/snags/:id/resolve', async (req, res) => {
@@ -204,7 +233,9 @@ router.patch('/snags/:id/resolve', async (req, res) => {
 
 router.post('/material-requests', async (req, res) => {
   const body = parse(materialSchema, req.body);
-  res.status(201).json(await erp.submitMaterialRequest(body.material, body.qty));
+  res.status(201).json(
+    await erp.submitMaterialRequest(body.material, body.qty, body.arProj, body.enProj)
+  );
 });
 
 router.post('/notifications/read-all', async (_req, res) => {

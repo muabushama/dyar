@@ -34,7 +34,9 @@ export function HrEngineersScreen({
 
   const [modalEmpId, setModalEmpId] = useState(state.staff[0]?.id || 'EMP-101');
   const [modalTaskTitle, setModalTaskTitle] = useState('');
-  const [modalProject, setModalProject] = useState('فيلا ميفيدا 42|Mivida Villa 42');
+  const [modalProject, setModalProject] = useState(
+    state.projects[0] ? `${state.projects[0].arName}|${state.projects[0].enName}` : ''
+  );
 
   const deptNames: Record<DeptId, { ar: string; en: string }> = {
     site: { ar: 'إدارة المواقع', en: 'Site Management' },
@@ -518,15 +520,11 @@ export function HrEngineersScreen({
                 onChange={(e) => setModalProject(e.target.value)}
                 className="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface"
               >
-                <option value="فيلا ميفيدا 42|Mivida Villa 42">
-                  فيلا ميفيدا 42 / Mivida Villa 42
-                </option>
-                <option value="بالم هيلز 18|Palm Hills 18">
-                  بالم هيلز 18 / Palm Hills 18
-                </option>
-                <option value="برج العاصمة الإدارية B|New Capital Tower B">
-                  برج العاصمة الإدارية B / New Capital Tower B
-                </option>
+                {state.projects.map((project) => (
+                  <option key={project.id} value={`${project.arName}|${project.enName}`}>
+                    {project.id} — {lang === 'ar' ? project.arName : project.enName}
+                  </option>
+                ))}
               </select>
             </label>
             <div className="flex items-center justify-end gap-2 pt-2">
