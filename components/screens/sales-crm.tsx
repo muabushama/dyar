@@ -161,7 +161,7 @@ export function SalesCrmScreen({
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="font-headline text-headline-lg text-primary">
-            {lang === 'ar' ? 'إدارة المبيعات والعملاء (CRM)' : 'Sales & CRM Pipeline'}
+            {lang === 'ar' ? 'إدارة المبيعات والعملاء' : 'Sales & CRM Pipeline'}
           </h1>
           <p className="font-body text-body-md text-on-surface-variant">
             {lang === 'ar'

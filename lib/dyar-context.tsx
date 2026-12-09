@@ -2,9 +2,11 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { INITIAL_STATE, ROLES } from './dyar-data';
-import { API_URL, dyarFetch } from './dyar-api';
+import { API_URL, dyarFetch, dyarRequest } from './dyar-api';
 import {
+  AppAccount,
   CheckVal,
+  DyarBackup,
   DyarErpState,
   IRStatus,
   Lang,
@@ -48,10 +50,31 @@ interface DyarContextValue {
   submitMaterialRequest: (material: string, qty: number) => void;
   markAllNotificationsRead: () => void;
   resetDemoData: () => void;
+  accounts: AppAccount[];
+  activeAccount: AppAccount | null;
+  setActiveAccountId: (id: string) => void;
+  createAccount: (input: {
+    username: string;
+    password: string;
+    arName: string;
+    enName: string;
+    email?: string;
+    phone?: string;
+    role: RoleId;
+    modules: ModuleId[];
+    initialsAr?: string;
+    initialsEn?: string;
+  }) => void;
+  updateAccount: (id: string, input: Record<string, unknown>) => void;
+  deleteAccount: (id: string) => void;
+  exportBackup: () => Promise<DyarBackup>;
+  importBackup: (backup: DyarBackup) => void;
+  wipeOperationalData: () => void;
 }
 
 const STORAGE_KEY_LANG = 'dyar_lang';
 const STORAGE_KEY_ROLE = 'dyar_role';
+const STORAGE_KEY_ACCOUNT = 'dyar_account';
 
 const DyarContext = createContext<DyarContextValue | null>(null);
 
@@ -64,6 +87,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [apiLoading, setApiLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
+  const [accounts, setAccounts] = useState<AppAccount[]>([]);
+  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -74,6 +99,10 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       const savedRole = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
       if (savedRole && ROLES.some((r) => r.id === savedRole)) {
         setRoleState(savedRole);
+      }
+      const savedAccount = localStorage.getItem(STORAGE_KEY_ACCOUNT);
+      if (savedAccount) {
+        setActiveAccountIdState(savedAccount);
       }
     } catch {
       // Ignore storage failures
@@ -86,6 +115,36 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     try {
       const next = await dyarFetch('/api/state');
       setState(next);
+      try {
+        const nextAccounts = await dyarRequest<AppAccount[]>('/api/accounts');
+        setAccounts(nextAccounts);
+        setActiveAccountIdState((current) => {
+          const saved =
+            current || (typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY_ACCOUNT) : null);
+          const chosen =
+            saved && nextAccounts.some((account) => account.id === saved && account.isActive)
+              ? saved
+              : nextAccounts.find(
+                  (account) => account.isActive && (account.role === 'ceo' || account.role === 'superadmin')
+                )?.id ||
+                nextAccounts.find((account) => account.isActive)?.id ||
+                null;
+          if (chosen) {
+            try {
+              localStorage.setItem(STORAGE_KEY_ACCOUNT, chosen);
+            } catch {
+              // Ignore storage failures
+            }
+            const account = nextAccounts.find((item) => item.id === chosen);
+            if (account) {
+              setRoleState(account.role);
+            }
+          }
+          return chosen;
+        });
+      } catch {
+        setAccounts([]);
+      }
     } catch {
       setApiError(
         lang === 'ar'
@@ -377,6 +436,105 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     );
   }, [lang, runMutation]);
 
+  const activeAccount = accounts.find((account) => account.id === activeAccountId) || null;
+
+  const setActiveAccountId = useCallback(
+    (id: string) => {
+      const account = accounts.find((item) => item.id === id);
+      setActiveAccountIdState(id);
+      try {
+        localStorage.setItem(STORAGE_KEY_ACCOUNT, id);
+      } catch {
+        // Ignore storage failures
+      }
+      if (account) {
+        setRole(account.role);
+      }
+    },
+    [accounts, setRole]
+  );
+
+  const createAccount = useCallback(
+    (input: {
+      username: string;
+      password: string;
+      arName: string;
+      enName: string;
+      email?: string;
+      phone?: string;
+      role: RoleId;
+      modules: ModuleId[];
+      initialsAr?: string;
+      initialsEn?: string;
+    }) => {
+      void dyarRequest<AppAccount[]>('/api/accounts', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      })
+        .then((next) => {
+          setAccounts(next);
+          showToast(lang === 'ar' ? 'تم إنشاء الحساب بنجاح' : 'Account created successfully');
+        })
+        .catch(failToast);
+    },
+    [failToast, lang, showToast]
+  );
+
+  const updateAccount = useCallback(
+    (id: string, input: Record<string, unknown>) => {
+      void dyarRequest<AppAccount[]>(`/api/accounts/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      })
+        .then((next) => {
+          setAccounts(next);
+          showToast(lang === 'ar' ? 'تم تحديث الحساب' : 'Account updated');
+        })
+        .catch(failToast);
+    },
+    [failToast, lang, showToast]
+  );
+
+  const deleteAccount = useCallback(
+    (id: string) => {
+      void dyarRequest<AppAccount[]>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+        .then((next) => {
+          setAccounts(next);
+          showToast(lang === 'ar' ? 'تم حذف الحساب' : 'Account deleted');
+        })
+        .catch(failToast);
+    },
+    [failToast, lang, showToast]
+  );
+
+  const exportBackup = useCallback(async () => {
+    return dyarRequest<DyarBackup>('/api/backup');
+  }, []);
+
+  const importBackup = useCallback(
+    (backup: DyarBackup) => {
+      void dyarFetch('/api/backup/import', {
+        method: 'POST',
+        body: JSON.stringify(backup),
+      })
+        .then(async (next) => {
+          setState(next);
+          const nextAccounts = await dyarRequest<AppAccount[]>('/api/accounts');
+          setAccounts(nextAccounts);
+          showToast(lang === 'ar' ? 'تم استيراد النسخة الاحتياطية' : 'Backup imported successfully');
+        })
+        .catch(failToast);
+    },
+    [failToast, lang, showToast]
+  );
+
+  const wipeOperationalData = useCallback(() => {
+    void runMutation(
+      dyarFetch('/api/data/wipe', { method: 'POST' }),
+      lang === 'ar' ? 'تم مسح البيانات التشغيلية' : 'Operational data wiped'
+    );
+  }, [lang, runMutation]);
+
   const retryApi = useCallback(() => {
     setLoadNonce((value) => value + 1);
   }, []);
@@ -418,6 +576,15 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         submitMaterialRequest,
         markAllNotificationsRead,
         resetDemoData,
+        accounts,
+        activeAccount,
+        setActiveAccountId,
+        createAccount,
+        updateAccount,
+        deleteAccount,
+        exportBackup,
+        importBackup,
+        wipeOperationalData,
       }}
     >
       {apiLoading ? (

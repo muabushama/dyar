@@ -151,8 +151,8 @@ export function HrEngineersScreen({
         <div className="flex flex-col gap-1">
           <h1 className="font-headline text-headline-lg text-primary">
             {lang === 'ar'
-              ? 'إدارة الموارد البشرية والمهندسين (HR)'
-              : 'HR, Engineers & Performance (HR)'}
+              ? 'إدارة الموارد البشرية والمهندسين'
+              : 'HR, Engineers & Performance'}
           </h1>
           <p className="font-body text-body-md text-on-surface-variant">
             {lang === 'ar'

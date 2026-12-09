@@ -18,10 +18,10 @@ export const ROLES: RoleOption[] = [
   { id: 'superadmin', ar: 'الحساب الرئيسي', en: 'Main Account', scopeAr: 'صلاحية كاملة', scopeEn: 'Full Access', initialsAr: 'م.ف', initialsEn: 'MF' },
   { id: 'sales_mgr', ar: 'مدير المبيعات', en: 'Sales Manager', scopeAr: 'إدارة العملاء والعقود', scopeEn: 'Leads & Contracts', initialsAr: 'س.ع', initialsEn: 'SA' },
   { id: 'tech_mgr', ar: 'مدير المكتب الفني', en: 'Technical Office Mgr', scopeAr: 'الرسومات والمقايسات', scopeEn: 'Drawings & BOQ', initialsAr: 'ت.م', initialsEn: 'TM' },
-  { id: 'qc_mgr', ar: 'مدير مراقبة الجودة', en: 'QC Manager', scopeAr: 'اعتماد طلبات الاستلام (IR)', scopeEn: 'IR Approvals', initialsAr: 'ع.م', initialsEn: 'AM' },
+  { id: 'qc_mgr', ar: 'مدير مراقبة الجودة', en: 'QC Manager', scopeAr: 'اعتماد طلبات الاستلام', scopeEn: 'IR Approvals', initialsAr: 'ع.م', initialsEn: 'AM' },
   { id: 'pm', ar: 'مدير مشروع', en: 'Project Manager', scopeAr: 'إدارة المواقع والتنفيذ', scopeEn: 'Sites & Execution', initialsAr: 'أ.س', initialsEn: 'AS' },
   { id: 'site_eng', ar: 'مهندس موقع', en: 'Site Engineer', scopeAr: 'التشغيل الميداني', scopeEn: 'Field Operations', initialsAr: 'م.خ', initialsEn: 'MK' },
-  { id: 'finance_mgr', ar: 'المدير المالي', en: 'Finance Manager', scopeAr: 'المحاسبة والمستخلصات', scopeEn: 'Finance & Payroll', initialsAr: 'ح.ر', initialsEn: 'HR' },
+  { id: 'finance_mgr', ar: 'المدير المالي', en: 'Finance Manager', scopeAr: 'المحاسبة والمستخلصات', scopeEn: 'Finance & Payroll', initialsAr: 'م.م', initialsEn: 'FM' },
 ];
 
 export interface NavModule {
@@ -36,19 +36,25 @@ export const NAV_MODULES: NavModule[] = [
   { id: 'overview', icon: 'dashboard', ar: 'نظرة عامة', en: 'Overview', roles: ['all'] },
   { id: 'sales', icon: 'trending_up', ar: 'المبيعات وإدارة العملاء', en: 'Sales & CRM', roles: ['ceo', 'superadmin', 'sales_mgr'] },
   { id: 'tech', icon: 'architecture', ar: 'المكتب الفني', en: 'Technical Office', roles: ['ceo', 'superadmin', 'tech_mgr', 'pm'] },
-  { id: 'qc', icon: 'verified', ar: 'مراقبة الجودة (QC)', en: 'Quality Control', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
+  { id: 'qc', icon: 'verified', ar: 'مراقبة الجودة', en: 'Quality Control', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
   { id: 'field', icon: 'smartphone', ar: 'تطبيق الموقع والجودة', en: 'Mobile Site & QC Field', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
   { id: 'projects', icon: 'apartment', ar: 'المشاريع والمواقع', en: 'Projects & Sites', roles: ['ceo', 'superadmin', 'pm', 'site_eng'] },
   { id: 'portal', icon: 'co_present', ar: 'بوابة العميل', en: 'Client Portal', roles: ['ceo', 'superadmin', 'sales_mgr'] },
   { id: 'procurement', icon: 'shopping_cart', ar: 'المشتريات', en: 'Procurement', roles: ['ceo', 'superadmin', 'finance_mgr', 'pm'] },
   { id: 'warehouse', icon: 'warehouse', ar: 'المخازن', en: 'Warehouses', roles: ['ceo', 'superadmin', 'pm', 'site_eng'] },
-  { id: 'contractors', icon: 'engineering', ar: 'المقاولين', en: 'Contractors', roles: ['ceo', 'superadmin', 'pm', 'qc_mgr', 'finance_mgr'] },
+  { id: 'contractors', icon: 'engineering', ar: 'المقاولون', en: 'Contractors', roles: ['ceo', 'superadmin', 'pm', 'qc_mgr', 'finance_mgr'] },
   { id: 'accounting', icon: 'account_balance', ar: 'المحاسبة والمالية', en: 'Accounting & Finance', roles: ['ceo', 'superadmin', 'finance_mgr'] },
   { id: 'hr', icon: 'groups', ar: 'الموارد البشرية والمهندسين', en: 'HR & Engineers', roles: ['ceo', 'superadmin', 'pm'] },
   { id: 'reports', icon: 'analytics', ar: 'التقارير والتحليلات', en: 'Reports & Analytics', roles: ['ceo', 'superadmin', 'finance_mgr'] },
   { id: 'tasks', icon: 'calendar_month', ar: 'المهام والتقويم', en: 'Tasks & Calendar', roles: ['all'] },
   { id: 'settings', icon: 'settings', ar: 'الإعدادات', en: 'Settings', roles: ['ceo', 'superadmin'] },
 ];
+
+export const ALL_MODULE_IDS: ModuleId[] = NAV_MODULES.map((m) => m.id);
+
+export function defaultModulesForRole(role: RoleId): ModuleId[] {
+  return NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role)).map((m) => m.id);
+}
 
 export const MONTHLY_CHART_12M = [
   { ar: 'يناير', en: 'Jan', planned: 8.4, actual: 7.9 },

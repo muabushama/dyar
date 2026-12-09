@@ -1,7 +1,10 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { badRequest } from '../errors.js';
+import * as accounts from '../services/accounts.js';
+import * as backup from '../services/backup.js';
 import * as erp from '../services/erp.js';
+import type { DyarBackup } from '../types.js';
 
 function routeId(req: Request): string {
   const id = req.params.id;
@@ -72,6 +75,51 @@ const dailySchema = z.object({
 const materialSchema = z.object({
   material: z.string().min(1),
   qty: z.number().positive(),
+});
+
+const moduleEnum = z.enum([
+  'overview', 'sales', 'tech', 'qc', 'projects', 'field', 'portal', 'procurement',
+  'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings',
+]);
+
+const roleEnum = z.enum([
+  'ceo', 'superadmin', 'sales_mgr', 'tech_mgr', 'qc_mgr', 'pm', 'site_eng', 'finance_mgr',
+]);
+
+const accountSchema = z.object({
+  username: z.string().min(2),
+  password: z.string().min(6),
+  arName: z.string().min(1),
+  enName: z.string().min(1),
+  email: z.string().optional(),
+  phone: z.string().optional(),
+  role: roleEnum,
+  modules: z.array(moduleEnum).min(1),
+  initialsAr: z.string().optional(),
+  initialsEn: z.string().optional(),
+});
+
+const accountUpdateSchema = accountSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+const backupSchema = z.object({
+  version: z.literal(1),
+  exportedAt: z.string(),
+  state: z.object({
+    approvals: z.array(z.any()),
+    projects: z.array(z.any()),
+    leads: z.array(z.any()),
+    drawingRequests: z.array(z.any()),
+    irs: z.array(z.any()),
+    staff: z.array(z.any()),
+    tasks: z.array(z.any()),
+    snags: z.array(z.any()),
+    dailyReports: z.array(z.any()),
+    materialRequests: z.array(z.any()),
+    notifications: z.array(z.any()),
+  }),
+  accounts: z.array(z.any()).optional(),
 });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -165,6 +213,35 @@ router.post('/notifications/read-all', async (_req, res) => {
 
 router.post('/reset-demo', async (_req, res) => {
   res.json(await erp.resetDemoData());
+});
+
+router.get('/backup', async (_req, res) => {
+  res.json(await backup.exportBackup());
+});
+
+router.post('/backup/import', async (req, res) => {
+  const body = parse(backupSchema, req.body);
+  res.json(await backup.importBackup(body as DyarBackup));
+});
+
+router.post('/data/wipe', async (_req, res) => {
+  res.json(await backup.wipeOperationalData());
+});
+
+router.get('/accounts', async (_req, res) => {
+  res.json(await accounts.listAccounts());
+});
+
+router.post('/accounts', async (req, res) => {
+  res.status(201).json(await accounts.createAccount(parse(accountSchema, req.body)));
+});
+
+router.patch('/accounts/:id', async (req, res) => {
+  res.json(await accounts.updateAccount(routeId(req), parse(accountUpdateSchema, req.body)));
+});
+
+router.delete('/accounts/:id', async (req, res) => {
+  res.json(await accounts.deleteAccount(routeId(req)));
 });
 
 export { router as erpRouter };

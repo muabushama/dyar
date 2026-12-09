@@ -87,7 +87,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
             }`}
           >
             <Smartphone className="w-4 h-4" />
-            <span>{lang === 'ar' ? 'عرض الموبايل (390px)' : 'Mobile Frame (390px)'}</span>
+            <span>{lang === 'ar' ? 'عرض الموبايل' : 'Mobile Frame'}</span>
           </button>
           <button
             type="button"
@@ -203,7 +203,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
               >
                 <AlertTriangle className="w-5 h-5 text-danger" />
                 <span className="font-label text-label-md">
-                  {lang === 'ar' ? 'قائمة الملاحظات (Snag)' : 'Snag List'}
+                  {lang === 'ar' ? 'قائمة الملاحظات الميدانية' : 'Snag List'}
                 </span>
               </button>
 

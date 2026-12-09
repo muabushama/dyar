@@ -14,7 +14,7 @@ export class DyarApiError extends Error {
   }
 }
 
-export async function dyarFetch(path: string, init: RequestInit = {}): Promise<DyarErpState> {
+export async function dyarRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json');
   headers.set('x-api-key', API_SECRET);
@@ -29,7 +29,7 @@ export async function dyarFetch(path: string, init: RequestInit = {}): Promise<D
   const body = (await response.json().catch(() => ({}))) as {
     error?: string;
     code?: string;
-  } & Partial<DyarErpState>;
+  } & T;
 
   if (!response.ok) {
     throw new DyarApiError(
@@ -39,7 +39,11 @@ export async function dyarFetch(path: string, init: RequestInit = {}): Promise<D
     );
   }
 
-  return body as DyarErpState;
+  return body as T;
+}
+
+export async function dyarFetch(path: string, init: RequestInit = {}): Promise<DyarErpState> {
+  return dyarRequest<DyarErpState>(path, init);
 }
 
 export { API_URL };

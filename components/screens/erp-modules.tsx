@@ -9,7 +9,6 @@ import {
   Landmark,
   Lock,
   LockOpen,
-  RotateCcw,
   ShoppingCart,
   Warehouse,
 } from 'lucide-react';
@@ -25,7 +24,6 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
     fmtDate,
     setActiveModule,
     completeTask,
-    resetDemoData,
     showToast,
   } = useDyar();
 
@@ -35,7 +33,7 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
         <section className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-headline text-headline-lg text-primary">
-              {lang === 'ar' ? 'المكتب الفني والرسومات (Technical Office)' : 'Technical Office & BOQ'}
+              {lang === 'ar' ? 'المكتب الفني والرسومات' : 'Technical Office & BOQ'}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
               {lang === 'ar'
@@ -229,7 +227,7 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-headline text-headline-lg text-primary">
-              {lang === 'ar' ? 'المقاولين والمستخلصات (QC Locked)' : 'Contractors & QC-Locked Settlements'}
+              {lang === 'ar' ? 'المقاولون والمستخلصات المقفلة بالجودة' : 'Contractors & QC-Locked Settlements'}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
               {lang === 'ar'
@@ -381,44 +379,6 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
               </article>
             );
           })}
-        </div>
-      </div>
-    );
-  }
-
-  if (moduleId === 'settings') {
-    return (
-      <div className="flex flex-col gap-6 max-w-2xl">
-        <div>
-          <h1 className="font-headline text-headline-lg text-primary">
-            {lang === 'ar' ? 'إعدادات النظام' : 'System Settings'}
-          </h1>
-          <p className="font-body text-body-md text-on-surface-variant">
-            {lang === 'ar'
-              ? 'إدارة تفضيلات العرض واستعادة البيانات التشغيلية الافتراضية'
-              : 'Manage workspace preferences and restore default operational data'}
-          </p>
-        </div>
-
-        <div className="bg-surface border border-outline-variant rounded-md p-5 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-headline text-title-md text-primary">
-              {lang === 'ar' ? 'استعادة البيانات التجريبية الافتراضية' : 'Restore Default ERP Data'}
-            </h2>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {lang === 'ar'
-                ? 'إعادة ضبط الاعتمادات والعملاء وطلبات الاستلام لحالتها الأولية'
-                : 'Reset approvals, leads, IRs, and tasks back to initial sample records'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={resetDemoData}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded border border-outline-variant bg-surface hover:bg-surface-container font-label text-label-md text-primary shrink-0"
-          >
-            <RotateCcw className="w-4 h-4 text-accent" />
-            <span>{lang === 'ar' ? 'إعادة ضبط' : 'Reset Data'}</span>
-          </button>
         </div>
       </div>
     );

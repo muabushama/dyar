@@ -7,7 +7,7 @@ import { MONTHLY_CHART_12M } from '@/lib/dyar-data';
 import { DyarIcon } from '../dyar-icon';
 
 export function ExecutiveDashboardScreen() {
-  const { lang, state, fmtNum, fmtCurrency, fmtDate, decideApproval, showToast, setActiveModule } =
+  const { lang, state, fmtNum, fmtCurrency, fmtDate, decideApproval, showToast, setActiveModule, activeAccount } =
     useDyar();
 
   const [dateRange, setDateRange] = useState<'q4' | 'ytd' | 'month'>('q4');
@@ -201,7 +201,7 @@ export function ExecutiveDashboardScreen() {
       cls: 'bg-danger-container text-on-danger-container',
     },
     atRisk: {
-      ar: 'قيد المتابعة',
+      ar: 'معرّض للخطر',
       en: 'At Risk',
       cls: 'bg-warning-container text-on-warning-container',
     },
@@ -224,8 +224,8 @@ export function ExecutiveDashboardScreen() {
           <div className="flex flex-col gap-0.5">
             <h1 className="font-headline text-headline-lg text-primary">
               {lang === 'ar'
-                ? 'مرحباً، م. محمد فوزي — لوحة التحكم التنفيذية'
-                : 'Welcome, Eng. Mohamed Fawzy — Executive Dashboard'}
+                ? `مرحباً، ${activeAccount?.arName || 'م. محمد فوزي'} — لوحة التحكم التنفيذية`
+                : `Welcome, ${activeAccount?.enName || 'Eng. Mohamed Fawzy'} — Executive Dashboard`}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
               {lang === 'ar'
@@ -395,7 +395,7 @@ export function ExecutiveDashboardScreen() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-outline-variant">
             <div className="flex items-center justify-between bg-surface-container-low border border-outline-variant/40 rounded p-3 gap-2">
               <span className="font-body text-body-sm text-on-surface-variant">
-                {lang === 'ar' ? 'حسابات القبض (العملاء)' : 'Accounts Receivable'}
+                {lang === 'ar' ? 'حسابات العملاء المستحقة' : 'Accounts Receivable'}
               </span>
               <span className="font-headline text-title-md text-primary tabular-nums whitespace-nowrap">
                 {fmtCurrency(Math.round(18420000 * scaleFactor))}
@@ -510,7 +510,7 @@ export function ExecutiveDashboardScreen() {
               onClick={() => setActiveModule('qc')}
               className="font-headline text-title-md text-primary hover:text-accent transition-colors text-start"
             >
-              {lang === 'ar' ? 'تحليلات مراقبة الجودة (QC)' : 'Quality Control (QC) Analytics'}
+              {lang === 'ar' ? 'تحليلات مراقبة الجودة' : 'Quality Control Analytics'}
             </button>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap">
               {lang === 'ar' ? 'متوسط الاعتماد: 4.2 ساعة' : 'Avg Approval: 4.2 hrs'}

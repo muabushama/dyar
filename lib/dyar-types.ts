@@ -204,3 +204,26 @@ export interface DyarErpState {
   materialRequests: MaterialRequest[];
   notifications: NotificationItem[];
 }
+
+export interface AppAccount {
+  id: string;
+  username: string;
+  arName: string;
+  enName: string;
+  email: string;
+  phone: string;
+  role: RoleId;
+  modules: ModuleId[];
+  initialsAr: string;
+  initialsEn: string;
+  isActive: boolean;
+  createdAt?: string;
+  passwordHash?: string;
+}
+
+export interface DyarBackup {
+  version: 1;
+  exportedAt: string;
+  state: DyarErpState;
+  accounts: AppAccount[];
+}

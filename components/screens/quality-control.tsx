@@ -25,13 +25,13 @@ export function QualityControlScreen() {
   const checklistLabels =
     lang === 'ar'
       ? [
-          'الاستقامة الرأسية (Vertical Alignment)',
-          'الاستقامة الأفقية (Horizontal Alignment)',
-          'دقة المناسيب (Level Accuracy)',
-          'جودة الخامات (Material Quality)',
-          'مطابقة الرسومات (Drawing Compliance)',
-          'جودة المصنعية (Workmanship)',
-          'اشتراطات السلامة (Safety)',
+          'الاستقامة الرأسية',
+          'الاستقامة الأفقية',
+          'دقة المناسيب',
+          'جودة الخامات',
+          'مطابقة الرسومات',
+          'جودة المصنعية',
+          'اشتراطات السلامة',
         ]
       : [
           'Vertical Alignment',
@@ -134,12 +134,12 @@ export function QualityControlScreen() {
         <div className="flex flex-col gap-1">
           <h1 className="font-headline text-headline-lg text-primary">
             {lang === 'ar'
-              ? 'مراقبة الجودة وطلبات الاستلام (QC & IR)'
-              : 'Quality Control & Inspection Requests (QC & IR)'}
+              ? 'مراقبة الجودة وطلبات الاستلام'
+              : 'Quality Control & Inspection Requests'}
           </h1>
           <p className="font-body text-body-md text-on-surface-variant">
             {lang === 'ar'
-              ? 'فحص البنود الفنية، قوائم الملاحظات (Snag List)، وأرشيف طلبات الاستلام المعتمدة'
+              ? 'فحص البنود الفنية، قوائم الملاحظات، وأرشيف طلبات الاستلام المعتمدة'
               : 'Technical checklists, snag lists, re-inspections, and signed IR archive'}
           </p>
         </div>
@@ -190,7 +190,7 @@ export function QualityControlScreen() {
         <div className="lg:col-span-7 bg-surface border border-outline-variant rounded-md overflow-hidden">
           <header className="p-4 border-b border-outline-variant flex items-center justify-between">
             <h2 className="font-headline text-title-lg text-primary">
-              {lang === 'ar' ? 'قائمة انتظار طلبات الاستلام (IR Queue)' : 'Inspection Request Queue'}
+              {lang === 'ar' ? 'قائمة انتظار طلبات الاستلام' : 'Inspection Request Queue'}
             </h2>
             <span className="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-md tabular-nums">
               {fmtNum(filteredIrs.length)}
@@ -386,7 +386,7 @@ export function QualityControlScreen() {
                 <span className="inline-flex items-center gap-2">
                   <FileCheck2 className="w-4 h-4 text-accent" />
                   <span>
-                    {lang === 'ar' ? 'نسخة المسح الضوئي الموقعة (IR Scan)' : 'Signed IR Scan Attachment'}
+                    {lang === 'ar' ? 'نسخة المسح الضوئي الموقعة' : 'Signed IR Scan Attachment'}
                   </span>
                 </span>
                 <span

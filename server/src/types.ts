@@ -192,3 +192,35 @@ export interface DyarErpState {
   materialRequests: MaterialRequest[];
   notifications: NotificationItem[];
 }
+
+export type RoleId =
+  | 'ceo'
+  | 'superadmin'
+  | 'sales_mgr'
+  | 'tech_mgr'
+  | 'qc_mgr'
+  | 'pm'
+  | 'site_eng'
+  | 'finance_mgr';
+
+export interface AppAccount {
+  id: string;
+  username: string;
+  arName: string;
+  enName: string;
+  email: string;
+  phone: string;
+  role: RoleId;
+  modules: ModuleId[];
+  initialsAr: string;
+  initialsEn: string;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface DyarBackup {
+  version: 1;
+  exportedAt: string;
+  state: DyarErpState;
+  accounts: Array<AppAccount & { passwordHash?: string }>;
+}

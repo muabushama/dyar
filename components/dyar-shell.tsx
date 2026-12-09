@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
-import { ModuleId, RoleId } from '@/lib/dyar-types';
+import { ModuleId } from '@/lib/dyar-types';
 import { DyarLogo } from './dyar-logo';
 import { DyarIcon } from './dyar-icon';
 
@@ -41,13 +41,15 @@ export function DyarShell({
     lang,
     toggleLang,
     role,
-    setRole,
     activeModule,
     setActiveModule,
     state,
     toast,
     fmtNum,
     markAllNotificationsRead,
+    accounts,
+    activeAccount,
+    setActiveAccountId,
   } = useDyar();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -72,10 +74,12 @@ export function DyarShell({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const visibleModules = useMemo(
-    () => NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role)),
-    [role]
-  );
+  const visibleModules = useMemo(() => {
+    if (activeAccount?.modules?.length) {
+      return NAV_MODULES.filter((m) => activeAccount.modules.includes(m.id));
+    }
+    return NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role));
+  }, [activeAccount, role]);
 
   // If role changes and activeModule isn't accessible, move to overview
   useEffect(() => {
@@ -85,10 +89,23 @@ export function DyarShell({
     }
   }, [activeModule, visibleModules, setActiveModule]);
 
-  const activeRole = ROLES.find((r) => r.id === role) || ROLES[0];
+  const activeRole = ROLES.find((r) => r.id === (activeAccount?.role || role)) || ROLES[0];
   const roleLabel = lang === 'ar' ? activeRole.ar : activeRole.en;
   const roleScope = lang === 'ar' ? activeRole.scopeAr : activeRole.scopeEn;
-  const userInitials = lang === 'ar' ? activeRole.initialsAr : activeRole.initialsEn;
+  const userInitials = activeAccount
+    ? lang === 'ar'
+      ? activeAccount.initialsAr
+      : activeAccount.initialsEn
+    : lang === 'ar'
+      ? activeRole.initialsAr
+      : activeRole.initialsEn;
+  const userName = activeAccount
+    ? lang === 'ar'
+      ? activeAccount.arName
+      : activeAccount.enName
+    : lang === 'ar'
+      ? 'م. محمد فوزي'
+      : 'Eng. Mohamed Fawzy';
 
   const searchResults = useMemo<SearchResultItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -338,20 +355,25 @@ export function DyarShell({
 
           {/* Topbar Actions */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Role Switcher */}
-            <div className="hidden md:flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5">
+            {/* Account Switcher */}
+            <div className="hidden md:flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 max-w-56">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
               <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as RoleId)}
-                aria-label="Role Switcher"
-                className="bg-transparent border-0 p-0 text-label-md font-label text-on-surface focus:outline-none cursor-pointer"
+                value={activeAccount?.id || ''}
+                onChange={(e) => setActiveAccountId(e.target.value)}
+                aria-label={lang === 'ar' ? 'تبديل الحساب' : 'Switch account'}
+                className="bg-transparent border-0 p-0 text-label-md font-label text-on-surface focus:outline-none cursor-pointer min-w-0"
               >
-                {ROLES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {lang === 'ar' ? r.ar : r.en}
-                  </option>
-                ))}
+                {accounts
+                  .filter((account) => account.isActive)
+                  .map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {lang === 'ar' ? account.arName : account.enName} —{' '}
+                      {lang === 'ar'
+                        ? ROLES.find((r) => r.id === account.role)?.ar
+                        : ROLES.find((r) => r.id === account.role)?.en}
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -491,7 +513,7 @@ export function DyarShell({
               </div>
               <div className="hidden xl:flex flex-col">
                 <span className="font-label text-label-md text-on-surface leading-tight whitespace-nowrap">
-                  {lang === 'ar' ? 'م. محمد فوزي' : 'Eng. Mohamed Fawzy'}
+                  {userName}
                 </span>
                 <span className="font-label text-label-sm text-on-surface-variant whitespace-nowrap">
                   {roleLabel}
