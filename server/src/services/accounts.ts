@@ -16,7 +16,8 @@ export interface AccountRow {
   initials_ar: string;
   initials_en: string;
   is_active: boolean;
-  created_at: string;
+  created_at: string | Date;
+  updated_at?: string | Date;
 }
 
 const ROLE_MODULES: Record<RoleId, ModuleId[]> = {
@@ -85,7 +86,8 @@ function mapAccount(row: AccountRow, includeHash = false): AppAccount & { passwo
     initialsAr: row.initials_ar,
     initialsEn: row.initials_en,
     isActive: row.is_active,
-    createdAt: row.created_at,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
   };
   if (includeHash) {
     account.passwordHash = row.password_hash;

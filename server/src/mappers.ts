@@ -14,6 +14,13 @@ import type {
   TaskItem,
 } from './types.js';
 
+function isoStamp(value: unknown): string | undefined {
+  if (!value) return undefined;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return undefined;
+  return date.toISOString();
+}
+
 export interface ProjectRow {
   id: string;
   code: string;
@@ -29,6 +36,8 @@ export interface ProjectRow {
   completion: number;
   status: ProjectItem['status'];
   deadline: string;
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface LeadRow {
@@ -46,6 +55,8 @@ export interface LeadRow {
   en_emp: string;
   status: Lead['status'];
   follow_up: string;
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface FollowUpRow {
@@ -57,6 +68,7 @@ export interface FollowUpRow {
   en_note: string;
   by_ar: string;
   by_en: string;
+  created_at?: Date | string;
 }
 
 export interface DrawingRow {
@@ -70,6 +82,8 @@ export interface DrawingRow {
   types: string[];
   requested_at: string;
   status: DrawingRequest['status'];
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface ApprovalRow {
@@ -79,6 +93,7 @@ export interface ApprovalRow {
   ar_desc: string;
   en_desc: string;
   amount: number;
+  created_at?: Date | string;
 }
 
 export interface IrRow {
@@ -95,6 +110,8 @@ export interface IrRow {
   snag_reason: string | null;
   reinspection_date: string | null;
   checklist: InspectionRequest['checklist'];
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface StaffRow {
@@ -120,6 +137,8 @@ export interface StaffRow {
   kpi_att: number;
   kpi_qc: number;
   kpi_task: number;
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface TaskRow {
@@ -131,6 +150,8 @@ export interface TaskRow {
   en_proj: string;
   deadline: string;
   status: TaskItem['status'];
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface SnagRow {
@@ -141,6 +162,8 @@ export interface SnagRow {
   en_proj: string;
   status: SnagItem['status'];
   snag_date: string;
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface DailyRow {
@@ -151,6 +174,7 @@ export interface DailyRow {
   weather: string;
   activities: string;
   report_date: string;
+  created_at?: Date | string;
 }
 
 export interface MaterialRow {
@@ -161,6 +185,8 @@ export interface MaterialRow {
   qty: number;
   request_date: string;
   status: MaterialRequest['status'];
+  created_at?: Date | string;
+  updated_at?: Date | string;
 }
 
 export interface NotificationRow {
@@ -171,6 +197,7 @@ export interface NotificationRow {
   time_en: string;
   module: NotificationItem['module'];
   is_read: boolean;
+  created_at?: Date | string;
 }
 
 function mapProject(row: ProjectRow): ProjectItem {
@@ -188,6 +215,8 @@ function mapProject(row: ProjectRow): ProjectItem {
     completion: Number(row.completion),
     status: row.status,
     deadline: row.deadline,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -199,6 +228,7 @@ function mapFollowUp(row: FollowUpRow): LeadFollowUp {
     enNote: row.en_note,
     byAr: row.by_ar,
     byEn: row.by_en,
+    createdAt: isoStamp(row.created_at),
   };
 }
 
@@ -218,6 +248,8 @@ function mapLead(row: LeadRow, followUps: LeadFollowUp[]): Lead {
     status: row.status,
     followUp: row.follow_up,
     followUps,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -232,6 +264,8 @@ function mapDrawing(row: DrawingRow, leadCode: string): DrawingRequest {
     types: row.types || [],
     requestedAt: row.requested_at,
     status: row.status,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -243,6 +277,7 @@ function mapApproval(row: ApprovalRow): ApprovalItem {
     arDesc: row.ar_desc,
     enDesc: row.en_desc,
     amount: Number(row.amount),
+    createdAt: isoStamp(row.created_at),
   };
 }
 
@@ -261,6 +296,8 @@ function mapIr(row: IrRow): InspectionRequest {
     snagReason: row.snag_reason || undefined,
     reinspectionDate: row.reinspection_date || undefined,
     checklist: Array.isArray(row.checklist) ? row.checklist : [],
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -288,6 +325,8 @@ function mapStaff(row: StaffRow): StaffMember {
     kpiAtt: Number(row.kpi_att),
     kpiQc: Number(row.kpi_qc),
     kpiTask: Number(row.kpi_task),
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -301,6 +340,8 @@ function mapTask(row: TaskRow): TaskItem {
     enProj: row.en_proj,
     deadline: row.deadline,
     status: row.status,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -313,6 +354,8 @@ function mapSnag(row: SnagRow): SnagItem {
     enProj: row.en_proj,
     status: row.status,
     date: row.snag_date,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -325,6 +368,7 @@ function mapDaily(row: DailyRow): DailySiteReport {
     weather: row.weather,
     activities: row.activities,
     date: row.report_date,
+    createdAt: isoStamp(row.created_at),
   };
 }
 
@@ -337,6 +381,8 @@ function mapMaterial(row: MaterialRow): MaterialRequest {
     qty: Number(row.qty),
     date: row.request_date,
     status: row.status,
+    createdAt: isoStamp(row.created_at),
+    updatedAt: isoStamp(row.updated_at),
   };
 }
 
@@ -349,6 +395,7 @@ function mapNotification(row: NotificationRow): NotificationItem {
     timeEn: row.time_en,
     module: row.module,
     read: row.is_read,
+    createdAt: isoStamp(row.created_at),
   };
 }
 

@@ -11,6 +11,7 @@ import { HrEngineersScreen } from '@/components/screens/hr-engineers';
 import { MobileFieldScreen } from '@/components/screens/mobile-field';
 import { ErpModuleView } from '@/components/screens/erp-modules';
 import { SettingsScreen } from '@/components/screens/settings-screen';
+import { ReportsScreen } from '@/components/screens/reports-screen';
 
 function DyarWorkspace() {
   const { activeModule, setActiveModule } = useDyar();
@@ -60,12 +61,14 @@ function DyarWorkspace() {
           )}
           {activeModule === 'field' && <MobileFieldScreen initialTab={mobileInitialTab} />}
           {activeModule === 'settings' && <SettingsScreen />}
+          {activeModule === 'reports' && <ReportsScreen />}
           {activeModule !== 'overview' &&
             activeModule !== 'sales' &&
             activeModule !== 'qc' &&
             activeModule !== 'hr' &&
             activeModule !== 'field' &&
-            activeModule !== 'settings' && <ErpModuleView moduleId={activeModule} />}
+            activeModule !== 'settings' &&
+            activeModule !== 'reports' && <ErpModuleView moduleId={activeModule} />}
         </motion.div>
       </AnimatePresence>
     </DyarShell>

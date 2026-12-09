@@ -1,5 +1,10 @@
 export type Lang = 'ar' | 'en';
 
+export interface Timestamped {
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type RoleId =
   | 'ceo'
   | 'superadmin'
@@ -29,7 +34,7 @@ export type ModuleId =
 
 export type LeadStatus = 'new' | 'visit' | 'drawings' | 'negotiation' | 'contracted';
 
-export interface LeadFollowUp {
+export interface LeadFollowUp extends Timestamped {
   id: string;
   date: string;
   arNote: string;
@@ -38,7 +43,7 @@ export interface LeadFollowUp {
   byEn: string;
 }
 
-export interface Lead {
+export interface Lead extends Timestamped {
   id: string;
   arName: string;
   enName: string;
@@ -55,7 +60,7 @@ export interface Lead {
   followUps?: LeadFollowUp[];
 }
 
-export interface DrawingRequest {
+export interface DrawingRequest extends Timestamped {
   id: string;
   leadId: string;
   arClient: string;
@@ -67,7 +72,7 @@ export interface DrawingRequest {
   status: 'pending' | 'in_review' | 'issued';
 }
 
-export interface ApprovalItem {
+export interface ApprovalItem extends Timestamped {
   id: string;
   arTitle: string;
   enTitle: string;
@@ -78,7 +83,7 @@ export interface ApprovalItem {
 
 export type ProjectStatus = 'onTrack' | 'delayed' | 'atRisk';
 
-export interface ProjectItem {
+export interface ProjectItem extends Timestamped {
   id: string;
   arName: string;
   enName: string;
@@ -97,7 +102,7 @@ export interface ProjectItem {
 export type IRStatus = 'pending' | 'approved' | 'comments' | 'rejected';
 export type CheckVal = 'pass' | 'fail' | 'na';
 
-export interface InspectionRequest {
+export interface InspectionRequest extends Timestamped {
   id: string;
   arProj: string;
   enProj: string;
@@ -115,7 +120,7 @@ export interface InspectionRequest {
 
 export type DeptId = 'site' | 'tech' | 'qc' | 'sales';
 
-export interface StaffMember {
+export interface StaffMember extends Timestamped {
   id: string;
   arName: string;
   enName: string;
@@ -140,7 +145,7 @@ export interface StaffMember {
   kpiTask: number;
 }
 
-export interface TaskItem {
+export interface TaskItem extends Timestamped {
   id: string;
   arTitle: string;
   enTitle: string;
@@ -151,7 +156,7 @@ export interface TaskItem {
   status: 'inProgress' | 'done';
 }
 
-export interface SnagItem {
+export interface SnagItem extends Timestamped {
   id: string;
   arTitle: string;
   enTitle: string;
@@ -161,7 +166,7 @@ export interface SnagItem {
   date: string;
 }
 
-export interface DailySiteReport {
+export interface DailySiteReport extends Timestamped {
   id: string;
   arProj: string;
   enProj: string;
@@ -171,7 +176,7 @@ export interface DailySiteReport {
   date: string;
 }
 
-export interface MaterialRequest {
+export interface MaterialRequest extends Timestamped {
   id: string;
   arProj: string;
   enProj: string;
@@ -181,7 +186,7 @@ export interface MaterialRequest {
   status: 'pending' | 'approved';
 }
 
-export interface NotificationItem {
+export interface NotificationItem extends Timestamped {
   id: string;
   arText: string;
   enText: string;
@@ -205,7 +210,7 @@ export interface DyarErpState {
   notifications: NotificationItem[];
 }
 
-export interface AppAccount {
+export interface AppAccount extends Timestamped {
   id: string;
   username: string;
   arName: string;
@@ -217,7 +222,6 @@ export interface AppAccount {
   initialsAr: string;
   initialsEn: string;
   isActive: boolean;
-  createdAt?: string;
   passwordHash?: string;
 }
 

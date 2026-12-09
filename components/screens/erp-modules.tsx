@@ -389,7 +389,7 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
     procurement: { arTitle: 'إدارة المشتريات وأوامر التوريد', enTitle: 'Procurement & Purchase Orders', Icon: ShoppingCart },
     warehouse: { arTitle: 'المخازن وصرف الخامات', enTitle: 'Warehouses & Stock Control', Icon: Warehouse },
     accounting: { arTitle: 'المحاسبة والمالية والتدفق النقدي', enTitle: 'Accounting, Ledger & Cash Flow', Icon: Landmark },
-    reports: { arTitle: 'التقارير والتحليلات المالية', enTitle: 'Enterprise Reports & Analytics', Icon: HardHat },
+    reports: { arTitle: 'التقارير والتحليلات', enTitle: 'Reports & Analytics', Icon: HardHat },
   };
   const meta = moduleMeta[moduleId] || moduleMeta.portal;
   const Icon = meta.Icon;

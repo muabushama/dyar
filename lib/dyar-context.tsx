@@ -29,6 +29,8 @@ interface DyarContextValue {
   fmtNum: (val: number) => string;
   fmtCurrency: (val: number) => string;
   fmtDate: (iso: string) => string;
+  fmtTime: (iso: string) => string;
+  fmtDateTime: (iso: string) => string;
   apiLoading: boolean;
   apiError: string | null;
   retryApi: () => void;
@@ -207,14 +209,71 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     [fmtNum, lang]
   );
 
+  const parseStamp = useCallback((value: string) => {
+    if (!value) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [year, month, day] = value.split('-').map(Number);
+      return new Date(year, month - 1, day);
+    }
+    if (/^\d{1,2}:\d{2}/.test(value)) {
+      const [hours, minutes] = value.split(':').map(Number);
+      const next = new Date();
+      next.setHours(hours, minutes, 0, 0);
+      return next;
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }, []);
+
   const fmtDate = useCallback(
-    (iso: string) =>
-      new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+    (iso: string) => {
+      const parsed = parseStamp(iso);
+      if (!parsed) return iso || '—';
+      return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
-      }).format(new Date(iso)),
-    [lang]
+      }).format(parsed);
+    },
+    [lang, parseStamp]
+  );
+
+  const fmtTime = useCallback(
+    (iso: string) => {
+      if (!iso) return '—';
+      if (/^\d{1,2}:\d{2}/.test(iso)) return iso.slice(0, 5);
+      const parsed = parseStamp(iso);
+      if (!parsed) return '—';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
+      return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(parsed);
+    },
+    [lang, parseStamp]
+  );
+
+  const fmtDateTime = useCallback(
+    (iso: string) => {
+      if (!iso) return '—';
+      const parsed = parseStamp(iso);
+      if (!parsed) return iso;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso) || /^\d{1,2}:\d{2}/.test(iso)) {
+        return `${fmtDate(iso)}${/^\d{1,2}:\d{2}/.test(iso) ? ` ${iso.slice(0, 5)}` : ''}`;
+      }
+      return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(parsed);
+    },
+    [fmtDate, lang, parseStamp]
   );
 
   const failToast = useCallback(() => {
@@ -555,6 +614,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         fmtNum,
         fmtCurrency,
         fmtDate,
+        fmtTime,
+        fmtDateTime,
         apiLoading,
         apiError,
         retryApi,
