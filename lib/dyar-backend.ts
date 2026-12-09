@@ -78,12 +78,12 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as ArrayBufferLike));
         }
         res.headersSent = true;
-        resolve(
-          new Response(Buffer.concat(chunks), {
-            status: res.statusCode || statusCode,
-            headers,
-          })
-        );
+        const status = res.statusCode || statusCode;
+        const payload =
+          status === 204 || status === 304 || chunks.length === 0
+            ? null
+            : Buffer.concat(chunks);
+        resolve(new Response(payload, { status, headers }));
       },
       on() {
         return res;
