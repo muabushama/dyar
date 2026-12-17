@@ -4,6 +4,8 @@ Bilingual Arabic/English ERP. Next.js UI + Express API + Supabase Postgres.
 
 GitHub: https://github.com/muabushama/dyar
 
+**Programmer spec:** [docs/SRS.md](docs/SRS.md) — requirements, screens, ERD, and every API request cycle.
+
 ## Local development
 
 ```bash
