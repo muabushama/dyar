@@ -20,7 +20,7 @@ Application startup (`server/src/index.ts`, `embedded.ts`, Next attach) uses **o
 - Never run migrations during API startup.
 - `npm run migrate --prefix server` is the explicit administrative migration command.
 - `npm run bootstrap --prefix server` is the explicit administrator / account mapping command. It is not implied by startup.
-- If required versions `000`–`007` are missing, startup must fail with a migrate instruction (`server/src/readiness.ts`).
+- If required versions `000`–`008` are missing, startup must fail with a migrate instruction (`server/src/readiness.ts`).
 - Production runtime must not require migration credentials.
 - After root login is enabled, remove `DYAR_BOOTSTRAP_ADMIN_PASSWORD` from active configuration.
 
@@ -75,6 +75,16 @@ Helpers: `server/src/auth/authorize.ts`, `server/src/auth/delegation.ts`.
 7. PostgreSQL `NUMERIC` stays a string. Arithmetic uses BigInt scaled integers in `server/src/money.ts` and `lib/money.ts`. Never convert money through `number`.
 8. Never expose unauthorized financial fields in lists, details, exports, or aggregates. Redact or omit; do not return zeros as a substitute for hidden amounts when that would leak existence of privileged totals without permission.
 9. Avoid full-state refreshes and N+1 queries. Load only the page the caller asked for.
+
+## CRM conventions
+
+- Canonical identity is `customers`. A new inquiry must not duplicate an existing customer.
+- `POST /api/crm/leads/:id/initialize-project` creates a **preliminary** project for surveys, drawings, BOQ, and quotations. It must not set lead `contracted` or customer `actual`.
+- Only `POST /api/crm/leads/:id/confirm-contract` writes `lead_conversion_events` and first conversion timestamps.
+- CRM lists, merge, export, analytics, campaign details, and profiles apply `resolveCrmAccess` in SQL before pagination and aggregates. Empty scopes deny.
+- Campaign budget/spend require `advertising.financials.read` to view and `advertising.financials.update` to write. Missing spend is omitted, never zero.
+- Lookups in `crm_lookup_values` are configurable. Do not hardcode unconfirmed classifications.
+- Lead conversion rate uses the same capture cohort for numerator and denominator. Period conversions are a separate KPI. Preliminary projects are excluded from commercial metrics.
 
 ## Schema changes
 

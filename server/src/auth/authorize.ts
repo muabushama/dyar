@@ -43,7 +43,7 @@ export function hasAllResources(user: AuthUser): boolean {
   return user.scopes.some((scope) => scope.scopeType === 'all_resources');
 }
 
-function selectedIds(user: AuthUser, type: ScopeType): string[] {
+export function selectedIds(user: AuthUser, type: ScopeType): string[] {
   return user.scopes
     .filter((scope) => scope.scopeType === type && scope.resourceId)
     .map((scope) => String(scope.resourceId));

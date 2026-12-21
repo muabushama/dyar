@@ -42,15 +42,20 @@ function todayISO(): string {
 }
 
 async function nextCode(client: PoolClient, entity: string): Promise<string> {
-  const result = await client.query<{ next_display_code: string }>(
-    'select public.next_display_code($1) as next_display_code',
-    [entity]
-  );
-  const code = result.rows[0]?.next_display_code;
-  if (!code) {
-    throw badRequest(`Failed to generate code for ${entity}`);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const result = await client.query<{ next_display_code: string }>(
+      'select public.next_display_code($1) as next_display_code',
+      [entity]
+    );
+    const code = result.rows[0]?.next_display_code;
+    if (!code) {
+      throw badRequest(`Failed to generate code for ${entity}`);
+    }
+    if (entity !== 'notifications') return code;
+    const existing = await client.query('select 1 from public.notifications where code = $1 limit 1', [code]);
+    if (!existing.rowCount) return code;
   }
-  return code;
+  throw badRequest(`Failed to generate unique code for ${entity}`);
 }
 
 const LIST_LIMIT = 100;
@@ -371,8 +376,8 @@ export async function createProject(input: NewProjectInput): Promise<DyarErpStat
     await client.query(
       `insert into public.projects (
         code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
-        contract, cost, profit, completion, status, deadline
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        contract, cost, profit, completion, status, deadline, commercial_status
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'contracted')`,
       [
         code,
         input.arName.trim(),
@@ -404,39 +409,9 @@ export async function createProject(input: NewProjectInput): Promise<DyarErpStat
 }
 
 export async function convertLeadToProject(leadCode: string, pmKey: string): Promise<DyarErpState> {
-  requireUnrestrictedResources(currentUser());
   const pm = PM_MAP[pmKey] || PM_MAP.ahmed;
-  await withTransaction(async (client) => {
-    const lead = await client.query<LeadRow>(
-      'select * from public.leads where code = $1',
-      [leadCode]
-    );
-    const row = lead.rows[0];
-    if (!row) {
-      throw notFound('Lead', leadCode);
-    }
-    const contractVal = moneyMul(moneyFromInput(row.area), '28500');
-    const projectCode = await nextCode(client, 'projects');
-    await client.query(
-      `insert into public.projects (
-        code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
-        contract, cost, profit, completion, status, deadline
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,12,'onTrack','2027-07-15')`,
-      [
-        projectCode,
-        `${row.ar_loc} — ${row.ar_finish}`,
-        `${row.en_loc} — ${row.en_finish}`,
-        row.ar_name,
-        row.en_name,
-        pm.ar,
-        pm.en,
-        contractVal,
-        moneyMul(contractVal, '0.2'),
-        moneyMul(contractVal, '0.24'),
-      ]
-    );
-    await client.query(`update public.leads set status = 'contracted' where id = $1`, [row.id]);
-  });
+  const { initializeProject } = await import('./crm-leads.js');
+  await initializeProject(leadCode, { pmAr: pm.ar, pmEn: pm.en });
   return getState();
 }
 

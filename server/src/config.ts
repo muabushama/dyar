@@ -22,7 +22,7 @@ function apiPort(): number {
 
 export const config = {
   port: apiPort(),
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:3001',
   databaseMigrationUrl: optional('DATABASE_MIGRATION_URL') || optional('DATABASE_URL'),
   databaseRuntimeUrl: optional('DATABASE_RUNTIME_URL'),
   runtimePassword: optional('DYAR_RUNTIME_PASSWORD'),

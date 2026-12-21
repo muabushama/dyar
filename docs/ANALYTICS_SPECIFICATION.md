@@ -4,13 +4,16 @@ Do not use `monthly_chart` or `MONTHLY_CHART_12M` for real KPIs.
 
 ## Unique customers vs leads
 
-- Lead conversion rate: distinct converted **leads** in an acquisition cohort / leads captured in that cohort.
-- New actual customers: distinct `customers.id` with `first_converted_at` in range, attributed once via `first_conversion_lead_id`. Returning customers are not new acquisitions.
+- Lead conversion rate: contracted leads **captured in the same window** / leads **captured in that window** (`GET /api/crm/analytics` → `leadConversionRate`). Numerator and denominator use one cohort.
+- Period conversions: count of `lead_conversion_events.occurred_at` in range (`periodConversions`). This is separate from the cohort rate.
+- Newly acquired customers: `customers.first_converted_at` in range (once per customer).
+- Returning customers: `first_converted_at` before the range and lead or contract activity in range.
+- Repeat inquiries: customers with 2+ leads. Repeat contracts: 2+ `lead_conversion_events`. Multiple projects: 2+ **contracted** projects. Preliminary projects are excluded from commercial metrics.
 - Ambiguous phone matches in `legacy_lead_customer_map.ambiguous = true` are excluded from unique-customer KPIs until reviewed.
 
 ## Campaign
 
-Join `customers.first_conversion_lead_id` → lead → `ad_campaigns`. Spend/CAC/ROI require `advertising.financials.read` and are not placed in `GET /api/state`.
+Join converting lead `campaign_id` captured at inquiry time. Spend/CPL/CAC require `advertising.financials.read`. Missing spend is omitted, never shown as zero. Not placed in `GET /api/state`.
 
 ## Inventory
 

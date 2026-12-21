@@ -401,8 +401,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ pmKey }),
         }),
         lang === 'ar'
-          ? 'تم تحويل العميل إلى عقد وإضافة المشروع لوحدة المشاريع'
-          : 'Lead contracted and added to Projects module'
+          ? 'تم إنشاء مشروع تمهيدي دون تحويل العميل'
+          : 'Preliminary project created without converting the customer'
       );
     },
     [lang, runMutation]

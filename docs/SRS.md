@@ -260,7 +260,8 @@ flowchart LR
 1. Sales creates a lead (`leads`).
 2. Optional follow-ups (`lead_follow_ups.lead_id → leads.id`).
 3. Optional drawing request (`drawing_requests.lead_id → leads.id`) with type list.
-4. Convert: transaction inserts `projects` (name from location + finish, client from lead name, default PM, contract ≈ area × 12 000, cost 20%, profit 24%, completion 12%, status `onTrack`, deadline `2027-07-15`) and sets lead to `contracted`.
+4. Initialize project: `POST /api/crm/leads/:id/initialize-project` creates a **preliminary** project (null financials) for surveys, drawings, BOQ, and quotations. The lead is not contracted and the customer is not marked actual.
+5. Confirm contract: `POST /api/crm/leads/:id/confirm-contract` writes `lead_conversion_events`, sets lead `contracted`, and sets `first_converted_at` only on the first commercial conversion. Repeated confirms do not duplicate the event.
 
 ### 6.2 Site execution → QC IR
 

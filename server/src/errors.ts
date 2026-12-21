@@ -1,11 +1,13 @@
 export class HttpError extends Error {
   status: number;
   code: string;
+  details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -23,4 +25,8 @@ export function unauthorized(message = 'Invalid credentials'): HttpError {
 
 export function forbidden(message = 'Forbidden'): HttpError {
   return new HttpError(403, 'FORBIDDEN', message);
+}
+
+export function conflict(message: string, details?: Record<string, unknown>): HttpError {
+  return new HttpError(409, 'CONFLICT', message, details);
 }

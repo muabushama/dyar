@@ -114,13 +114,16 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   system_root: 'all',
   ceo: [
     'overview.read', 'erp.state.read', 'customers.read', 'customers.create', 'customers.update',
-    'customers.convert', 'customers.export', 'leads.read', 'leads.create', 'leads.update',
-    'leads.convert', 'leads.follow_up', 'projects.read', 'projects.create', 'projects.update',
+    'customers.convert', 'customers.export', 'customers.merge', 'customers.archive',
+    'leads.read', 'leads.create', 'leads.update',
+    'leads.convert', 'leads.follow_up', 'leads.export', 'interactions.read', 'interactions.create',
+    'crm.analytics.read', 'crm.lookups.manage', 'projects.read', 'projects.create', 'projects.update',
     'projects.approve', 'technical_office.read', 'technical_office.manage', 'drawings.review',
     'drawings.approve', 'quality_control.inspect', 'quality_control.approve', 'hr.read',
     'hr.attendance', 'tasks.assign', 'tasks.update', 'tasks.approve', 'reports.read',
     'reports.export', 'users.read', 'notifications.manage', 'approvals.decide', 'field.report',
-    'contracts.read', 'advertising.read',
+    'contracts.read', 'advertising.read', 'advertising.manage', 'advertising.financials.read',
+    'advertising.financials.update',
   ],
   superadmin: [
     'overview.read', 'erp.state.read', 'users.read', 'users.create', 'users.update',
@@ -129,8 +132,10 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ],
   sales_mgr: [
     'overview.read', 'erp.state.read', 'customers.read', 'customers.create', 'customers.update',
-    'customers.convert', 'leads.read', 'leads.create', 'leads.update', 'leads.follow_up',
-    'leads.convert', 'advertising.read', 'tasks.update', 'reports.read',
+    'customers.convert', 'customers.merge', 'leads.read', 'leads.create', 'leads.update', 'leads.follow_up',
+    'leads.convert', 'leads.export', 'interactions.read', 'interactions.create',
+    'crm.analytics.read', 'crm.lookups.manage', 'advertising.read', 'advertising.manage',
+    'projects.create', 'projects.read', 'tasks.update', 'reports.read',
   ],
   tech_mgr: [
     'overview.read', 'erp.state.read', 'technical_office.read', 'technical_office.manage',

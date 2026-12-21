@@ -107,6 +107,7 @@ adminRouter.put(
               'selected_warehouses',
               'own_department',
               'selected_departments',
+              'own_assigned',
             ]),
             resourceId: z.string().uuid().nullable().optional(),
           })

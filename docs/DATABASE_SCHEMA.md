@@ -2,7 +2,9 @@
 
 ## Implemented in SQL files on `jhifebtucmakeugwophu`
 
-See `server/migrations/000_prototype_core.sql` through `007_runtime_hardening.sql`.
+See `server/migrations/000_prototype_core.sql` through `008_crm_phase3.sql`.
+
+Phase 3 (`008_crm_phase3`) is additive: lookup values, extra phones, merge/conversion/follow-up history, lead/customer/project FKs, nullable project money, `commercial_status` (`preliminary` vs `contracted`), and `own_assigned` scopes. Inspected empty CRM tables before type changes (`first_conversion_lead_id` uuid → bigint). Engineering must take `009+`.
 
 ## Deviations from ERD v0.2
 

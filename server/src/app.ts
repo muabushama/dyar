@@ -1,11 +1,13 @@
 import cors from 'cors';
 import express from 'express';
 import { config } from './config.js';
+import { ZodError } from 'zod';
 import { HttpError } from './errors.js';
 import { attachRequestId, handleAuthError, requireSession } from './middleware/auth.js';
 import { requireCsrf } from './middleware/csrf.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
+import { crmRouter } from './routes/crm.js';
 import { erpRouter } from './routes/erp.js';
 
 export function createApp() {
@@ -28,6 +30,7 @@ export function createApp() {
   app.use(requireCsrf);
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
+  app.use('/api/crm', requireSession, crmRouter);
   app.use('/api', requireSession, erpRouter);
   app.use(handleAuthError);
 
@@ -37,8 +40,16 @@ export function createApp() {
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      if (err instanceof ZodError) {
+        res.status(400).json({ error: err.issues[0]?.message || 'Invalid request', code: 'BAD_REQUEST' });
+        return;
+      }
       if (err instanceof HttpError) {
-        res.status(err.status).json({ error: err.message, code: err.code });
+        res.status(err.status).json({
+          error: err.message,
+          code: err.code,
+          ...(err.details || {}),
+        });
         return;
       }
       console.error(err);

@@ -9,6 +9,7 @@ export const REQUIRED_MIGRATIONS = [
   '005_inventory_contracts_execution',
   '006_finance',
   '007_runtime_hardening',
+  '008_crm_phase3',
 ] as const;
 
 export async function connectRuntime(): Promise<string> {

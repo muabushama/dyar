@@ -6,6 +6,8 @@ export type PermissionAction =
   | 'approve'
   | 'export'
   | 'convert'
+  | 'merge'
+  | 'archive'
   | 'manage'
   | 'inspect'
   | 'receive'
@@ -46,15 +48,23 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { code: 'customers.delete', module: 'customers', action: 'delete', arName: 'حذف عميل', enName: 'Delete customers', sensitive: false },
   { code: 'customers.convert', module: 'customers', action: 'convert', arName: 'تحويل عميل', enName: 'Convert customers', sensitive: false },
   { code: 'customers.export', module: 'customers', action: 'export', arName: 'تصدير العملاء', enName: 'Export customers', sensitive: false },
+  { code: 'customers.merge', module: 'customers', action: 'merge', arName: 'دمج العملاء', enName: 'Merge customers', sensitive: false },
+  { code: 'customers.archive', module: 'customers', action: 'archive', arName: 'أرشفة عميل', enName: 'Archive customers', sensitive: false },
   { code: 'leads.read', module: 'leads', action: 'read', arName: 'عرض العملاء المحتملين', enName: 'View leads', sensitive: false },
   { code: 'leads.create', module: 'leads', action: 'create', arName: 'إنشاء عميل محتمل', enName: 'Create leads', sensitive: false },
   { code: 'leads.update', module: 'leads', action: 'update', arName: 'تعديل عميل محتمل', enName: 'Update leads', sensitive: false },
   { code: 'leads.delete', module: 'leads', action: 'delete', arName: 'حذف عميل محتمل', enName: 'Delete leads', sensitive: false },
   { code: 'leads.convert', module: 'leads', action: 'convert', arName: 'تحويل عميل محتمل', enName: 'Convert leads', sensitive: false },
   { code: 'leads.follow_up', module: 'leads', action: 'update', arName: 'متابعة العملاء المحتملين', enName: 'Lead follow-ups', sensitive: false },
+  { code: 'leads.export', module: 'leads', action: 'export', arName: 'تصدير العملاء المحتملين', enName: 'Export leads', sensitive: false },
+  { code: 'interactions.read', module: 'interactions', action: 'read', arName: 'عرض التفاعلات', enName: 'View interactions', sensitive: false },
+  { code: 'interactions.create', module: 'interactions', action: 'create', arName: 'تسجيل تفاعل', enName: 'Create interactions', sensitive: false },
+  { code: 'crm.analytics.read', module: 'crm', action: 'read', arName: 'تحليلات إدارة العملاء', enName: 'CRM analytics', sensitive: false },
+  { code: 'crm.lookups.manage', module: 'crm', action: 'manage', arName: 'إدارة قوائم CRM', enName: 'Manage CRM lookups', sensitive: false },
   { code: 'advertising.read', module: 'advertising', action: 'read', arName: 'عرض الإعلانات', enName: 'View advertising', sensitive: false },
   { code: 'advertising.manage', module: 'advertising', action: 'manage', arName: 'إدارة الإعلانات', enName: 'Manage advertising', sensitive: false },
-  { code: 'advertising.financials.read', module: 'advertising', action: 'financials', arName: 'ماليات الإعلانات', enName: 'Advertising financials', sensitive: true },
+  { code: 'advertising.financials.read', module: 'advertising', action: 'financials', arName: 'عرض ماليات الإعلانات', enName: 'View advertising financials', sensitive: true },
+  { code: 'advertising.financials.update', module: 'advertising', action: 'update', arName: 'تعديل ماليات الإعلانات', enName: 'Update advertising financials', sensitive: true },
   { code: 'products.read', module: 'products', action: 'read', arName: 'عرض المنتجات', enName: 'View products', sensitive: false },
   { code: 'products.create', module: 'products', action: 'create', arName: 'إنشاء منتج', enName: 'Create products', sensitive: false },
   { code: 'products.update', module: 'products', action: 'update', arName: 'تعديل منتج', enName: 'Update products', sensitive: false },

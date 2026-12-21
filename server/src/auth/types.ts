@@ -5,7 +5,8 @@ export type ScopeType =
   | 'all_warehouses'
   | 'selected_warehouses'
   | 'own_department'
-  | 'selected_departments';
+  | 'selected_departments'
+  | 'own_assigned';
 
 export interface AccessScope {
   id: string;
