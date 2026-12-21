@@ -92,13 +92,10 @@ export function DyarShell({
     });
   }, [activeAccount, role, hasPermission]);
 
-  // If role changes and activeModule isn't accessible, move to overview
-  useEffect(() => {
-    const allowed = visibleModules.some((m) => m.id === activeModule);
-    if (!allowed) {
-      setActiveModule('overview');
-    }
-  }, [activeModule, visibleModules, setActiveModule]);
+  const moduleAllowed = visibleModules.some((m) => m.id === activeModule);
+  if (!moduleAllowed && activeModule !== 'overview') {
+    setActiveModule('overview');
+  }
 
   const activeRole = ROLES.find((r) => r.id === (activeAccount?.role || role)) || ROLES[0];
   const roleLabel = lang === 'ar' ? activeRole.ar : activeRole.en;

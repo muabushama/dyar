@@ -3,7 +3,6 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closeDatabase, query, switchDatabase, withTransaction } from './db.js';
-import { mapLegacyAccounts } from './auth/bootstrap.js';
 import { PERMISSION_CATALOG } from './auth/catalog.js';
 import { SERVER_ENV_PATH, config, reloadEnv } from './config.js';
 import { upsertEnvFile } from './env-file.js';
@@ -296,7 +295,18 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
     await query(`grant usage, select on all sequences in schema public to dyar_runtime`).catch(() => undefined);
     await query(`grant execute on function public.next_display_code(text) to dyar_runtime`).catch(() => undefined);
     await query(`grant execute on function public.reset_dyar_demo() to dyar_runtime`).catch(() => undefined);
-    await mapLegacyAccounts();
+    await query(
+      `insert into public.user_access_scopes (user_id, scope_type)
+       select u.id, 'all_resources'
+       from public.users u
+       join public.user_roles ur on ur.user_id = u.id
+       join public.roles r on r.id = ur.role_id
+       where r.code = 'system_root'
+         and not exists (
+           select 1 from public.user_access_scopes s
+           where s.user_id = u.id and s.scope_type = 'all_resources'
+         )`
+    );
     await backfillCustomersFromLeads();
     await ensureRuntimeRole();
   } finally {

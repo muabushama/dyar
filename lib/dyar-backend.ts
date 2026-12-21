@@ -12,16 +12,9 @@ async function getApp(): Promise<Express> {
   }
   if (!boot) {
     boot = (async () => {
-      const { switchDatabase } = await import('../server/src/db.js');
-      const { runMigrations } = await import('../server/src/migrate.js');
-      const { seedAccountsIfEmpty } = await import('../server/src/services/accounts.js');
-      const { mapLegacyAccounts } = await import('../server/src/auth/bootstrap.js');
+      const { assertRuntimeReady } = await import('../server/src/readiness.js');
       const { createApp } = await import('../server/src/app.js');
-      await switchDatabase('migration');
-      await runMigrations();
-      await seedAccountsIfEmpty();
-      await mapLegacyAccounts();
-      await switchDatabase('runtime');
+      await assertRuntimeReady();
       app = createApp();
       console.log('DYAR API attached to Next.js (no extra port)');
       return app;

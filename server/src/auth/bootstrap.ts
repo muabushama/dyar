@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { SERVER_ENV_PATH, config, reloadEnv } from '../config.js';
 import { query } from '../db.js';
-import { upsertEnvFile } from '../env-file.js';
+import { removeEnvKeys, upsertEnvFile } from '../env-file.js';
 import { hashPassword, LEGACY_DEMO_PASSWORD, verifyPassword } from './password.js';
 
 export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteWritten: boolean }> {
@@ -98,7 +98,23 @@ export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteW
        where id = $1`,
       [root.rows[0].id, hashPassword(password)]
     );
+  } else if (root.rows[0]?.login_enabled) {
+    await removeEnvKeys(SERVER_ENV_PATH, ['DYAR_BOOTSTRAP_ADMIN_PASSWORD']);
+    reloadEnv();
   }
+
+  await query(
+    `insert into public.user_access_scopes (user_id, scope_type)
+     select u.id, 'all_resources'
+     from public.users u
+     join public.user_roles ur on ur.user_id = u.id
+     join public.roles r on r.id = ur.role_id
+     where r.code = 'system_root'
+       and not exists (
+         select 1 from public.user_access_scopes s
+         where s.user_id = u.id and s.scope_type = 'all_resources'
+       )`
+  );
 
   return { mapped, rootInviteWritten };
 }

@@ -92,11 +92,42 @@ const STORAGE_KEY_LANG = 'dyar_lang';
 const STORAGE_KEY_ROLE = 'dyar_role';
 const STORAGE_KEY_ACCOUNT = 'dyar_account';
 
+function readStoredLang(): Lang {
+  if (typeof window === 'undefined') return 'ar';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_LANG);
+    if (saved === 'ar' || saved === 'en') return saved;
+  } catch {
+    // Ignore storage failures
+  }
+  return 'ar';
+}
+
+function readStoredRole(): RoleId {
+  if (typeof window === 'undefined') return 'ceo';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
+    if (saved && ROLES.some((role) => role.id === saved)) return saved;
+  } catch {
+    // Ignore storage failures
+  }
+  return 'ceo';
+}
+
+function readStoredAccount(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(STORAGE_KEY_ACCOUNT);
+  } catch {
+    return null;
+  }
+}
+
 const DyarContext = createContext<DyarContextValue | null>(null);
 
 export function DyarProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>('ar');
-  const [role, setRoleState] = useState<RoleId>('ceo');
+  const [lang, setLangState] = useState<Lang>(readStoredLang);
+  const [role, setRoleState] = useState<RoleId>(readStoredRole);
   const [activeModule, setActiveModule] = useState<ModuleId>('overview');
   const [state, setState] = useState<DyarErpState>(INITIAL_STATE);
   const [toast, setToast] = useState<string | null>(null);
@@ -104,30 +135,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
   const [accounts, setAccounts] = useState<AppAccount[]>([]);
-  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(null);
+  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(readStoredAccount);
   const [session, setSession] = useState<AuthSessionUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
-  useEffect(() => {
-    try {
-      const savedLang = localStorage.getItem(STORAGE_KEY_LANG);
-      if (savedLang === 'ar' || savedLang === 'en') {
-        setLangState(savedLang);
-      }
-      const savedRole = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
-      if (savedRole && ROLES.some((r) => r.id === savedRole)) {
-        setRoleState(savedRole);
-      }
-      const savedAccount = localStorage.getItem(STORAGE_KEY_ACCOUNT);
-      if (savedAccount) {
-        setActiveAccountIdState(savedAccount);
-      }
-    } catch {
-      // Ignore storage failures
-    }
-  }, []);
-
   const loadState = useCallback(async () => {
+    await Promise.resolve();
     setApiLoading(true);
     setApiError(null);
     try {
@@ -188,7 +201,15 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [lang]);
 
   useEffect(() => {
-    void loadState();
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await loadState();
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadState, loadNonce]);
 
   useEffect(() => {

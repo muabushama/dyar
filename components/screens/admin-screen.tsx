@@ -53,7 +53,10 @@ export function AdminScreen() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const can = (code: string) => Boolean(session?.permissions.includes(code) || session?.isRoot);
+  const can = useCallback(
+    (code: string) => Boolean(session?.permissions.includes(code) || session?.isRoot),
+    [session]
+  );
 
   const load = useCallback(async () => {
     try {
@@ -70,11 +73,36 @@ export function AdminScreen() {
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Error');
     }
-  }, [search, session, showToast]);
+  }, [can, search, showToast]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (can('users.read')) {
+          const nextUsers = await dyarRequest<AdminUser[]>(`/api/admin/users?search=${encodeURIComponent(search)}`);
+          if (!cancelled) setUsers(nextUsers);
+        }
+        if (can('roles.manage') || can('permissions.manage')) {
+          const nextRoles = await dyarRequest<AdminRole[]>('/api/admin/roles');
+          const nextPermissions = await dyarRequest<AdminPermission[]>('/api/admin/permissions');
+          if (!cancelled) {
+            setRoles(nextRoles);
+            setPermissions(nextPermissions);
+          }
+        }
+        if (can('audit.read')) {
+          const nextAudit = await dyarRequest<Array<Record<string, unknown>>>('/api/admin/audit');
+          if (!cancelled) setAudit(nextAudit);
+        }
+      } catch (error) {
+        if (!cancelled) showToast(error instanceof Error ? error.message : 'Error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [can, search, showToast]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, AdminPermission[]>();

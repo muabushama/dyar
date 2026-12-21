@@ -45,8 +45,11 @@ export function readSessionToken(req: Request): string | null {
   return parseCookies(req.header('cookie'))[SESSION_COOKIE] || null;
 }
 
+function cookieSecure(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
 export function setSessionCookie(res: Response, token: string): void {
-  const secure = process.env.NODE_ENV === 'production';
   const parts = [
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     'Path=/',
@@ -54,12 +57,11 @@ export function setSessionCookie(res: Response, token: string): void {
     'SameSite=Lax',
     `Max-Age=${SESSION_HOURS * 3600}`,
   ];
-  if (secure) parts.push('Secure');
+  if (cookieSecure()) parts.push('Secure');
   res.append('Set-Cookie', parts.join('; '));
 }
 
 export function clearSessionCookie(res: Response): void {
-  const secure = process.env.NODE_ENV === 'production';
   const parts = [
     `${SESSION_COOKIE}=`,
     'Path=/',
@@ -67,7 +69,7 @@ export function clearSessionCookie(res: Response): void {
     'SameSite=Lax',
     'Max-Age=0',
   ];
-  if (secure) parts.push('Secure');
+  if (cookieSecure()) parts.push('Secure');
   res.append('Set-Cookie', parts.join('; '));
 }
 

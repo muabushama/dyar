@@ -11,6 +11,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/migrate.ts",
+    "bootstrap": "tsx scripts/bootstrap-accounts.ts",
     "backup": "node scripts/backup-database.mjs",
     "verify:db": "tsx scripts/verify-connection.ts",
     "test:auth": "tsx scripts/auth-security.test.ts",

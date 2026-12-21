@@ -3,6 +3,7 @@ import express from 'express';
 import { config } from './config.js';
 import { HttpError } from './errors.js';
 import { attachRequestId, handleAuthError, requireSession } from './middleware/auth.js';
+import { requireCsrf } from './middleware/csrf.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { erpRouter } from './routes/erp.js';
@@ -24,6 +25,7 @@ export function createApp() {
     res.json({ ok: true, service: 'dyar-api' });
   });
 
+  app.use(requireCsrf);
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api', requireSession, erpRouter);

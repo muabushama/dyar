@@ -1,5 +1,5 @@
 import { writeAudit } from '../auth/audit.js';
-import { consumeLoginAttempt } from '../auth/rate-limit.js';
+import { consumeLoginAttempt, consumePasswordResetAttempt } from '../auth/rate-limit.js';
 import {
   hashPassword,
   hashToken,
@@ -140,7 +140,10 @@ export async function changePassword(
   });
 }
 
-export async function requestPasswordReset(username: string, requestId?: string): Promise<void> {
+export async function requestPasswordReset(username: string, requestId?: string, ip?: string): Promise<void> {
+  if (!consumePasswordResetAttempt(ip || 'unknown')) {
+    return;
+  }
   const found = await query<{ id: string; is_active: boolean }>(
     `select id, is_active from public.users where lower(username) = $1`,
     [username.trim().toLowerCase()]

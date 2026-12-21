@@ -1,7 +1,17 @@
 import { writeAudit, redact } from '../auth/audit.js';
 import { assertPermission } from '../auth/authorize.js';
+import {
+  assertCanRemoveOverride,
+  assertDelegableCodes,
+  assertDelegableRoles,
+  assertDelegableScopes,
+  assertNotLastRootLockout,
+  assertNotProtectedRoot,
+  assertNotSelfEscalation,
+  canDelegatePermission,
+} from '../auth/delegation.js';
 import { hashPassword, hashToken, looksLikeDemoPassword, randomToken } from '../auth/password.js';
-import { countActiveRoots, revokeAllSessions } from '../auth/session.js';
+import { revokeAllSessions } from '../auth/session.js';
 import type { AuthUser, ScopeType } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
@@ -46,6 +56,7 @@ export async function createUser(
   }
 ) {
   assertPermission(actorUser, 'users.create');
+  await assertDelegableRoles(actorUser, input.roleIds || []);
   const username = input.username.trim().toLowerCase();
   if (!username || !input.arName.trim() || !input.enName.trim()) throw badRequest('Required fields missing');
   const taken = await query(`select 1 from public.users where username = $1`, [username]);
@@ -108,8 +119,9 @@ export async function updateUser(
   assertPermission(actorUser, 'users.update');
   const current = await query(`select * from public.users where id = $1`, [userId]);
   if (!current.rows[0]) throw notFound('User', userId);
-  if (input.isActive === false && current.rows[0].is_root) {
-    if ((await countActiveRoots()) <= 1) throw badRequest('Cannot deactivate the last root administrator');
+  await assertNotProtectedRoot(actorUser, userId, 'update');
+  if (input.isActive === false) {
+    await assertNotLastRootLockout(userId);
   }
   await query(
     `update public.users set
@@ -148,9 +160,12 @@ export async function setUserRoles(actorUser: AuthUser, userId: string, roleIds:
   assertPermission(actorUser, 'users.update');
   const target = await query<{ is_root: boolean }>(`select is_root from public.users where id = $1`, [userId]);
   if (!target.rows[0]) throw notFound('User', userId);
+  await assertNotProtectedRoot(actorUser, userId, 'change roles for');
+  assertNotSelfEscalation(actorUser, userId);
+  await assertDelegableRoles(actorUser, roleIds);
   const rootRole = await query<{ id: string }>(`select id from public.roles where code = 'system_root'`);
   if (target.rows[0].is_root && rootRole.rows[0] && !roleIds.includes(rootRole.rows[0].id)) {
-    if ((await countActiveRoots()) <= 1) throw badRequest('Cannot remove the last root administrator');
+    await assertNotLastRootLockout(userId);
   }
   await withTransaction(async (client) => {
     await client.query(`delete from public.user_roles where user_id = $1`, [userId]);
@@ -178,12 +193,17 @@ export async function setUserPermissionOverride(
   effect: 'grant' | 'deny' | null
 ) {
   assertPermission(actorUser, 'permissions.manage');
-  if (!actorUser.isRoot && !actorUser.effectivePermissions.includes(permissionCode) && effect === 'grant') {
-    throw forbidden('Cannot grant a permission you do not hold');
-  }
-  const perm = await query<{ id: string }>(`select id from public.permissions where code = $1`, [permissionCode]);
+  await assertNotProtectedRoot(actorUser, userId, 'change permissions for');
+  assertNotSelfEscalation(actorUser, userId);
+  if (effect === 'grant') assertDelegableCodes(actorUser, [permissionCode]);
+  const perm = await query<{ id: string; }>(`select id from public.permissions where code = $1`, [permissionCode]);
   if (!perm.rows[0]) throw notFound('Permission', permissionCode);
+  const previous = await query<{ effect: 'grant' | 'deny' }>(
+    `select effect from public.user_permissions where user_id = $1 and permission_id = $2`,
+    [userId, perm.rows[0].id]
+  );
   if (effect === null) {
+    assertCanRemoveOverride(actorUser, permissionCode, previous.rows[0]?.effect || null);
     await query(`delete from public.user_permissions where user_id = $1 and permission_id = $2`, [
       userId,
       perm.rows[0].id,
@@ -212,6 +232,9 @@ export async function setUserScopes(
   scopes: Array<{ scopeType: ScopeType; resourceId?: string | null }>
 ) {
   assertPermission(actorUser, 'users.update');
+  await assertNotProtectedRoot(actorUser, userId, 'change scopes for');
+  assertNotSelfEscalation(actorUser, userId);
+  await assertDelegableScopes(actorUser, scopes);
   await withTransaction(async (client) => {
     await client.query(`delete from public.user_access_scopes where user_id = $1`, [userId]);
     for (const scope of scopes) {
@@ -234,6 +257,7 @@ export async function setUserScopes(
 
 export async function initiateReset(actorUser: AuthUser, userId: string) {
   assertPermission(actorUser, 'users.update');
+  await assertNotProtectedRoot(actorUser, userId, 'reset the password of');
   const token = randomToken(32);
   await query(
     `insert into public.password_resets (user_id, token_hash, expires_at, created_by_user_id)
@@ -305,6 +329,11 @@ export async function createRole(
   );
   const id = inserted.rows[0].id;
   if (input.cloneFromId) {
+    const cloned = await query<{ code: string }>(
+      `select p.code from public.role_permissions rp join public.permissions p on p.id = rp.permission_id where rp.role_id = $1`,
+      [input.cloneFromId]
+    );
+    assertDelegableCodes(actorUser, cloned.rows.map((row) => row.code));
     await query(
       `insert into public.role_permissions (role_id, permission_id, created_by_user_id)
        select $1, permission_id, $3 from public.role_permissions where role_id = $2`,
@@ -354,9 +383,13 @@ export async function setRolePermissions(actorUser: AuthUser, roleId: string, co
   assertPermission(actorUser, 'permissions.manage');
   const role = await query<{ code: string }>(`select code from public.roles where id = $1`, [roleId]);
   if (!role.rows[0]) throw notFound('Role', roleId);
-  if (!actorUser.isRoot) {
-    const extra = codes.filter((code) => !actorUser.effectivePermissions.includes(code));
-    if (extra.length) throw forbidden('Cannot grant a permission you do not hold');
+  if (role.rows[0].code === 'system_root' && !actorUser.isRoot) {
+    throw forbidden('Cannot modify protected root permissions');
+  }
+  assertDelegableCodes(actorUser, codes);
+  if (actorUser.roles.some((item) => item.id === roleId) && !actorUser.isRoot) {
+    const extra = codes.filter((code) => !canDelegatePermission(actorUser, code));
+    if (extra.length) throw forbidden('Cannot increase your own privileges');
   }
   await withTransaction(async (client) => {
     await client.query(`delete from public.role_permissions where role_id = $1`, [roleId]);

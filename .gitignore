@@ -9,6 +9,10 @@ coverage/
 server/dist/
 tsconfig.tsbuildinfo
 backups/
+*.bak
+*.backup
+*.dump
+*.sql.gz
 *.invite
 *invite*.txt
 schema-probe.mjs

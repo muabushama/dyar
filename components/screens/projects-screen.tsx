@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
 import { ProjectStatus } from '@/lib/dyar-types';
@@ -53,13 +53,8 @@ export function ProjectsScreen({
     addProject,
   } = useDyar();
 
-  const [open, setOpen] = useState(initialCreateOpen);
-
-  useEffect(() => {
-    if (initialCreateOpen) {
-      setOpen(true);
-    }
-  }, [initialCreateOpen]);
+  const [manualOpen, setManualOpen] = useState(false);
+  const open = initialCreateOpen || manualOpen;
   const [arName, setArName] = useState('');
   const [enName, setEnName] = useState('');
   const [arLocation, setArLocation] = useState('');
@@ -114,7 +109,7 @@ export function ProjectsScreen({
   };
 
   const closeModal = () => {
-    setOpen(false);
+    setManualOpen(false);
     onClearCreateFlag?.();
   };
 
@@ -162,7 +157,7 @@ export function ProjectsScreen({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setOpen(true)}
+            onClick={() => setManualOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-accent text-on-accent font-label text-label-md"
           >
             <Plus className="w-4 h-4" />

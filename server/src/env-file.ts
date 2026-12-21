@@ -23,3 +23,21 @@ export async function upsertEnvFile(filePath: string, updates: Record<string, st
   const body = next.filter((line, index, arr) => !(line === '' && arr[index - 1] === '')).join('\n');
   await writeFile(filePath, body.endsWith('\n') ? body : `${body}\n`, 'utf8');
 }
+
+export async function removeEnvKeys(filePath: string, keys: string[]): Promise<void> {
+  let text = '';
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch {
+    return;
+  }
+  const drop = new Set(keys);
+  const body = text
+    .split(/\r?\n/)
+    .filter((line) => {
+      const match = line.match(/^([A-Z0-9_]+)=/);
+      return !match || !drop.has(match[1]);
+    })
+    .join('\n');
+  await writeFile(filePath, body.endsWith('\n') ? body : `${body}\n`, 'utf8');
+}

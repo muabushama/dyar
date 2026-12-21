@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import type { Request, Response } from 'express';
 import { redact } from '../src/auth/audit.js';
-import { resolveEffectivePermissions } from '../src/auth/authorize.js';
+import { canAccessResource, resolveEffectivePermissions } from '../src/auth/authorize.js';
 import { looksLikeDemoPassword } from '../src/auth/password.js';
+import { requireCsrf } from '../src/middleware/csrf.js';
+import type { AuthUser } from '../src/auth/types.js';
 import { moneyAdd, moneyFromInput, moneyMul, moneySub } from '../src/money.js';
 import { AUTHORIZED_PROJECT_REF, RETIRED_PROJECT_REF, describeDatabaseUrl } from '../src/project.js';
 
@@ -55,14 +58,79 @@ function testProjectRefStrict() {
   assert.equal(hostTrap.isAuthorized, false);
 }
 
+function sampleUser(scopes: AuthUser['scopes']): AuthUser {
+  return {
+    id: '00000000-0000-0000-0000-000000000001',
+    username: 'scoped',
+    arName: 'م',
+    enName: 's',
+    email: null,
+    phone: '',
+    departmentId: null,
+    isActive: true,
+    isRoot: false,
+    loginEnabled: true,
+    mustResetPassword: false,
+    lastLoginAt: null,
+    roles: [],
+    grants: ['projects.read'],
+    denials: [],
+    effectivePermissions: ['projects.read'],
+    scopes,
+    sessionId: 's',
+  };
+}
+
+function testEmptyScopesDenyResourceAccess() {
+  const empty = sampleUser([]);
+  assert.equal(canAccessResource(empty, { projectId: 'p1' }), false);
+  assert.equal(canAccessResource(empty, { warehouseId: 'w1' }), false);
+  const all = sampleUser([{ id: '1', scopeType: 'all_resources', resourceId: null }]);
+  assert.equal(canAccessResource(all, { projectId: 'p1' }), true);
+  const selected = sampleUser([{ id: '1', scopeType: 'selected_projects', resourceId: 'p1' }]);
+  assert.equal(canAccessResource(selected, { projectId: 'p1' }), true);
+  assert.equal(canAccessResource(selected, { projectId: 'p2' }), false);
+}
+
+function invokeCsrf(headers: Record<string, string>, method = 'POST'): unknown {
+  let captured: unknown = undefined;
+  const req = {
+    method,
+    header(name: string) {
+      return headers[name.toLowerCase()] || headers[name] || '';
+    },
+  } as unknown as Request;
+  requireCsrf(req, {} as Response, (error?: unknown) => {
+    captured = error;
+  });
+  return captured;
+}
+
+function testCsrfCookieMutations() {
+  assert.equal(invokeCsrf({ authorization: 'Bearer token' }), undefined);
+  const blocked = invokeCsrf({ origin: 'http://evil.example' });
+  assert.equal(Boolean(blocked), true);
+  assert.match(String((blocked as Error).message), /csrf/i);
+}
+
 testResolver();
 testDemoPasswordBlocked();
 testRedaction();
 testMoneyPrecision();
 testProjectRefStrict();
+testEmptyScopesDenyResourceAccess();
+testCsrfCookieMutations();
 console.log(
   JSON.stringify({
     ok: true,
-    tests: ['resolver', 'demo-password', 'redaction', 'money-precision', 'project-ref-strict'],
+    tests: [
+      'resolver',
+      'demo-password',
+      'redaction',
+      'money-precision',
+      'project-ref-strict',
+      'empty-scopes-deny',
+      'csrf-cookie-mutations',
+    ],
   })
 );

@@ -2,9 +2,10 @@ import { query } from '../db.js';
 import { forbidden, unauthorized } from '../errors.js';
 import type { AuthUser, ResourceRef, ScopeType } from './types.js';
 
-const PROJECT_SCOPE_TYPES: ScopeType[] = ['assigned_projects', 'selected_projects'];
-const WAREHOUSE_SCOPE_TYPES: ScopeType[] = ['all_warehouses', 'selected_warehouses'];
-const DEPARTMENT_SCOPE_TYPES: ScopeType[] = ['own_department', 'selected_departments'];
+export type ProjectAccess =
+  | { kind: 'all' }
+  | { kind: 'none' }
+  | { kind: 'ids'; ids: string[] };
 
 export function resolveEffectivePermissions(grants: string[], denials: string[]): string[] {
   const denied = new Set(denials);
@@ -24,9 +25,6 @@ export function assertAuthenticated(user: AuthUser | null | undefined): AuthUser
 
 export function assertPermission(user: AuthUser | null | undefined, code: string): AuthUser {
   const current = assertAuthenticated(user);
-  if (current.isRoot && code !== '') {
-    // Root still uses assigned permissions, not an implicit bypass of missing codes.
-  }
   if (!hasPermission(current, code)) {
     throw forbidden('Forbidden');
   }
@@ -41,65 +39,58 @@ export function assertAnyPermission(user: AuthUser | null | undefined, codes: st
   return current;
 }
 
-function hasScope(user: AuthUser, types: ScopeType[]): boolean {
-  return user.scopes.some((scope) => types.includes(scope.scopeType) || scope.scopeType === 'all_resources');
+export function hasAllResources(user: AuthUser): boolean {
+  return user.scopes.some((scope) => scope.scopeType === 'all_resources');
+}
+
+function selectedIds(user: AuthUser, type: ScopeType): string[] {
+  return user.scopes
+    .filter((scope) => scope.scopeType === type && scope.resourceId)
+    .map((scope) => String(scope.resourceId));
 }
 
 export function canAccessResource(user: AuthUser, resource: ResourceRef = {}): boolean {
   if (!user.isActive) return false;
-  const hasAll = user.scopes.some((scope) => scope.scopeType === 'all_resources') || user.scopes.length === 0;
-  if (hasAll && !user.scopes.some((scope) => PROJECT_SCOPE_TYPES.includes(scope.scopeType) || WAREHOUSE_SCOPE_TYPES.includes(scope.scopeType) || DEPARTMENT_SCOPE_TYPES.includes(scope.scopeType))) {
+  if (hasAllResources(user)) return true;
+
+  const asksProject = Boolean(resource.projectId);
+  const asksWarehouse = Boolean(resource.warehouseId);
+  const asksDepartment = Boolean(resource.departmentId);
+  if (!asksProject && !asksWarehouse && !asksDepartment) {
     return true;
   }
 
-  if (resource.projectId) {
-    const projectScopes = user.scopes.filter((scope) =>
-      ['all_resources', 'assigned_projects', 'selected_projects'].includes(scope.scopeType)
-    );
-    if (projectScopes.length) {
-      const allProjects = projectScopes.some((scope) => scope.scopeType === 'all_resources');
-      const assigned =
-        projectScopes.some((scope) => scope.scopeType === 'assigned_projects') &&
-        (resource.assignedProjectIds || []).includes(resource.projectId);
-      const selected = projectScopes.some(
-        (scope) => scope.scopeType === 'selected_projects' && scope.resourceId === resource.projectId
-      );
-      if (!allProjects && !assigned && !selected) return false;
+  if (asksProject) {
+    const assigned = resource.assignedProjectIds || [];
+    const selected = selectedIds(user, 'selected_projects');
+    const usesAssigned = user.scopes.some((scope) => scope.scopeType === 'assigned_projects');
+    const usesSelected = user.scopes.some((scope) => scope.scopeType === 'selected_projects');
+    if (!usesAssigned && !usesSelected) return false;
+    const allowed = new Set<string>([
+      ...(usesAssigned ? assigned : []),
+      ...(usesSelected ? selected : []),
+    ]);
+    if (!resource.projectId || !allowed.has(resource.projectId)) return false;
+  }
+
+  if (asksWarehouse) {
+    if (user.scopes.some((scope) => scope.scopeType === 'all_warehouses')) {
+      // allowed for this dimension
+    } else {
+      const selected = selectedIds(user, 'selected_warehouses');
+      if (!resource.warehouseId || !selected.includes(resource.warehouseId)) return false;
     }
   }
 
-  if (resource.warehouseId) {
-    const warehouseScopes = user.scopes.filter((scope) =>
-      ['all_resources', 'all_warehouses', 'selected_warehouses'].includes(scope.scopeType)
-    );
-    if (warehouseScopes.length) {
-      const allWh = warehouseScopes.some(
-        (scope) => scope.scopeType === 'all_resources' || scope.scopeType === 'all_warehouses'
-      );
-      const selected = warehouseScopes.some(
-        (scope) => scope.scopeType === 'selected_warehouses' && scope.resourceId === resource.warehouseId
-      );
-      if (!allWh && !selected) return false;
-    }
+  if (asksDepartment) {
+    const own =
+      user.scopes.some((scope) => scope.scopeType === 'own_department') &&
+      Boolean(user.departmentId) &&
+      user.departmentId === resource.departmentId;
+    const selected = selectedIds(user, 'selected_departments');
+    if (!own && (!resource.departmentId || !selected.includes(resource.departmentId))) return false;
   }
 
-  if (resource.departmentId) {
-    const deptScopes = user.scopes.filter((scope) =>
-      ['all_resources', 'own_department', 'selected_departments'].includes(scope.scopeType)
-    );
-    if (deptScopes.length) {
-      const allDept = deptScopes.some((scope) => scope.scopeType === 'all_resources');
-      const own =
-        deptScopes.some((scope) => scope.scopeType === 'own_department') &&
-        user.departmentId === resource.departmentId;
-      const selected = deptScopes.some(
-        (scope) => scope.scopeType === 'selected_departments' && scope.resourceId === resource.departmentId
-      );
-      if (!allDept && !own && !selected) return false;
-    }
-  }
-
-  void hasScope;
   return true;
 }
 
@@ -116,6 +107,48 @@ export async function loadAssignedProjectIds(userId: string): Promise<string[]> 
      join public.projects p on p.id = pm.project_id
      where pm.user_id = $1`,
     [userId]
-  ).catch(() => ({ rows: [] as Array<{ uid: string; id: string; code: string }> }));
+  );
   return [...new Set(result.rows.flatMap((row) => [row.uid, row.id, row.code]))];
+}
+
+export async function resolveProjectAccess(user: AuthUser): Promise<ProjectAccess> {
+  if (hasAllResources(user)) return { kind: 'all' };
+  const usesAssigned = user.scopes.some((scope) => scope.scopeType === 'assigned_projects');
+  const usesSelected = user.scopes.some((scope) => scope.scopeType === 'selected_projects');
+  if (!usesAssigned && !usesSelected) return { kind: 'none' };
+  const ids = [
+    ...(usesAssigned ? await loadAssignedProjectIds(user.id) : []),
+    ...(usesSelected ? selectedIds(user, 'selected_projects') : []),
+  ];
+  const unique = [...new Set(ids.filter(Boolean))];
+  return unique.length ? { kind: 'ids', ids: unique } : { kind: 'none' };
+}
+
+export async function resolveWarehouseAccess(user: AuthUser): Promise<ProjectAccess> {
+  if (hasAllResources(user) || user.scopes.some((scope) => scope.scopeType === 'all_warehouses')) {
+    return { kind: 'all' };
+  }
+  const ids = selectedIds(user, 'selected_warehouses');
+  return ids.length ? { kind: 'ids', ids } : { kind: 'none' };
+}
+
+export function actorScopeIds(user: AuthUser): {
+  allResources: boolean;
+  projects: string[];
+  warehouses: string[];
+  departments: string[];
+  assignedProjects: boolean;
+} {
+  return {
+    allResources: hasAllResources(user),
+    projects: selectedIds(user, 'selected_projects'),
+    warehouses: selectedIds(user, 'selected_warehouses'),
+    departments: [
+      ...selectedIds(user, 'selected_departments'),
+      ...(user.departmentId && user.scopes.some((scope) => scope.scopeType === 'own_department')
+        ? [user.departmentId]
+        : []),
+    ],
+    assignedProjects: user.scopes.some((scope) => scope.scopeType === 'assigned_projects'),
+  };
 }

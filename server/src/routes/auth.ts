@@ -29,7 +29,13 @@ authRouter.post(
       requestId: req.requestId,
     });
     setSessionCookie(res, result.token);
-    res.json({ user: auth.publicUser(result.user), token: result.token });
+    const payload: { user: ReturnType<typeof auth.publicUser>; token?: string } = {
+      user: auth.publicUser(result.user),
+    };
+    if (process.env.NODE_ENV !== 'production' || process.env.DYAR_RETURN_SESSION_TOKEN === '1') {
+      payload.token = result.token;
+    }
+    res.json(payload);
   })
 );
 
@@ -72,7 +78,7 @@ authRouter.post(
   '/forgot-password',
   asyncRoute(async (req, res) => {
     const body = parse(z.object({ username: z.string().min(1) }), req.body);
-    await auth.requestPasswordReset(body.username, req.requestId);
+    await auth.requestPasswordReset(body.username, req.requestId, req.ip);
     res.json({ ok: true });
   })
 );

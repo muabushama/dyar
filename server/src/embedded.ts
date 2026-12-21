@@ -1,9 +1,7 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
-import { closeDatabase, switchDatabase } from './db.js';
-import { runMigrations } from './migrate.js';
-import { mapLegacyAccounts } from './auth/bootstrap.js';
-import { seedAccountsIfEmpty } from './services/accounts.js';
+import { closeDatabase } from './db.js';
+import { assertRuntimeReady } from './readiness.js';
 
 let started = false;
 
@@ -13,16 +11,12 @@ export async function startEmbeddedApi(): Promise<void> {
   }
   started = true;
 
-  await switchDatabase('migration');
-  await runMigrations();
-  await seedAccountsIfEmpty();
-  await mapLegacyAccounts();
-  const mode = await switchDatabase('runtime');
+  const ready = await assertRuntimeReady();
   const app = createApp();
 
   await new Promise<void>((resolve, reject) => {
     const server = app.listen(config.port, '127.0.0.1', () => {
-      console.log(`DYAR API embedded on 127.0.0.1:${config.port} (${mode} db)`);
+      console.log(`DYAR API embedded on 127.0.0.1:${config.port} (${ready.mode} db)`);
       resolve();
     });
     server.on('error', reject);

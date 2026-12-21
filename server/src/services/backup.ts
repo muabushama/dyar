@@ -1,3 +1,5 @@
+import { requireUnrestrictedResources } from '../auth/delegation.js';
+import { currentUser } from '../auth/context.js';
 import { query, withTransaction } from '../db.js';
 import type { DyarBackup, DyarErpState } from '../types.js';
 import { listAccounts, replaceAccounts } from './accounts.js';
@@ -65,6 +67,7 @@ async function syncCounters(state: DyarErpState): Promise<void> {
 }
 
 export async function exportBackup(): Promise<DyarBackup> {
+  requireUnrestrictedResources(currentUser());
   const [state, accounts] = await Promise.all([getState(), listAccounts(true)]);
   return {
     version: 1,
@@ -75,6 +78,7 @@ export async function exportBackup(): Promise<DyarBackup> {
 }
 
 export async function wipeOperationalData(): Promise<DyarErpState> {
+  requireUnrestrictedResources(currentUser());
   await wipeErpTables();
   await query(
     `update public.id_counters set last_value = 0
@@ -84,6 +88,7 @@ export async function wipeOperationalData(): Promise<DyarErpState> {
 }
 
 export async function importBackup(backup: DyarBackup): Promise<DyarErpState> {
+  requireUnrestrictedResources(currentUser());
   const state = backup.state;
   await withTransaction(async (client) => {
     await client.query(ERP_TABLES.map((table) => `delete from public.${table}`).join(';'));

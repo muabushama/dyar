@@ -87,10 +87,7 @@ export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
 }
 
 export async function connectDatabase(): Promise<string> {
-  if (config.databaseRuntimeUrl) {
-    return switchDatabase('runtime');
-  }
-  return switchDatabase('migration');
+  return switchDatabase('runtime');
 }
 
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {

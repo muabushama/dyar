@@ -168,6 +168,30 @@ router.get(
   })
 );
 
+router.get(
+  '/projects',
+  requirePermission('projects.read'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.listProjectsPage(req.query as Record<string, unknown>));
+  })
+);
+
+router.get(
+  '/projects/:id',
+  requirePermission('projects.read'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.getProjectByCode(routeId(req)));
+  })
+);
+
+router.get(
+  '/warehouses/:id',
+  requirePermission('inventory.read'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.getWarehouseById(routeId(req)));
+  })
+);
+
 router.post(
   '/approvals/:id/decide',
   requirePermission('approvals.decide'),
