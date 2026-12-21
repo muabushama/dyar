@@ -2,8 +2,13 @@ import { DyarErpState } from './dyar-types';
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000');
-const API_SECRET = process.env.NEXT_PUBLIC_API_SECRET || '';
+  (process.env.NODE_ENV === 'production' ? '' : '');
+
+let memorySessionToken = '';
+
+export function setMemorySessionToken(token: string | null): void {
+  memorySessionToken = token || '';
+}
 
 export class DyarApiError extends Error {
   status: number;
@@ -18,12 +23,19 @@ export class DyarApiError extends Error {
 
 export async function dyarRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('Content-Type', 'application/json');
-  headers.set('x-api-key', API_SECRET);
-
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (memorySessionToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${memorySessionToken}`);
+  }
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...init, headers });
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
   } catch {
     throw new DyarApiError(0, 'NETWORK', 'Cannot reach the DYAR API');
   }

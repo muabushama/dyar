@@ -1,7 +1,13 @@
 import cors from 'cors';
 import express from 'express';
 import { config } from './config.js';
+import { ZodError } from 'zod';
 import { HttpError } from './errors.js';
+import { attachRequestId, handleAuthError, requireSession } from './middleware/auth.js';
+import { requireCsrf } from './middleware/csrf.js';
+import { adminRouter } from './routes/admin.js';
+import { authRouter } from './routes/auth.js';
+import { crmRouter } from './routes/crm.js';
 import { erpRouter } from './routes/erp.js';
 
 export function createApp() {
@@ -10,25 +16,23 @@ export function createApp() {
   app.use(
     cors({
       origin: config.corsOrigin.split(',').map((value) => value.trim()),
-      allowedHeaders: ['Content-Type', 'x-api-key'],
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
     })
   );
   app.use(express.json({ limit: '10mb' }));
+  app.use(attachRequestId);
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'dyar-api' });
   });
 
-  app.use('/api', (req, res, next) => {
-    const key = req.header('x-api-key');
-    if (!key || key !== config.apiSecret) {
-      res.status(401).json({ error: 'Unauthorized', code: 'UNAUTHORIZED' });
-      return;
-    }
-    next();
-  });
-
-  app.use('/api', erpRouter);
+  app.use(requireCsrf);
+  app.use('/api/auth', authRouter);
+  app.use('/api/admin', adminRouter);
+  app.use('/api/crm', requireSession, crmRouter);
+  app.use('/api', requireSession, erpRouter);
+  app.use(handleAuthError);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
@@ -36,8 +40,16 @@ export function createApp() {
 
   app.use(
     (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      if (err instanceof ZodError) {
+        res.status(400).json({ error: err.issues[0]?.message || 'Invalid request', code: 'BAD_REQUEST' });
+        return;
+      }
       if (err instanceof HttpError) {
-        res.status(err.status).json({ error: err.message, code: err.code });
+        res.status(err.status).json({
+          error: err.message,
+          code: err.code,
+          ...(err.details || {}),
+        });
         return;
       }
       console.error(err);

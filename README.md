@@ -6,6 +6,8 @@ GitHub: https://github.com/muabushama/dyar
 
 **Programmer spec:** [docs/SRS.md](docs/SRS.md) — requirements, screens, ERD, and every API request cycle.
 
+**v0.2 upgrade (in progress on `feature/database-architecture-v02`):** [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). Authorized database is Supabase project `jhifebtucmakeugwophu`. Do not use `scscsyshotnwjnunoswa`.
+
 ## Local development
 
 ```bash
@@ -14,7 +16,7 @@ cp .env.example .env.local
 cp server/.env.example server/.env
 ```
 
-Fill `server/.env` with `DATABASE_URL` and `DYAR_API_SECRET`. Keep `NEXT_PUBLIC_API_SECRET` in `.env.local` equal to `DYAR_API_SECRET`.
+Fill `server/.env` with `DATABASE_URL` / `DATABASE_MIGRATION_URL`. Run `npm run migrate --prefix server` so it can write `DATABASE_RUNTIME_URL`. Do not put database passwords or API secrets in client-visible `NEXT_PUBLIC_*` variables.
 
 ```bash
 npm run dev:api
@@ -40,10 +42,9 @@ The repo is ready for Hostinger Node.js Git auto-deploy from branch `main`.
 
 | Key | Value |
 | --- | --- |
-| `DYAR_API_SECRET` | Strong secret, same as the next one |
-| `NEXT_PUBLIC_API_SECRET` | Same as `DYAR_API_SECRET` |
-| `DATABASE_URL` | Supabase URI (prefer the pooler URL on Hostinger) |
-| `DATABASE_URL_POOLER` | Supabase transaction pooler URI |
+| `DATABASE_MIGRATION_URL` | Privileged migrator URI (postgres pooler user) |
+| `DATABASE_RUNTIME_URL` | `dyar_runtime` pooler URI written by migrate |
+| `DATABASE_URL` | Same as migration URL for bootstrap compatibility |
 | `CORS_ORIGIN` | `https://YOUR-DOMAIN` |
 | `DYAR_API_PORT` | `4000` |
 

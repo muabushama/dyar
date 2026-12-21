@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Printer, Search } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
+import { staffNet } from '@/lib/money';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
 
@@ -519,7 +520,7 @@ export function ReportsScreen() {
           out: item.checkOut || '—',
           hours: fmtNum(item.hours),
           att: item.attStatus === 'late' ? t('تأخير', 'Late') : t('حاضر', 'Present'),
-          net: fmtCurrency(item.basic + item.siteAllow + item.incentive + item.bonus - item.deduct),
+          net: fmtCurrency(staffNet(item)),
           pay: item.payStatus === 'paid' ? t('مصروف', 'Paid') : t('معلق', 'Pending'),
           created: stamp(item.createdAt),
           updated: stamp(item.updatedAt),
@@ -569,7 +570,7 @@ export function ReportsScreen() {
             kind: t('مسير راتب', 'Payroll'),
             code: item.id,
             title: lang === 'ar' ? item.arName : item.enName,
-            amount: fmtCurrency(item.basic + item.siteAllow + item.incentive + item.bonus - item.deduct),
+            amount: fmtCurrency(staffNet(item)),
             status: item.payStatus === 'paid' ? t('مصروف', 'Paid') : t('معلق', 'Pending'),
             created: stamp(item.updatedAt || item.createdAt),
           },

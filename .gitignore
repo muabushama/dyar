@@ -7,3 +7,13 @@ coverage/
 !.env.example
 !**/.env.example
 server/dist/
+tsconfig.tsbuildinfo
+backups/
+*.bak
+*.backup
+*.dump
+*.sql.gz
+*.invite
+*invite*.txt
+schema-probe.mjs
+server/schema-probe.mjs

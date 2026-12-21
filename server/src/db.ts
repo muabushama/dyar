@@ -1,55 +1,97 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { config } from './config.js';
+import { assertAuthorizedDatabaseUrl } from './project.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SUPABASE_CA_PATH = path.resolve(here, '../certs/supabase-2021-ca.pem');
+
+function supabaseCa(): string {
+  return readFileSync(SUPABASE_CA_PATH, 'utf8');
+}
 
 const { Pool, types } = pg;
 
 types.setTypeParser(1082, (value) => value);
-types.setTypeParser(1700, (value) => Number(value));
+types.setTypeParser(1700, (value) => value);
 types.setTypeParser(20, (value) => value);
 
+export type DatabaseMode = 'migration' | 'runtime';
+
 function poolFromUrl(connectionString: string) {
+  const meta = assertAuthorizedDatabaseUrl(connectionString);
   const url = new URL(connectionString);
   return new Pool({
-    host: url.hostname,
-    port: Number(url.port) || 5432,
-    user: decodeURIComponent(url.username),
+    host: meta.host,
+    port: meta.port,
+    user: meta.user,
     password: decodeURIComponent(url.password),
-    database: url.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized: false },
+    database: meta.database,
+    ssl: {
+      rejectUnauthorized: true,
+      minVersion: 'TLSv1.2',
+      servername: meta.host,
+      ca: supabaseCa(),
+    },
     max: 8,
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 12_000,
   });
 }
 
-let pool = poolFromUrl(config.databaseUrl);
-let usingPooler = false;
+let mode: DatabaseMode = 'runtime';
+let pool: pg.Pool | null = null;
+
+function currentUrl(): string {
+  if (mode === 'migration') {
+    if (!config.databaseMigrationUrl) {
+      throw new Error('Missing DATABASE_URL / DATABASE_MIGRATION_URL');
+    }
+    return config.databaseMigrationUrl;
+  }
+  if (!config.databaseRuntimeUrl) {
+    throw new Error('Missing DATABASE_RUNTIME_URL for the dyar_runtime role');
+  }
+  const meta = assertAuthorizedDatabaseUrl(config.databaseRuntimeUrl);
+  if (!meta.user.toLowerCase().startsWith('dyar_runtime.')) {
+    throw new Error('DATABASE_RUNTIME_URL must use the dyar_runtime role');
+  }
+  return config.databaseRuntimeUrl;
+}
+
+function getPool(): pg.Pool {
+  if (!pool) {
+    pool = poolFromUrl(currentUrl());
+  }
+  return pool;
+}
+
+export async function switchDatabase(next: DatabaseMode): Promise<string> {
+  if (pool) {
+    await pool.end().catch(() => undefined);
+    pool = null;
+  }
+  mode = next;
+  pool = poolFromUrl(currentUrl());
+  await pool.query('select 1 as ok');
+  return currentUrl().includes('pooler.supabase.com') ? 'pooler' : 'direct';
+}
 
 export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<pg.QueryResult<T>> {
-  return pool.query<T>(text, params);
+  return getPool().query<T>(text, params);
 }
 
 export async function connectDatabase(): Promise<string> {
-  try {
-    await pool.query('select 1 as ok');
-    return config.databaseUrl.includes('pooler.supabase.com') ? 'pooler' : 'direct';
-  } catch (directError) {
-    if (!config.databaseUrlPooler) {
-      throw directError;
-    }
-    await pool.end().catch(() => undefined);
-    pool = poolFromUrl(config.databaseUrlPooler);
-    usingPooler = true;
-    await pool.query('select 1 as ok');
-    return 'pooler';
-  }
+  return switchDatabase('runtime');
 }
 
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
+  const client = await getPool().connect();
   try {
     await client.query('begin');
     const result = await fn(client);
@@ -63,10 +105,13 @@ export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<
   }
 }
 
-export function isUsingPooler(): boolean {
-  return usingPooler;
+export function currentDatabaseMode(): DatabaseMode {
+  return mode;
 }
 
 export async function closeDatabase(): Promise<void> {
-  await pool.end();
+  if (pool) {
+    await pool.end();
+    pool = null;
+  }
 }

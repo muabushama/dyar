@@ -30,7 +30,8 @@ export type ModuleId =
   | 'hr'
   | 'reports'
   | 'tasks'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type LeadStatus = 'new' | 'visit' | 'drawings' | 'negotiation' | 'contracted';
 
@@ -78,7 +79,7 @@ export interface ApprovalItem extends Timestamped {
   enTitle: string;
   arDesc: string;
   enDesc: string;
-  amount: number;
+  amount: string | number | null;
 }
 
 export type ProjectStatus = 'onTrack' | 'delayed' | 'atRisk';
@@ -91,9 +92,9 @@ export interface ProjectItem extends Timestamped {
   enClient: string;
   arPm: string;
   enPm: string;
-  contract: number;
-  cost: number;
-  profit: number;
+  contract: string | number | null;
+  cost: string | number | null;
+  profit: string | number | null;
   completion: number;
   status: ProjectStatus;
   deadline: string;
@@ -106,9 +107,9 @@ export interface NewProjectInput {
   enClient: string;
   arPm: string;
   enPm: string;
-  contract: number;
-  cost: number;
-  profit?: number;
+  contract: string | number;
+  cost: string | number;
+  profit?: string | number | null;
   completion?: number;
   status: ProjectStatus;
   deadline: string;
@@ -149,11 +150,11 @@ export interface StaffMember extends Timestamped {
   checkOut: string;
   hours: number;
   attStatus: 'present' | 'late';
-  basic: number;
-  siteAllow: number;
-  incentive: number;
-  bonus: number;
-  deduct: number;
+  basic: string | number | null;
+  siteAllow: string | number | null;
+  incentive: string | number | null;
+  bonus: string | number | null;
+  deduct: string | number | null;
   payStatus: 'paid' | 'pending';
   kpiAtt: number;
   kpiQc: number;
@@ -238,6 +239,28 @@ export interface AppAccount extends Timestamped {
   initialsEn: string;
   isActive: boolean;
   passwordHash?: string;
+}
+
+export interface AuthScope {
+  id: string;
+  scopeType: string;
+  resourceId: string | null;
+}
+
+export interface AuthSessionUser {
+  id: string;
+  username: string;
+  arName: string;
+  enName: string;
+  email: string | null;
+  phone: string;
+  departmentId: string | null;
+  isRoot: boolean;
+  mustResetPassword: boolean;
+  roles: Array<{ id: string; code: string; arName: string; enName: string }>;
+  permissions: string[];
+  scopes: AuthScope[];
+  lastLoginAt: string | null;
 }
 
 export interface DyarBackup {

@@ -12,11 +12,9 @@ async function getApp(): Promise<Express> {
   }
   if (!boot) {
     boot = (async () => {
-      const { connectDatabase } = await import('../server/src/db.js');
-      const { seedAccountsIfEmpty } = await import('../server/src/services/accounts.js');
+      const { assertRuntimeReady } = await import('../server/src/readiness.js');
       const { createApp } = await import('../server/src/app.js');
-      await connectDatabase();
-      await seedAccountsIfEmpty();
+      await assertRuntimeReady();
       app = createApp();
       console.log('DYAR API attached to Next.js (no extra port)');
       return app;
@@ -44,7 +42,18 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
       statusCode: 200,
       headersSent: false,
       setHeader(name: string, value: string | number | readonly string[]) {
-        headers.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+        const key = String(name);
+        const rendered = Array.isArray(value) ? value.join(', ') : String(value);
+        if (key.toLowerCase() === 'set-cookie') {
+          headers.append('Set-Cookie', rendered);
+        } else {
+          headers.set(key, rendered);
+        }
+        return res;
+      },
+      append(name: string, value: string | number | readonly string[]) {
+        const rendered = Array.isArray(value) ? value.join(', ') : String(value);
+        headers.append(name, rendered);
         return res;
       },
       getHeader(name: string) {

@@ -2,9 +2,11 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { INITIAL_STATE, ROLES } from './dyar-data';
-import { API_URL, dyarFetch, dyarRequest } from './dyar-api';
+import { moneyFormat } from './money';
+import { API_URL, DyarApiError, dyarFetch, dyarRequest, setMemorySessionToken } from './dyar-api';
 import {
   AppAccount,
+  AuthSessionUser,
   CheckVal,
   DyarBackup,
   DyarErpState,
@@ -28,7 +30,7 @@ interface DyarContextValue {
   toast: string | null;
   showToast: (msg: string) => void;
   fmtNum: (val: number) => string;
-  fmtCurrency: (val: number) => string;
+  fmtCurrency: (val: number | string | null | undefined) => string;
   fmtDate: (iso: string) => string;
   fmtTime: (iso: string) => string;
   fmtDateTime: (iso: string) => string;
@@ -80,17 +82,52 @@ interface DyarContextValue {
   exportBackup: () => Promise<DyarBackup>;
   importBackup: (backup: DyarBackup) => void;
   wipeOperationalData: () => void;
+  session: AuthSessionUser | null;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  hasPermission: (code: string) => boolean;
 }
 
 const STORAGE_KEY_LANG = 'dyar_lang';
 const STORAGE_KEY_ROLE = 'dyar_role';
 const STORAGE_KEY_ACCOUNT = 'dyar_account';
 
+function readStoredLang(): Lang {
+  if (typeof window === 'undefined') return 'ar';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_LANG);
+    if (saved === 'ar' || saved === 'en') return saved;
+  } catch {
+    // Ignore storage failures
+  }
+  return 'ar';
+}
+
+function readStoredRole(): RoleId {
+  if (typeof window === 'undefined') return 'ceo';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
+    if (saved && ROLES.some((role) => role.id === saved)) return saved;
+  } catch {
+    // Ignore storage failures
+  }
+  return 'ceo';
+}
+
+function readStoredAccount(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(STORAGE_KEY_ACCOUNT);
+  } catch {
+    return null;
+  }
+}
+
 const DyarContext = createContext<DyarContextValue | null>(null);
 
 export function DyarProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>('ar');
-  const [role, setRoleState] = useState<RoleId>('ceo');
+  const [lang, setLangState] = useState<Lang>(readStoredLang);
+  const [role, setRoleState] = useState<RoleId>(readStoredRole);
   const [activeModule, setActiveModule] = useState<ModuleId>('overview');
   const [state, setState] = useState<DyarErpState>(INITIAL_STATE);
   const [toast, setToast] = useState<string | null>(null);
@@ -98,31 +135,28 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
   const [accounts, setAccounts] = useState<AppAccount[]>([]);
-  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      const savedLang = localStorage.getItem(STORAGE_KEY_LANG);
-      if (savedLang === 'ar' || savedLang === 'en') {
-        setLangState(savedLang);
-      }
-      const savedRole = localStorage.getItem(STORAGE_KEY_ROLE) as RoleId | null;
-      if (savedRole && ROLES.some((r) => r.id === savedRole)) {
-        setRoleState(savedRole);
-      }
-      const savedAccount = localStorage.getItem(STORAGE_KEY_ACCOUNT);
-      if (savedAccount) {
-        setActiveAccountIdState(savedAccount);
-      }
-    } catch {
-      // Ignore storage failures
-    }
-  }, []);
+  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(readStoredAccount);
+  const [session, setSession] = useState<AuthSessionUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   const loadState = useCallback(async () => {
+    await Promise.resolve();
     setApiLoading(true);
     setApiError(null);
     try {
+      try {
+        const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me');
+        setSession(me.user);
+        setAuthChecked(true);
+      } catch (error) {
+        setSession(null);
+        setAuthChecked(true);
+        if (error instanceof DyarApiError && (error.status === 401 || error.status === 403)) {
+          setApiLoading(false);
+          return;
+        }
+        throw error;
+      }
       const next = await dyarFetch('/api/state');
       setState(next);
       try {
@@ -167,7 +201,15 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [lang]);
 
   useEffect(() => {
-    void loadState();
+    let cancelled = false;
+    void (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      await loadState();
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadState, loadNonce]);
 
   useEffect(() => {
@@ -213,8 +255,9 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const fmtCurrency = useCallback(
-    (val: number) => `${fmtNum(val)} ${lang === 'ar' ? 'ج.م' : 'EGP'}`,
-    [fmtNum, lang]
+    (val: number | string | null | undefined) =>
+      `${moneyFormat(val, lang === 'ar' ? 'ar-EG' : 'en-US')} ${lang === 'ar' ? 'ج.م' : 'EGP'}`,
+    [lang]
   );
 
   const parseStamp = useCallback((value: string) => {
@@ -358,8 +401,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ pmKey }),
         }),
         lang === 'ar'
-          ? 'تم تحويل العميل إلى عقد وإضافة المشروع لوحدة المشاريع'
-          : 'Lead contracted and added to Projects module'
+          ? 'تم إنشاء مشروع تمهيدي دون تحويل العميل'
+          : 'Preliminary project created without converting the customer'
       );
     },
     [lang, runMutation]
@@ -616,6 +659,31 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setLoadNonce((value) => value + 1);
   }, []);
 
+  const login = useCallback(async (username: string, password: string) => {
+    const result = await dyarRequest<{ user: AuthSessionUser; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    setMemorySessionToken(result.token);
+    setSession(result.user);
+    setLoadNonce((value) => value + 1);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await dyarRequest('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network failures on logout
+    }
+    setMemorySessionToken(null);
+    setSession(null);
+  }, []);
+
+  const hasPermission = useCallback(
+    (code: string) => Boolean(session?.permissions.includes(code)),
+    [session]
+  );
+
   return (
     <DyarContext.Provider
       value={{
@@ -665,9 +733,13 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         exportBackup,
         importBackup,
         wipeOperationalData,
+        session,
+        login,
+        logout,
+        hasPermission,
       }}
     >
-      {apiLoading ? (
+      {!authChecked || (session && apiLoading) ? (
         <div className="min-h-screen flex items-center justify-center bg-background text-on-background">
           <p className="font-body text-body-lg">
             {lang === 'ar' ? 'جاري تحميل بيانات ديار...' : 'Loading DYAR data...'}

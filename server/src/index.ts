@@ -1,14 +1,13 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
-import { closeDatabase, connectDatabase } from './db.js';
-import { seedAccountsIfEmpty } from './services/accounts.js';
+import { closeDatabase } from './db.js';
+import { assertRuntimeReady } from './readiness.js';
 
 async function main() {
-  const mode = await connectDatabase();
-  await seedAccountsIfEmpty();
+  const ready = await assertRuntimeReady();
   const app = createApp();
   const server = app.listen(config.port, () => {
-    console.log(`DYAR API listening on http://localhost:${config.port} (${mode} db)`);
+    console.log(`DYAR API listening on http://localhost:${config.port} (${ready.mode} db)`);
   });
 
   const shutdown = async () => {

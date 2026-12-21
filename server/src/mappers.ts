@@ -1,3 +1,4 @@
+import { moneyFromInput } from './money.js';
 import type {
   ApprovalItem,
   DailySiteReport,
@@ -14,6 +15,14 @@ import type {
   TaskItem,
 } from './types.js';
 
+function moneyField(value: unknown): string {
+  try {
+    return moneyFromInput(value);
+  } catch {
+    return '0';
+  }
+}
+
 function isoStamp(value: unknown): string | undefined {
   if (!value) return undefined;
   const date = value instanceof Date ? value : new Date(String(value));
@@ -23,6 +32,7 @@ function isoStamp(value: unknown): string | undefined {
 
 export interface ProjectRow {
   id: string;
+  uid?: string;
   code: string;
   ar_name: string;
   en_name: string;
@@ -30,9 +40,9 @@ export interface ProjectRow {
   en_client: string;
   ar_pm: string;
   en_pm: string;
-  contract: number;
-  cost: number;
-  profit: number;
+  contract: string | number;
+  cost: string | number;
+  profit: string | number;
   completion: number;
   status: ProjectItem['status'];
   deadline: string;
@@ -209,9 +219,9 @@ function mapProject(row: ProjectRow): ProjectItem {
     enClient: row.en_client,
     arPm: row.ar_pm,
     enPm: row.en_pm,
-    contract: Number(row.contract),
-    cost: Number(row.cost),
-    profit: Number(row.profit),
+    contract: moneyField(row.contract),
+    cost: moneyField(row.cost),
+    profit: moneyField(row.profit),
     completion: Number(row.completion),
     status: row.status,
     deadline: row.deadline,
@@ -276,7 +286,7 @@ function mapApproval(row: ApprovalRow): ApprovalItem {
     enTitle: row.en_title,
     arDesc: row.ar_desc,
     enDesc: row.en_desc,
-    amount: Number(row.amount),
+    amount: moneyField(row.amount),
     createdAt: isoStamp(row.created_at),
   };
 }
@@ -316,11 +326,11 @@ function mapStaff(row: StaffRow): StaffMember {
     checkOut: row.check_out,
     hours: Number(row.hours),
     attStatus: row.att_status,
-    basic: Number(row.basic),
-    siteAllow: Number(row.site_allow),
-    incentive: Number(row.incentive),
-    bonus: Number(row.bonus),
-    deduct: Number(row.deduct),
+    basic: moneyField(row.basic),
+    siteAllow: moneyField(row.site_allow),
+    incentive: moneyField(row.incentive),
+    bonus: moneyField(row.bonus),
+    deduct: moneyField(row.deduct),
     payStatus: row.pay_status,
     kpiAtt: Number(row.kpi_att),
     kpiQc: Number(row.kpi_qc),
