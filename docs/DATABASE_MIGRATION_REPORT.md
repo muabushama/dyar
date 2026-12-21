@@ -23,11 +23,12 @@
 | 005_inventory_contracts_execution | Applied |
 | 006_finance | Applied |
 | 007_runtime_hardening | Applied — `dyar_runtime` LOGIN role, CREATE revoked, reporting indexes |
+| 008_crm_phase3 | Applied — CRM lookups, phones, conversion/follow-up events, preliminary vs contracted projects, `own_assigned` scope |
 
-Post-apply: 101 public tables, 9 roles, 87 permissions, warehouses `WH-OCT` / `WH-TAG`, mapped users. Request-time connections use `dyar_runtime`. Demo password is always rejected. Root login is enabled via gitignored `DYAR_BOOTSTRAP_ADMIN_PASSWORD`.
+Post-apply: required versions `000`–`008` on `jhifebtucmakeugwophu`. Request-time connections use `dyar_runtime`. Demo password is always rejected. Root login is enabled via gitignored `DYAR_BOOTSTRAP_ADMIN_PASSWORD`.
 
 ## Compatibility
 
 - Prototype Express DML tables kept with bigint keys.
 - New ERD tables are additive UUID tables.
-- No Hostinger deploy and no push to `main`.
+- No Hostinger deploy. Foundation and Phase 3 CRM are the `main` development baseline as of 2026-12-22.

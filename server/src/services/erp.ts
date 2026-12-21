@@ -42,20 +42,18 @@ function todayISO(): string {
 }
 
 async function nextCode(client: PoolClient, entity: string): Promise<string> {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const result = await client.query<{ next_display_code: string }>(
-      'select public.next_display_code($1) as next_display_code',
-      [entity]
-    );
-    const code = result.rows[0]?.next_display_code;
-    if (!code) {
-      throw badRequest(`Failed to generate code for ${entity}`);
-    }
-    if (entity !== 'notifications') return code;
-    const existing = await client.query('select 1 from public.notifications where code = $1 limit 1', [code]);
-    if (!existing.rowCount) return code;
+  if (entity === 'notifications') {
+    return `N-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
   }
-  throw badRequest(`Failed to generate unique code for ${entity}`);
+  const result = await client.query<{ next_display_code: string }>(
+    'select public.next_display_code($1) as next_display_code',
+    [entity]
+  );
+  const code = result.rows[0]?.next_display_code;
+  if (!code) {
+    throw badRequest(`Failed to generate code for ${entity}`);
+  }
+  return code;
 }
 
 const LIST_LIMIT = 100;

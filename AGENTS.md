@@ -104,7 +104,7 @@ Helpers: `server/src/auth/authorize.ts`, `server/src/auth/delegation.ts`.
 
 ## Do not
 
-- Deploy to Hostinger or merge to `main` from this feature work
+- Deploy to Hostinger unless an explicit production-cutover task says so
 - Drop/truncate production data or delete unrelated business rows
 - Print or commit secrets (`.env`, invite tokens, bootstrap passwords, backups)
 - Grant `CREATE` on `public` to `dyar_runtime`

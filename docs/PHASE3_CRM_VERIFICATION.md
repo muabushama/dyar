@@ -48,6 +48,8 @@ Phase 3 cases: phone-normalize, customer-create, concurrent-duplicate-create, cu
 
 `npm run typecheck --prefix server` passed.
 
+Re-run before `main` merge on 2026-12-22: auth 7, phase2 33, phase3 19, ESLint 0 errors (8 pre-existing warnings in `reports-screen.tsx`), server `tsc`, Next.js production build.
+
 ## Browser AR/EN (actual)
 
 `npx tsx scripts/phase3-browser-verify.ts` against `http://localhost:3001` with a synthetic root user (Edge/Chromium). **9 passed**, cleanup succeeded:
