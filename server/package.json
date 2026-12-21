@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/migrate.ts",
     "backup": "node scripts/backup-database.mjs",
+    "verify:db": "tsx scripts/verify-connection.ts",
     "test:auth": "tsx scripts/auth-security.test.ts"
   },
   "dependencies": {

@@ -29,5 +29,5 @@ export const config = {
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   apiSecret: required('DYAR_API_SECRET'),
   databaseUrl: required('DATABASE_URL'),
-  databaseUrlPooler: process.env.DATABASE_URL_POOLER || '',
+  databaseUrlPooler: process.env.DATABASE_URL_POOLER || process.env.DATABASE_POOLER_URL || '',
 };

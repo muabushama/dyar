@@ -1,27 +1,21 @@
-# Database gap analysis (live vs ERD v0.2)
+# Database gap analysis (new DYAR vs ERD v0.2)
 
-Inspected 2026-12-21 via pooler as `dyar_api`.
+Inspected 2026-12-21 on authorized project `jhifebtucmakeugwophu` as `postgres`.
 
-## Live prototype (keep)
+## Prototype (kept)
 
 `app_accounts`, `leads`, `lead_follow_ups`, `projects`, `drawing_requests`, `approvals`, `inspection_requests`, `staff`, `tasks`, `snags`, `daily_site_reports`, `material_requests`, `notifications`, `id_counters`, `monthly_chart`.
 
-PKs are **bigint**, not UUID. **No FKs**. Bilingual name strings link projects to IRs/snags/tasks.
+PKs are **bigint**. `projects.uid` is an added UUID companion key.
 
-## Target new tables (additive)
+## Auth / RBAC (applied)
 
-Identity: `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_permissions`, `user_access_scopes`, `user_sessions`, `password_resets`, `audit_events`, `departments`.
+`users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_permissions`, `user_access_scopes`, `user_sessions`, `password_resets`, `audit_events`, `departments`.
 
-CRM: `customers`, `ad_campaigns`, `units`, `contractors`, history/interaction tables, `legacy_lead_customer_map` (no silent merge).
+## Additive ERD domains (applied)
 
-Inventory: `stock_locations` with seed `WH-OCT`, `WH-TAG`.
-
-Later files: products, RFQ/PO, stock movements, contracts, journals, AI, workflow.
-
-## Name collisions
-
-Do not recreate `leads`, `projects`, `staff`, `tasks`, `notifications`. Expand later only if `ALTER` is granted on postgres-owned tables. Today `dyar_api` cannot ALTER or CREATE in `public`.
+CRM, catalog, procurement, inventory, contracts, workflow, and finance tables from ERD v0.2. Chart of accounts is `gl_accounts`. Accounting posting rules are not encoded.
 
 ## Mapping
 
-`users.app_account_id → app_accounts.id`. Customer identity is **not** 1 lead = 1 customer; backfill will group by normalized phone and mark ambiguous rows.
+`users.app_account_id → app_accounts.id`. Customer identity is **not** 1 lead = 1 customer; backfill groups by normalized phone and marks ambiguous rows.

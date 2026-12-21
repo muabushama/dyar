@@ -111,9 +111,9 @@ export function assertResourceAccess(user: AuthUser, resource: ResourceRef = {})
 
 export async function loadAssignedProjectIds(userId: string): Promise<string[]> {
   const result = await query<{ uid: string }>(
-    `select p.uid
+    `select coalesce(p.uid::text, p.id::text) as uid
      from public.project_members pm
-     join public.projects p on p.id = pm.project_id or p.uid = pm.project_id
+     join public.projects p on p.id = pm.project_id
      where pm.user_id = $1`,
     [userId]
   ).catch(() => ({ rows: [] as Array<{ uid: string }> }));

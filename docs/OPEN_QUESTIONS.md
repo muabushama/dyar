@@ -1,6 +1,5 @@
 # Open questions
 
-- GRANT CREATE on `public` for `dyar_api` (blocks all DDL).
 - Accountant: chart of accounts, tax, posting event map, fiscal calendar.
 - Inventory valuation and returned-material ownership.
 - Simultaneous projects per unit.

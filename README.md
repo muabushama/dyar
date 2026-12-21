@@ -6,7 +6,7 @@ GitHub: https://github.com/muabushama/dyar
 
 **Programmer spec:** [docs/SRS.md](docs/SRS.md) — requirements, screens, ERD, and every API request cycle.
 
-**v0.2 upgrade (in progress on `feature/database-architecture-v02`):** [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). Auth/RBAC SQL is ready; live DDL is blocked until [docs/SUPABASE_GRANT_CREATE.sql](docs/SUPABASE_GRANT_CREATE.sql) is run as postgres.
+**v0.2 upgrade (in progress on `feature/database-architecture-v02`):** [docs/IMPLEMENTATION_PROGRESS.md](docs/IMPLEMENTATION_PROGRESS.md). Authorized database is Supabase project `jhifebtucmakeugwophu`. Do not use `scscsyshotnwjnunoswa`.
 
 ## Local development
 

@@ -10,29 +10,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.resolve(here, '../migrations');
 const ADVISORY_LOCK = 87236401;
 
-const PROTECTED_TABLES = [
-  'dyar_schema_migrations',
-  'departments',
-  'users',
-  'roles',
-  'permissions',
-  'user_roles',
-  'role_permissions',
-  'user_permissions',
-  'user_access_scopes',
-  'user_sessions',
-  'password_resets',
-  'audit_events',
-  'contractors',
-  'ad_campaigns',
-  'customers',
-  'units',
-  'customer_status_history',
-  'lead_status_history',
-  'customer_interactions',
-  'legacy_lead_customer_map',
-  'stock_locations',
-];
+async function listPublicTables(): Promise<string[]> {
+  const result = await query<{ table_name: string }>(
+    `select table_name
+     from information_schema.tables
+     where table_schema = 'public' and table_type = 'BASE TABLE'
+     order by table_name`
+  );
+  return result.rows.map((row) => row.table_name);
+}
 
 function checksum(contents: string): string {
   return createHash('sha256').update(contents.replace(/\r\n/g, '\n')).digest('hex');
@@ -168,6 +154,84 @@ async function seedRolePermissions(): Promise<void> {
   }
 }
 
+function normalizePhone(phone: string): string {
+  return phone.replace(/\D+/g, '');
+}
+
+async function backfillCustomersFromLeads(): Promise<{ customers: number; mapped: number }> {
+  const leadsExist = await query(
+    `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'leads'`
+  );
+  const customersExist = await query(
+    `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'customers'`
+  );
+  if (!leadsExist.rowCount || !customersExist.rowCount) {
+    return { customers: 0, mapped: 0 };
+  }
+
+  const leads = await query<{ id: string; code: string; ar_name: string; en_name: string; phone: string }>(
+    `select id, code, ar_name, en_name, phone from public.leads order by id`
+  );
+  const phoneNames = new Map<string, Set<string>>();
+  for (const lead of leads.rows) {
+    const phone = normalizePhone(lead.phone);
+    if (!phone) continue;
+    const names = phoneNames.get(phone) || new Set<string>();
+    names.add(`${lead.ar_name}||${lead.en_name}`);
+    phoneNames.set(phone, names);
+  }
+
+  let customers = 0;
+  let mapped = 0;
+  for (const lead of leads.rows) {
+    const phone = normalizePhone(lead.phone);
+    if (!phone) continue;
+    const existingMap = await query(`select 1 from public.legacy_lead_customer_map where lead_id = $1`, [lead.id]);
+    if (existingMap.rowCount) {
+      mapped += 1;
+      continue;
+    }
+    let customer = await query<{ id: string }>(
+      `select id from public.customers where phone_normalized = $1 order by created_at limit 1`,
+      [phone]
+    );
+    if (!customer.rows[0]) {
+      const codeResult = await query<{ next_display_code: string }>(
+        `select 'CUS-' || lpad((coalesce(max(substring(code from '\\d+$'))::int, 0) + 1)::text, 4, '0') as next_display_code
+         from public.customers`
+      );
+      const inserted = await query<{ id: string }>(
+        `insert into public.customers (code, full_name, phone, phone_normalized, status)
+         values ($1,$2,$3,$4,'potential')
+         returning id`,
+        [codeResult.rows[0]?.next_display_code || `CUS-${lead.id}`, lead.ar_name || lead.en_name, lead.phone, phone]
+      );
+      customer = inserted;
+      customers += 1;
+    }
+    const ambiguous = (phoneNames.get(phone)?.size || 0) > 1;
+    await query(
+      `insert into public.legacy_lead_customer_map (lead_id, customer_id, match_method, ambiguous)
+       values ($1,$2,'phone_normalized',$3)
+       on conflict (lead_id) do nothing`,
+      [lead.id, customer.rows[0].id, ambiguous]
+    );
+    mapped += 1;
+  }
+  return { customers, mapped };
+}
+
+async function ensureMigrationsTable(): Promise<void> {
+  await query(`
+    create table if not exists public.dyar_schema_migrations (
+      version text primary key,
+      checksum text not null,
+      applied_at timestamptz not null default now(),
+      applied_by text not null default current_user
+    )
+  `);
+}
+
 export async function runMigrations(): Promise<{ applied: string[]; skipped: string[] }> {
   const lock = await query<{ pg_try_advisory_lock: boolean }>(
     'select pg_try_advisory_lock($1) as pg_try_advisory_lock',
@@ -180,6 +244,7 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
   const applied: string[] = [];
   const skipped: string[] = [];
   try {
+    await ensureMigrationsTable();
     const files = (await readdir(MIGRATIONS_DIR))
       .filter((name) => name.endsWith('.sql'))
       .sort();
@@ -191,10 +256,7 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
       const existing = await query<{ checksum: string }>(
         `select checksum from public.dyar_schema_migrations where version = $1`,
         [version]
-      ).catch(async () => {
-        if (version === '001_auth_foundation') return { rows: [] as Array<{ checksum: string }> };
-        throw new Error('dyar_schema_migrations missing before later migrations');
-      });
+      );
 
       if (existing.rows[0]) {
         if (existing.rows[0].checksum !== sum) {
@@ -218,10 +280,13 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
 
     await syncPermissions();
     await seedRolePermissions();
-    for (const table of PROTECTED_TABLES) {
+    const tables = await listPublicTables();
+    for (const table of tables) {
       await protectTable(table);
     }
+    await query(`grant usage, select on all sequences in schema public to dyar_api`).catch(() => undefined);
     await mapLegacyAccounts();
+    await backfillCustomersFromLeads();
   } finally {
     await query('select pg_advisory_unlock($1)', [ADVISORY_LOCK]);
   }

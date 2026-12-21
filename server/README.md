@@ -1,6 +1,6 @@
 # DYAR API
 
-Node.js (Express) backend for the DYAR construction ERP. Talks only to the **dyar** Supabase project (`scscsyshotnwjnunoswa`). It does not connect to any other Supabase project.
+Node.js (Express) backend for the DYAR construction ERP. Talks only to the **dyar** Supabase project (`jhifebtucmakeugwophu`). It does not connect to any other Supabase project. The retired project `scscsyshotnwjnunoswa` must not be used.
 
 ## Run
 

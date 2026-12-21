@@ -1,37 +1,32 @@
 # Database migration report — 2026-12-21
 
-## Original schema (live, inspected)
+## Authorized target
+
+- Project: `jhifebtucmakeugwophu`
+- User: `postgres` via session pooler `aws-1-eu-west-1.pooler.supabase.com:5432`
+- Retired: `scscsyshotnwjnunoswa` (not contacted)
+
+## Original schema (retired prototype, inspected earlier)
 
 - 15 `public` tables, bigint identity PKs, numeric money, timestamptz.
-- Zero foreign keys. Indexes on `lead_id` / `staff_id` only.
-- RLS enabled with `deny_anon_authenticated` (`USING false`) for `anon` and `authenticated`.
-- Grants: `dyar_api` DML only. Owner: `postgres`.
-- Functions: `next_display_code`, `reset_dyar_demo`, `set_updated_at`.
-- Prototype row counts at backup: app_accounts 9, leads 5, projects 5, staff 5, IRs 5, others smaller, monthly_chart 12.
+- Backup path: `backups/2026-12-21T20-42-05-118Z/` (gitignored).
 
-## Backup
-
-- Path: `backups/2026-12-21T20-42-05-118Z/` (gitignored).
-- `MANIFEST.json` records schema SHA-256 `2618926b1dd0423ebea2ee18d14711ec838687335e7dfd18f363f6d1b82df467`.
-- Live recheck of every table hash matched dumped files.
-- Restore was **not** executed against the live database (forbidden).
-
-## Migrations executed on live DYAR
+## Migrations executed on `jhifebtucmakeugwophu`
 
 | Version | Result |
 | --- | --- |
-| 001_auth_foundation | **Failed** — `permission denied for schema public` |
-| 002_crm_inventory | **Not attempted** (001 failed; runner stops) |
+| 000_prototype_core | Applied |
+| 001_auth_foundation | Applied |
+| 002_crm_inventory | Applied |
+| 003_project_documents | Applied |
+| 004_catalog_procurement | Applied |
+| 005_inventory_contracts_execution | Applied |
+| 006_finance | Applied |
 
-Existing 15 tables and all prototype rows are unchanged.
-
-## Files ready to apply after GRANT CREATE
-
-- [server/migrations/001_auth_foundation.sql](../server/migrations/001_auth_foundation.sql)
-- [server/migrations/002_crm_inventory.sql](../server/migrations/002_crm_inventory.sql)
-- Runner: `npm run migrate --prefix server` (advisory lock, checksums, no silent skip on mismatch).
+Post-apply: 101 public tables, 9 roles, 87 permissions, warehouses `WH-OCT` / `WH-TAG`, 8 mapped users. Login remains disabled until password reset. Demo password is rejected unless `DYAR_ALLOW_DEMO_LOGIN=1`.
 
 ## Compatibility
 
-- Hostinger production still runs old code against the same DB. No schema change has been applied, so the deployed app is unaffected.
-- Dual-write and new auth are **not** active in production until this branch is deployed **and** DDL succeeds.
+- Prototype Express DML tables kept with bigint keys.
+- New ERD tables are additive UUID tables.
+- No Hostinger deploy and no push to `main`.

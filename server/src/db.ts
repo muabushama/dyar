@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { config } from './config.js';
+import { assertAuthorizedDatabaseUrl } from './project.js';
 
 const { Pool, types } = pg;
 
@@ -8,13 +9,14 @@ types.setTypeParser(1700, (value) => Number(value));
 types.setTypeParser(20, (value) => value);
 
 function poolFromUrl(connectionString: string) {
+  const meta = assertAuthorizedDatabaseUrl(connectionString);
   const url = new URL(connectionString);
   return new Pool({
-    host: url.hostname,
-    port: Number(url.port) || 5432,
-    user: decodeURIComponent(url.username),
+    host: meta.host,
+    port: meta.port,
+    user: meta.user,
     password: decodeURIComponent(url.password),
-    database: url.pathname.replace(/^\//, '') || 'postgres',
+    database: meta.database,
     ssl: { rejectUnauthorized: false },
     max: 8,
     idleTimeoutMillis: 20_000,

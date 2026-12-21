@@ -5,7 +5,7 @@
 **Audience:** programmers joining the codebase  
 **Language:** bilingual UI (Arabic RTL / English LTR); this document is English with Arabic labels as they appear in the product.  
 **Live site:** `https://dyar-eg.online`  
-**Database:** dedicated Supabase Postgres project `dyar` (`scscsyshotnwjnunoswa`). Never use the `icheck` database.
+**Database:** dedicated Supabase Postgres project `dyar` (`jhifebtucmakeugwophu`). Never use the `icheck` database or the retired project `scscsyshotnwjnunoswa`.
 
 This document is the source of truth for **what each screen does**, **what tables exist**, **how data relates**, and **every HTTP request cycle**. If UI and API disagree, trust the API + Postgres.
 
@@ -50,7 +50,7 @@ Next.js (Hostinger: one Node process)
         v
 Express (server/src)  — same code as local :4000
         |
-        |  pg Pool  DATABASE_URL / DATABASE_POOLER_URL
+        |  pg Pool  DATABASE_URL then DATABASE_URL_POOLER
         v
 Supabase Postgres schema public  (database dyar)
 ```

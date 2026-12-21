@@ -18,7 +18,8 @@ function describeUrl(raw) {
     port: Number(parsed.port) || 5432,
     database: parsed.pathname.replace(/^\//, ''),
     user: decodeURIComponent(parsed.username),
-    isDyar: parsed.hostname.includes('scscsyshotnwjnunoswa') || parsed.username.includes('scscsyshotnwjnunoswa'),
+    isDyar: parsed.hostname.includes('jhifebtucmakeugwophu') || parsed.username.includes('jhifebtucmakeugwophu'),
+    isRetired: parsed.hostname.includes('scscsyshotnwjnunoswa') || parsed.username.includes('scscsyshotnwjnunoswa'),
     isIcheck: `${parsed.hostname}${parsed.username}`.toLowerCase().includes('icheck'),
   };
 }
@@ -60,6 +61,9 @@ async function connect() {
     if (meta.isIcheck) {
       throw new Error('Refusing to backup: connection is not the DYAR database.');
     }
+    if (meta.isRetired) {
+      throw new Error('Refusing to backup: retired project scscsyshotnwjnunoswa must no longer be used.');
+    }
     const pool = poolFromUrl(url);
     try {
       await pool.query('select 1');
@@ -76,7 +80,7 @@ async function main() {
   const { pool, meta } = await connect();
   if (!meta.isDyar) {
     await pool.end();
-    throw new Error('Refusing to backup: host/user is not DYAR project scscsyshotnwjnunoswa.');
+    throw new Error('Refusing to backup: host/user is not DYAR project jhifebtucmakeugwophu.');
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -200,7 +204,7 @@ async function main() {
   }
 
   const schemaBundle = {
-    identity: { ...identity.rows[0], host: meta.host, dbUserEnv: meta.user, project: 'scscsyshotnwjnunoswa' },
+    identity: { ...identity.rows[0], host: meta.host, dbUserEnv: meta.user, project: 'jhifebtucmakeugwophu' },
     tables: tables.rows,
     columns: columns.rows,
     constraints: constraints.rows,
@@ -242,7 +246,7 @@ async function main() {
     database: identity.rows[0].db,
     serverVersion: identity.rows[0].version,
     host: meta.host,
-    projectRef: 'scscsyshotnwjnunoswa',
+    projectRef: 'jhifebtucmakeugwophu',
     schemaSha256: sha256(schemaJson),
     tableCount: tableNames.length,
     functionCount: functions.rows.length,
