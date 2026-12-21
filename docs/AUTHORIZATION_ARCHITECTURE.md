@@ -26,8 +26,14 @@ Empty scopes currently mean unrestricted resource access **if** the action permi
 
 ## Frontend
 
-Navigation and buttons hide unauthorized actions. That is presentation only. Every `/api/admin/*` handler calls `assertPermission`.
+Navigation and buttons hide unauthorized actions. That is presentation only. Frontend `hasPermission` uses the server-issued permission list and does not treat `isRoot` as an implicit bypass. Every protected handler calls `assertPermission`.
+
+## Financial permissions
+
+Codes such as `finance.costs.read`, `finance.profits.read`, `accounting.*`, and `hr.payroll.approve` are catalog entries. They can be granted or denied per role or per user without a code change. Seeded `finance_mgr` does not receive them.
 
 ## Database boundary
 
-`dyar_api` bypasses the `anon`/`authenticated` RLS deny policies (same as today). Application authorization is enforced in Express. New tables get the same RLS deny policy for `anon`/`authenticated` and DML grants to `dyar_api` only. Audit table: INSERT+SELECT, no UPDATE/DELETE, plus an immutable trigger.
+`dyar_runtime` (request time) and leftover `dyar_api` bypass the `anon`/`authenticated` RLS deny policies. Application authorization is enforced in Express. New tables get the same RLS deny policy for `anon`/`authenticated` and DML grants to both roles. Neither runtime role has schema CREATE. Audit table: INSERT+SELECT, no UPDATE/DELETE, plus an immutable trigger.
+
+`/api/state` is session-required, capped at 100 rows per collection, scoped by project/warehouse assignments, and redacts money/payroll fields unless the matching financial permission is present.

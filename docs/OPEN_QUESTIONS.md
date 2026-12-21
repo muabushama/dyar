@@ -5,4 +5,5 @@
 - Simultaneous projects per unit.
 - Contractor inquiry workflow vs customer leads.
 - Attribution window for campaigns.
-- Whether Hostinger cutover should lock remaining operational routes to sessions immediately (recommended) or keep x-api-key for a short compatibility window.
+
+Operational routes now require sessions on this branch. Hostinger cutover of that behavior is a deploy decision, not an open product question.

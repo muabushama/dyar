@@ -1,5 +1,6 @@
 export const AUTHORIZED_PROJECT_REF = 'jhifebtucmakeugwophu';
 export const RETIRED_PROJECT_REF = 'scscsyshotnwjnunoswa';
+const PROJECT_REF_RE = /^[a-z0-9]{20}$/;
 
 export interface DatabaseTarget {
   host: string;
@@ -14,29 +15,28 @@ export interface DatabaseTarget {
 }
 
 function extractProjectRef(user: string, host: string): string | null {
-  const fromUser = user.match(/\.([a-z0-9]{20})$/i)?.[1];
-  if (fromUser) return fromUser.toLowerCase();
-  const fromHost = host.match(/^db\.([a-z0-9]{20})\.supabase\.co$/i)?.[1];
-  if (fromHost) return fromHost.toLowerCase();
+  const userMatch = user.toLowerCase().match(/\.([a-z0-9]{20})$/);
+  if (userMatch && PROJECT_REF_RE.test(userMatch[1])) return userMatch[1];
+  const hostMatch = host.toLowerCase().match(/^db\.([a-z0-9]{20})\.supabase\.co$/);
+  if (hostMatch && PROJECT_REF_RE.test(hostMatch[1])) return hostMatch[1];
   return null;
 }
 
 export function describeDatabaseUrl(raw: string): DatabaseTarget {
   const parsed = new URL(raw);
   const user = decodeURIComponent(parsed.username);
-  const host = parsed.hostname;
-  const combined = `${host} ${user}`.toLowerCase();
+  const host = parsed.hostname.toLowerCase();
   const projectRef = extractProjectRef(user, host);
   return {
-    host,
+    host: parsed.hostname,
     port: Number(parsed.port) || 5432,
     database: parsed.pathname.replace(/^\//, '') || 'postgres',
     user,
     sslmode: parsed.searchParams.get('sslmode'),
     projectRef,
-    isAuthorized: combined.includes(AUTHORIZED_PROJECT_REF) || projectRef === AUTHORIZED_PROJECT_REF,
-    isRetired: combined.includes(RETIRED_PROJECT_REF) || projectRef === RETIRED_PROJECT_REF,
-    isIcheck: combined.includes('icheck'),
+    isAuthorized: projectRef === AUTHORIZED_PROJECT_REF,
+    isRetired: projectRef === RETIRED_PROJECT_REF,
+    isIcheck: user.toLowerCase().includes('icheck') || host.includes('icheck'),
   };
 }
 

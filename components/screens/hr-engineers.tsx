@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ClipboardPlus, Search } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
+import { moneyAdd, moneyMul, staffNet } from '@/lib/money';
 import { DeptId } from '@/lib/dyar-types';
 import { DyarIcon } from '../dyar-icon';
 
@@ -59,10 +60,7 @@ export function HrEngineersScreen({
     });
   }, [state.staff, search, deptFilter]);
 
-  const totalNet = state.staff.reduce(
-    (acc, s) => acc + (s.basic + s.siteAllow + s.incentive + s.bonus - s.deduct),
-    0
-  );
+  const totalNet = state.staff.reduce((acc, s) => moneyAdd(acc, staffNet(s)), '0');
   const avgKpi = Math.round(
     state.staff.reduce(
       (acc, s) => acc + Math.round((s.kpiAtt + s.kpiQc + s.kpiTask) / 3),
@@ -85,7 +83,7 @@ export function HrEngineersScreen({
     },
     {
       label: lang === 'ar' ? 'إجمالي الرواتب الصافية' : 'Monthly Net Payroll',
-      val: fmtCurrency(totalNet * 6),
+      val: fmtCurrency(moneyMul(totalNet, '6')),
       icon: 'payments',
       tone: 'bg-accent-container text-on-accent-container',
     },
@@ -338,7 +336,7 @@ export function HrEngineersScreen({
 
               {activeTab === 'payroll' &&
                 filteredStaff.map((s) => {
-                  const net = s.basic + s.siteAllow + s.incentive + s.bonus - s.deduct;
+                  const net = staffNet(s);
                   return (
                     <tr key={s.id} className="hover:bg-surface-container-low transition-colors">
                       <td className="px-4 py-3.5 font-label text-label-lg text-primary whitespace-nowrap">

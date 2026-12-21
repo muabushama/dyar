@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { writeAudit } from '../auth/audit.js';
+import { assertPermission } from '../auth/authorize.js';
+import { runWithUser } from '../auth/context.js';
 import { loadAuthUser, readSessionToken } from '../auth/session.js';
 import type { AuthUser } from '../auth/types.js';
 import { HttpError, unauthorized } from '../errors.js';
@@ -37,18 +39,21 @@ export async function requireSession(req: Request, _res: Response, next: NextFun
       throw unauthorized('Authentication required');
     }
     req.authUser = await loadAuthUser(token);
-    next();
+    runWithUser(req.authUser, () => next());
   } catch (error) {
     next(error);
   }
 }
 
-export function rejectApiKeyFallback(req: Request, _res: Response, next: NextFunction): void {
-  if (!req.authUser) {
-    next(unauthorized('Authentication required'));
-    return;
-  }
-  next();
+export function requirePermission(code: string) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    try {
+      assertPermission(req.authUser, code);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export function asyncRoute(

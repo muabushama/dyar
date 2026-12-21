@@ -2,7 +2,7 @@
  * Read-only verification of the authorized DYAR database.
  * Never prints passwords, full URLs, or secrets.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -22,14 +22,14 @@ dotenv.config({ path: path.join(serverDir, '.env') });
 
 const ENV_KEYS = [
   'DATABASE_URL',
+  'DATABASE_MIGRATION_URL',
+  'DATABASE_RUNTIME_URL',
   'DATABASE_URL_POOLER',
   'DATABASE_POOLER_URL',
-  'DYAR_API_SECRET',
   'DYAR_API_PORT',
   'PORT',
   'CORS_ORIGIN',
   'DYAR_BOOTSTRAP_ADMIN_PASSWORD',
-  'DYAR_ALLOW_DEMO_LOGIN',
 ] as const;
 
 function fileExists(relativeFromRoot: string): boolean {
@@ -64,7 +64,12 @@ async function probe(raw: string) {
     user: meta.user,
     password: decodeURIComponent(new URL(raw).password),
     database: meta.database,
-    ssl: { rejectUnauthorized: false },
+    ssl: {
+      rejectUnauthorized: true,
+      minVersion: 'TLSv1.2',
+      servername: meta.host,
+      ca: readFileSync(path.join(serverDir, 'certs/supabase-2021-ca.pem'), 'utf8'),
+    },
     max: 1,
     connectionTimeoutMillis: 15_000,
   });
@@ -152,7 +157,7 @@ try {
   console.log(
     JSON.stringify(
       {
-        ok: true,
+        ...result,
         authorizedProject: AUTHORIZED_PROJECT_REF,
         retiredProject: RETIRED_PROJECT_REF,
         precedence: {
@@ -164,7 +169,6 @@ try {
         vars,
         urls,
         used: 'DATABASE_URL',
-        ...result,
       },
       null,
       2
@@ -208,7 +212,7 @@ try {
           urls,
           used: 'DATABASE_URL_POOLER',
           primaryError: String((error as Error).message || error),
-          ...result,
+          probe: result,
         },
         null,
         2

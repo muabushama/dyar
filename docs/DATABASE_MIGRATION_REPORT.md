@@ -22,8 +22,9 @@
 | 004_catalog_procurement | Applied |
 | 005_inventory_contracts_execution | Applied |
 | 006_finance | Applied |
+| 007_runtime_hardening | Applied — `dyar_runtime` LOGIN role, CREATE revoked, reporting indexes |
 
-Post-apply: 101 public tables, 9 roles, 87 permissions, warehouses `WH-OCT` / `WH-TAG`, 8 mapped users. Login remains disabled until password reset. Demo password is rejected unless `DYAR_ALLOW_DEMO_LOGIN=1`.
+Post-apply: 101 public tables, 9 roles, 87 permissions, warehouses `WH-OCT` / `WH-TAG`, mapped users. Request-time connections use `dyar_runtime`. Demo password is always rejected. Root login is enabled via gitignored `DYAR_BOOTSTRAP_ADMIN_PASSWORD`.
 
 ## Compatibility
 

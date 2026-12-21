@@ -1,7 +1,8 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { SERVER_ENV_PATH, config, reloadEnv } from '../config.js';
 import { query } from '../db.js';
-import { hashPassword, hashToken, LEGACY_DEMO_PASSWORD, randomToken, verifyPassword } from './password.js';
+import { upsertEnvFile } from '../env-file.js';
+import { hashPassword, LEGACY_DEMO_PASSWORD, verifyPassword } from './password.js';
 
 export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteWritten: boolean }> {
   const accounts = await query<{
@@ -76,35 +77,27 @@ export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteW
   }
 
   let rootInviteWritten = false;
-  const bootstrapPassword = process.env.DYAR_BOOTSTRAP_ADMIN_PASSWORD;
   const root = await query<{ id: string; login_enabled: boolean }>(
     `select id, login_enabled from public.users
      where is_root = true and is_active = true and is_synthetic = false
      order by created_at limit 1`
   );
-  if (root.rows[0] && bootstrapPassword && bootstrapPassword.length >= 12) {
+  if (root.rows[0] && !root.rows[0].login_enabled) {
+    const configured = config.bootstrapAdminPassword;
+    const password =
+      configured && configured.length >= 12 && configured !== LEGACY_DEMO_PASSWORD
+        ? configured
+        : randomBytes(18).toString('base64url');
+    if (!configured || configured !== password) {
+      await upsertEnvFile(SERVER_ENV_PATH, { DYAR_BOOTSTRAP_ADMIN_PASSWORD: password });
+      reloadEnv();
+    }
     await query(
       `update public.users
        set password_hash = $2, login_enabled = true, must_reset_password = false, updated_at = now()
        where id = $1`,
-      [root.rows[0].id, hashPassword(bootstrapPassword)]
+      [root.rows[0].id, hashPassword(password)]
     );
-  } else if (root.rows[0] && !root.rows[0].login_enabled) {
-    const token = randomToken(32);
-    await query(
-      `insert into public.password_resets (user_id, token_hash, expires_at)
-       values ($1,$2, now() + interval '48 hours')`,
-      [root.rows[0].id, hashToken(token)]
-    );
-    const dir = path.resolve('d:/PIXEL01/DYAR/zip/backups');
-    await mkdir(dir, { recursive: true });
-    await writeFile(
-      path.join(dir, 'root-invite.txt'),
-      `Use this one-time token with POST /api/auth/reset-password within 48 hours.\n`,
-      'utf8'
-    );
-    await writeFile(path.join(dir, 'root-invite.token'), `${token}\n`, 'utf8');
-    rootInviteWritten = true;
   }
 
   return { mapped, rootInviteWritten };

@@ -17,4 +17,8 @@
 | ad_campaigns | Attribution source |
 | units | Multiple units per customer |
 | stock_locations | Warehouses and sites; WH-OCT / WH-TAG seeded |
+| gl_accounts | Chart of accounts (ERD name `accounts`) |
+| dyar_schema_migrations | Applied migration versions and checksums |
 | legacy_lead_customer_map | Repeatable lead→customer mapping with ambiguity flag |
+
+Money columns (`projects.contract/cost/profit`, payroll amounts, approval amounts) are PostgreSQL `NUMERIC` serialized as decimal strings.

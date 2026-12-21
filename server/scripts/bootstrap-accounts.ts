@@ -1,8 +1,8 @@
-import { closeDatabase, connectDatabase, query } from '../src/db.js';
+import { closeDatabase, query, switchDatabase } from '../src/db.js';
 import { mapLegacyAccounts } from '../src/auth/bootstrap.js';
 import { seedAccountsIfEmpty } from '../src/services/accounts.js';
 
-const mode = await connectDatabase();
+const mode = await switchDatabase('migration');
 await seedAccountsIfEmpty();
 const mapped = await mapLegacyAccounts();
 const counts = await query<{

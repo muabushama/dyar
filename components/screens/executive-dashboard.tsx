@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Home, CheckCircle2 } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
+import { moneyAdd, moneyFromInput, moneyMul, moneySub } from '@/lib/money';
 import { MONTHLY_CHART_12M } from '@/lib/dyar-data';
 import { DyarIcon } from '../dyar-icon';
 
@@ -36,18 +37,28 @@ export function ExecutiveDashboardScreen() {
       projectFilter === 'all'
         ? state.projects
         : state.projects.filter((p) => p.id === projectFilter);
-    const totalContract = baseProjects.reduce((acc, p) => acc + p.contract, 0) + (projectFilter === 'all' ? 29550000 : 0);
-    const actualExpenses = baseProjects.reduce((acc, p) => acc + p.cost, 0);
-    const realizedProfit = baseProjects.reduce((acc, p) => acc + p.profit, 0);
-    const collected = Math.round(totalContract * 0.634);
-    const outstanding = totalContract - collected;
+    const asMoney = (value: string | number | null | undefined) => {
+      if (value === null || value === undefined || value === '') return '0';
+      try {
+        return moneyFromInput(value);
+      } catch {
+        return '0';
+      }
+    };
+    let totalContract = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.contract)), '0');
+    if (projectFilter === 'all') totalContract = moneyAdd(totalContract, '29550000');
+    const actualExpenses = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.cost)), '0');
+    const realizedProfit = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.profit)), '0');
+    const collected = moneyMul(totalContract, '0.634');
+    const outstanding = moneySub(totalContract, collected);
+    const scale = dateRange === 'month' ? '0.25' : '1';
     const delayedCount = baseProjects.filter((p) => p.status === 'delayed').length;
     return {
-      contract: Math.round(totalContract * (dateRange === 'month' ? 0.25 : 1)),
-      collected: Math.round(collected * (dateRange === 'month' ? 0.25 : 1)),
-      outstanding: Math.round(outstanding * (dateRange === 'month' ? 0.25 : 1)),
-      expenses: Math.round(actualExpenses * (dateRange === 'month' ? 0.25 : 1)),
-      profit: Math.round(realizedProfit * (dateRange === 'month' ? 0.25 : 1)),
+      contract: moneyMul(totalContract, scale),
+      collected: moneyMul(collected, scale),
+      outstanding: moneyMul(outstanding, scale),
+      expenses: moneyMul(actualExpenses, scale),
+      profit: moneyMul(realizedProfit, scale),
       activeCount: baseProjects.length + (projectFilter === 'all' ? 7 : 0),
       delayedCount,
     };

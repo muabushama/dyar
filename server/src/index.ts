@@ -1,15 +1,16 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
-import { closeDatabase, connectDatabase } from './db.js';
+import { closeDatabase, switchDatabase } from './db.js';
 import { runMigrations } from './migrate.js';
 import { mapLegacyAccounts } from './auth/bootstrap.js';
 import { seedAccountsIfEmpty } from './services/accounts.js';
 
 async function main() {
-  const mode = await connectDatabase();
+  await switchDatabase('migration');
   await runMigrations();
   await seedAccountsIfEmpty();
   await mapLegacyAccounts();
+  const mode = await switchDatabase('runtime');
   const app = createApp();
   const server = app.listen(config.port, () => {
     console.log(`DYAR API listening on http://localhost:${config.port} (${mode} db)`);

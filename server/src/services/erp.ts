@@ -1,6 +1,10 @@
 import type { PoolClient } from 'pg';
+import { assertPermission, canAccessResource, hasPermission, loadAssignedProjectIds } from '../auth/authorize.js';
+import { currentUser } from '../auth/context.js';
+import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, notFound } from '../errors.js';
+import { moneyFromInput, moneyMul, moneySub } from '../money.js';
 import {
   assembleState,
   type ApprovalRow,
@@ -40,7 +44,11 @@ async function nextCode(client: PoolClient, entity: string): Promise<string> {
   return code;
 }
 
-export async function getState(): Promise<DyarErpState> {
+const LIST_LIMIT = 100;
+
+export async function getState(user: AuthUser = currentUser()): Promise<DyarErpState> {
+  assertPermission(user, 'erp.state.read');
+  const limit = LIST_LIMIT;
   const [
     projects,
     leads,
@@ -55,34 +63,96 @@ export async function getState(): Promise<DyarErpState> {
     materialRequests,
     notifications,
   ] = await Promise.all([
-    query<ProjectRow>('select * from public.projects order by id desc'),
-    query<LeadRow>('select * from public.leads order by id desc'),
-    query<FollowUpRow>('select * from public.lead_follow_ups order by id desc'),
-    query<DrawingRow>('select * from public.drawing_requests order by id desc'),
-    query<ApprovalRow>('select * from public.approvals order by id desc'),
-    query<IrRow>('select * from public.inspection_requests order by id desc'),
-    query<StaffRow>('select * from public.staff order by id asc'),
-    query<TaskRow>('select * from public.tasks order by id desc'),
-    query<SnagRow>('select * from public.snags order by id desc'),
-    query<DailyRow>('select * from public.daily_site_reports order by id desc'),
-    query<MaterialRow>('select * from public.material_requests order by id desc'),
-    query<NotificationRow>('select * from public.notifications order by id asc'),
+    query<ProjectRow>('select * from public.projects order by id desc limit $1', [limit]),
+    query<LeadRow>('select * from public.leads order by id desc limit $1', [limit]),
+    query<FollowUpRow>('select * from public.lead_follow_ups order by id desc limit $1', [limit]),
+    query<DrawingRow>('select * from public.drawing_requests order by id desc limit $1', [limit]),
+    query<ApprovalRow>('select * from public.approvals order by id desc limit $1', [limit]),
+    query<IrRow>('select * from public.inspection_requests order by id desc limit $1', [limit]),
+    query<StaffRow>('select * from public.staff order by id asc limit $1', [limit]),
+    query<TaskRow>('select * from public.tasks order by id desc limit $1', [limit]),
+    query<SnagRow>('select * from public.snags order by id desc limit $1', [limit]),
+    query<DailyRow>('select * from public.daily_site_reports order by id desc limit $1', [limit]),
+    query<MaterialRow>('select * from public.material_requests order by id desc limit $1', [limit]),
+    query<NotificationRow>('select * from public.notifications order by id desc limit $1', [limit]),
   ]);
 
-  return assembleState({
-    projects: projects.rows,
+  const assigned = await loadAssignedProjectIds(user.id);
+  const filteredProjects = projects.rows.filter((row) =>
+    canAccessResource(user, {
+      projectId: String(row.uid || row.id),
+      assignedProjectIds: assigned,
+    })
+  );
+  const allowedNames = new Set(filteredProjects.flatMap((row) => [row.ar_name, row.en_name, row.code]));
+  const scoped = (rows: Array<{ ar_proj?: string; en_proj?: string }>) =>
+    user.scopes.length === 0 || user.scopes.some((scope) => scope.scopeType === 'all_resources')
+      ? rows
+      : rows.filter((row) => allowedNames.has(row.ar_proj || '') || allowedNames.has(row.en_proj || ''));
+
+  const state = assembleState({
+    projects: filteredProjects,
     leads: leads.rows,
     followUps: followUps.rows,
     drawings: drawings.rows,
-    approvals: approvals.rows,
-    irs: irs.rows,
-    staff: staff.rows,
+    approvals: hasPermission(user, 'approvals.decide') || hasPermission(user, 'overview.read') ? approvals.rows : [],
+    irs: scoped(irs.rows as Array<{ ar_proj?: string; en_proj?: string }>) as IrRow[],
+    staff: hasPermission(user, 'hr.read') ? staff.rows : [],
     tasks: tasks.rows,
-    snags: snags.rows,
-    dailyReports: dailyReports.rows,
-    materialRequests: materialRequests.rows,
+    snags: scoped(snags.rows as Array<{ ar_proj?: string; en_proj?: string }>) as SnagRow[],
+    dailyReports: scoped(dailyReports.rows as Array<{ ar_proj?: string; en_proj?: string }>) as DailyRow[],
+    materialRequests: scoped(materialRequests.rows as Array<{ ar_proj?: string; en_proj?: string }>) as MaterialRow[],
     notifications: notifications.rows,
   });
+  return redactFinancials(state, user);
+}
+
+export async function getReportSummary(user: AuthUser = currentUser()) {
+  assertPermission(user, 'reports.read');
+  const canCosts = hasPermission(user, 'finance.costs.read');
+  const canProfits = hasPermission(user, 'finance.profits.read');
+  const projects = await query<{ n: string; contract: string; cost: string; profit: string }>(
+    `select count(*)::text as n,
+            coalesce(sum(contract),0)::text as contract,
+            coalesce(sum(cost),0)::text as cost,
+            coalesce(sum(profit),0)::text as profit
+     from public.projects`
+  );
+  const leads = await query<{ n: string }>(`select count(*)::text as n from public.leads`);
+  return {
+    projectCount: Number(projects.rows[0]?.n || 0),
+    leadCount: Number(leads.rows[0]?.n || 0),
+    contractTotal: canCosts ? projects.rows[0]?.contract || '0' : null,
+    costTotal: canCosts ? projects.rows[0]?.cost || '0' : null,
+    profitTotal: canProfits ? projects.rows[0]?.profit || '0' : null,
+  };
+}
+
+function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
+  const costs = hasPermission(user, 'finance.costs.read');
+  const profits = hasPermission(user, 'finance.profits.read');
+  const payroll = hasPermission(user, 'hr.payroll.approve');
+  return {
+    ...state,
+    projects: state.projects.map((project) => ({
+      ...project,
+      contract: costs ? project.contract : null,
+      cost: costs ? project.cost : null,
+      profit: profits ? project.profit : null,
+    })),
+    approvals: state.approvals.map((item) => ({
+      ...item,
+      amount: costs ? item.amount : null,
+    })),
+    staff: state.staff.map((member) => ({
+      ...member,
+      basic: payroll ? member.basic : null,
+      siteAllow: payroll ? member.siteAllow : null,
+      incentive: payroll ? member.incentive : null,
+      bonus: payroll ? member.bonus : null,
+      deduct: payroll ? member.deduct : null,
+    })),
+  };
 }
 
 export async function decideApproval(code: string): Promise<DyarErpState> {
@@ -171,9 +241,11 @@ export async function addLeadFollowUp(leadCode: string, note: string): Promise<D
 }
 
 export async function createProject(input: NewProjectInput): Promise<DyarErpState> {
-  const contract = Math.max(0, Number(input.contract) || 0);
-  const cost = Math.max(0, Number(input.cost) || 0);
-  const profit = Math.max(0, Math.round(input.profit ?? contract - cost));
+  const contract = moneyFromInput(input.contract);
+  const cost = moneyFromInput(input.cost);
+  const profit = input.profit !== undefined && input.profit !== null
+    ? moneyFromInput(input.profit)
+    : moneySub(contract, cost);
   const completion = Math.min(100, Math.max(0, Math.round(input.completion ?? 0)));
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'projects');
@@ -223,7 +295,7 @@ export async function convertLeadToProject(leadCode: string, pmKey: string): Pro
     if (!row) {
       throw notFound('Lead', leadCode);
     }
-    const contractVal = Number(row.area) * 28500;
+    const contractVal = moneyMul(moneyFromInput(row.area), '28500');
     const projectCode = await nextCode(client, 'projects');
     await client.query(
       `insert into public.projects (
@@ -239,8 +311,8 @@ export async function convertLeadToProject(leadCode: string, pmKey: string): Pro
         pm.ar,
         pm.en,
         contractVal,
-        Math.round(contractVal * 0.2),
-        Math.round(contractVal * 0.24),
+        moneyMul(contractVal, '0.2'),
+        moneyMul(contractVal, '0.24'),
       ]
     );
     await client.query(`update public.leads set status = 'contracted' where id = $1`, [row.id]);

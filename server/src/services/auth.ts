@@ -38,8 +38,7 @@ export async function login(input: {
     throw unauthorized(GENERIC);
   }
 
-  const allowDemo = process.env.DYAR_ALLOW_DEMO_LOGIN === '1';
-  if (!username || !input.password || (looksLikeDemoPassword(input.password) && !allowDemo)) {
+  if (!username || !input.password || looksLikeDemoPassword(input.password)) {
     await writeAudit({
       action: 'auth.login',
       module: 'auth',

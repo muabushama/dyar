@@ -1,10 +1,13 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { connectDatabase, closeDatabase, query, withTransaction } from './db.js';
+import { closeDatabase, query, switchDatabase, withTransaction } from './db.js';
 import { mapLegacyAccounts } from './auth/bootstrap.js';
 import { PERMISSION_CATALOG } from './auth/catalog.js';
+import { SERVER_ENV_PATH, config, reloadEnv } from './config.js';
+import { upsertEnvFile } from './env-file.js';
+import { AUTHORIZED_PROJECT_REF } from './project.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.resolve(here, '../migrations');
@@ -44,19 +47,24 @@ async function protectTable(table: string): Promise<void> {
           AS PERMISSIVE FOR ALL TO anon, authenticated
           USING (false) WITH CHECK (false);
       END IF;
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = '${table.replaceAll("'", "''")}'
+          AND policyname = 'dyar_backend_access'
+      ) THEN
+        CREATE POLICY dyar_backend_access ON public.${quoteIdent(table)}
+          AS PERMISSIVE FOR ALL TO dyar_runtime, dyar_api
+          USING (true) WITH CHECK (true);
+      END IF;
     END
     $pol$;`
   );
   await query(`REVOKE ALL ON TABLE public.${quoteIdent(table)} FROM PUBLIC`);
   await query(`REVOKE ALL ON TABLE public.${quoteIdent(table)} FROM anon`);
   await query(`REVOKE ALL ON TABLE public.${quoteIdent(table)} FROM authenticated`);
-  if (table === 'audit_events') {
-    await query(`GRANT SELECT, INSERT ON TABLE public.audit_events TO dyar_api`);
-  } else {
-    await query(
-      `GRANT SELECT, INSERT, UPDATE, DELETE, REFERENCES ON TABLE public.${quoteIdent(table)} TO dyar_api`
-    );
-  }
+  const dml = table === 'audit_events' ? 'SELECT, INSERT' : 'SELECT, INSERT, UPDATE, DELETE, REFERENCES';
+  await query(`GRANT ${dml} ON TABLE public.${quoteIdent(table)} TO dyar_api`);
+  await query(`GRANT ${dml} ON TABLE public.${quoteIdent(table)} TO dyar_runtime`).catch(() => undefined);
 }
 
 function quoteIdent(value: string): string {
@@ -285,8 +293,12 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
       await protectTable(table);
     }
     await query(`grant usage, select on all sequences in schema public to dyar_api`).catch(() => undefined);
+    await query(`grant usage, select on all sequences in schema public to dyar_runtime`).catch(() => undefined);
+    await query(`grant execute on function public.next_display_code(text) to dyar_runtime`).catch(() => undefined);
+    await query(`grant execute on function public.reset_dyar_demo() to dyar_runtime`).catch(() => undefined);
     await mapLegacyAccounts();
     await backfillCustomersFromLeads();
+    await ensureRuntimeRole();
   } finally {
     await query('select pg_advisory_unlock($1)', [ADVISORY_LOCK]);
   }
@@ -296,8 +308,35 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
 
 const isDirect = process.argv[1] && path.resolve(process.argv[1]).includes('migrate');
 
+async function ensureRuntimeRole(): Promise<void> {
+  await query(`revoke create on schema public from dyar_api`);
+  await query(`revoke create on schema public from dyar_runtime`);
+  await query(`revoke create on schema public from public`);
+  if (config.databaseRuntimeUrl && config.runtimePassword) {
+    reloadEnv();
+    return;
+  }
+  const password = config.runtimePassword || randomBytes(24).toString('base64url');
+  if (!/^[A-Za-z0-9_-]+$/.test(password)) {
+    throw new Error('Runtime role password must be URL-safe');
+  }
+  await query(`alter role dyar_runtime with login password '${password}'`);
+  const source = new URL(config.databaseMigrationUrl);
+  source.username = `dyar_runtime.${AUTHORIZED_PROJECT_REF}`;
+  source.password = password;
+  if (!source.searchParams.get('sslmode')) {
+    source.searchParams.set('sslmode', 'require');
+  }
+  await upsertEnvFile(SERVER_ENV_PATH, {
+    DATABASE_MIGRATION_URL: config.databaseMigrationUrl,
+    DATABASE_RUNTIME_URL: source.toString(),
+    DYAR_RUNTIME_PASSWORD: password,
+  });
+  reloadEnv();
+}
+
 if (isDirect) {
-  connectDatabase()
+  switchDatabase('migration')
     .then(async (mode) => {
       const result = await runMigrations();
       console.log(JSON.stringify({ ok: true, mode, ...result }, null, 2));

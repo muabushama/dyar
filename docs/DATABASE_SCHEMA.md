@@ -2,7 +2,7 @@
 
 ## Implemented in SQL files on `jhifebtucmakeugwophu`
 
-See `server/migrations/000_prototype_core.sql` through `006_finance.sql`.
+See `server/migrations/000_prototype_core.sql` through `007_runtime_hardening.sql`.
 
 ## Deviations from ERD v0.2
 

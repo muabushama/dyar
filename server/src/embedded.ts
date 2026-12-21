@@ -1,6 +1,6 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
-import { closeDatabase, connectDatabase } from './db.js';
+import { closeDatabase, switchDatabase } from './db.js';
 import { runMigrations } from './migrate.js';
 import { mapLegacyAccounts } from './auth/bootstrap.js';
 import { seedAccountsIfEmpty } from './services/accounts.js';
@@ -13,10 +13,11 @@ export async function startEmbeddedApi(): Promise<void> {
   }
   started = true;
 
-  const mode = await connectDatabase();
+  await switchDatabase('migration');
   await runMigrations();
   await seedAccountsIfEmpty();
   await mapLegacyAccounts();
+  const mode = await switchDatabase('runtime');
   const app = createApp();
 
   await new Promise<void>((resolve, reject) => {

@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { badRequest } from '../errors.js';
+import { asyncRoute, requirePermission } from '../middleware/auth.js';
 import * as accounts from '../services/accounts.js';
 import * as backup from '../services/backup.js';
 import * as erp from '../services/erp.js';
@@ -50,9 +51,9 @@ const projectSchema = z.object({
   enClient: z.string().min(1),
   arPm: z.string().min(1),
   enPm: z.string().min(1),
-  contract: z.number().nonnegative(),
-  cost: z.number().nonnegative(),
-  profit: z.number().nonnegative().optional(),
+  contract: z.union([z.string(), z.number()]),
+  cost: z.union([z.string(), z.number()]),
+  profit: z.union([z.string(), z.number()]).optional(),
   completion: z.number().min(0).max(100).optional(),
   status: z.enum(['onTrack', 'delayed', 'atRisk']),
   deadline: z.string().min(1),
@@ -151,128 +152,244 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return result.data;
 }
 
-router.get('/state', async (_req, res) => {
-  res.json(await erp.getState());
-});
+router.get(
+  '/state',
+  requirePermission('erp.state.read'),
+  asyncRoute(async (_req, res) => {
+    res.json(await erp.getState());
+  })
+);
 
-router.post('/approvals/:id/decide', async (req, res) => {
-  res.json(await erp.decideApproval(routeId(req)));
-});
+router.get(
+  '/reports/summary',
+  requirePermission('reports.read'),
+  asyncRoute(async (_req, res) => {
+    res.json(await erp.getReportSummary());
+  })
+);
 
-router.post('/leads', async (req, res) => {
-  res.status(201).json(await erp.addLead(parse(leadSchema, req.body)));
-});
+router.post(
+  '/approvals/:id/decide',
+  requirePermission('approvals.decide'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.decideApproval(routeId(req)));
+  })
+);
 
-router.post('/leads/:id/drawing-requests', async (req, res) => {
-  const body = parse(drawingSchema, req.body);
-  res.status(201).json(await erp.sendDrawingRequest(routeId(req), body.types));
-});
+router.post(
+  '/leads',
+  requirePermission('leads.create'),
+  asyncRoute(async (req, res) => {
+    res.status(201).json(await erp.addLead(parse(leadSchema, req.body)));
+  })
+);
 
-router.post('/leads/:id/follow-ups', async (req, res) => {
-  const body = parse(followUpSchema, req.body);
-  res.status(201).json(await erp.addLeadFollowUp(routeId(req), body.note));
-});
+router.post(
+  '/leads/:id/drawing-requests',
+  requirePermission('drawings.upload'),
+  asyncRoute(async (req, res) => {
+    const body = parse(drawingSchema, req.body);
+    res.status(201).json(await erp.sendDrawingRequest(routeId(req), body.types));
+  })
+);
 
-router.post('/leads/:id/convert', async (req, res) => {
-  const body = parse(convertSchema, req.body);
-  res.json(await erp.convertLeadToProject(routeId(req), body.pmKey));
-});
+router.post(
+  '/leads/:id/follow-ups',
+  requirePermission('leads.follow_up'),
+  asyncRoute(async (req, res) => {
+    const body = parse(followUpSchema, req.body);
+    res.status(201).json(await erp.addLeadFollowUp(routeId(req), body.note));
+  })
+);
 
-router.post('/projects', async (req, res) => {
-  res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
-});
+router.post(
+  '/leads/:id/convert',
+  requirePermission('leads.convert'),
+  asyncRoute(async (req, res) => {
+    const body = parse(convertSchema, req.body);
+    res.json(await erp.convertLeadToProject(routeId(req), body.pmKey));
+  })
+);
 
-router.patch('/irs/:id/checklist', async (req, res) => {
-  const body = parse(checklistSchema, req.body);
-  res.json(await erp.updateIRChecklist(routeId(req), body.index, body.val));
-});
+router.post(
+  '/projects',
+  requirePermission('projects.create'),
+  asyncRoute(async (req, res) => {
+    res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
+  })
+);
 
-router.post('/irs/:id/decide', async (req, res) => {
-  const body = parse(decideIrSchema, req.body);
-  res.json(await erp.decideIR(routeId(req), body.decision, body.snagReason, body.reinspectionDate));
-});
+router.patch(
+  '/irs/:id/checklist',
+  requirePermission('quality_control.inspect'),
+  asyncRoute(async (req, res) => {
+    const body = parse(checklistSchema, req.body);
+    res.json(await erp.updateIRChecklist(routeId(req), body.index, body.val));
+  })
+);
 
-router.patch('/irs/:id/signed-scan', async (req, res) => {
-  res.json(await erp.toggleIRSignedScan(routeId(req)));
-});
+router.post(
+  '/irs/:id/decide',
+  requirePermission('quality_control.approve'),
+  asyncRoute(async (req, res) => {
+    const body = parse(decideIrSchema, req.body);
+    res.json(await erp.decideIR(routeId(req), body.decision, body.snagReason, body.reinspectionDate));
+  })
+);
 
-router.post('/irs', async (req, res) => {
-  const body = parse(fieldIrSchema, req.body);
-  res.status(201).json(
-    await erp.submitFieldIR(body.workItem, body.drawingRef, body.arProj, body.enProj)
-  );
-});
+router.patch(
+  '/irs/:id/signed-scan',
+  requirePermission('quality_control.inspect'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.toggleIRSignedScan(routeId(req)));
+  })
+);
 
-router.patch('/staff/:id/attendance', async (req, res) => {
-  res.json(await erp.toggleAttendance(routeId(req)));
-});
+router.post(
+  '/irs',
+  requirePermission('quality_control.inspect'),
+  asyncRoute(async (req, res) => {
+    const body = parse(fieldIrSchema, req.body);
+    res.status(201).json(
+      await erp.submitFieldIR(body.workItem, body.drawingRef, body.arProj, body.enProj)
+    );
+  })
+);
 
-router.patch('/staff/:id/payroll', async (req, res) => {
-  res.json(await erp.approvePayroll(routeId(req)));
-});
+router.patch(
+  '/staff/:id/attendance',
+  requirePermission('hr.attendance'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.toggleAttendance(routeId(req)));
+  })
+);
 
-router.post('/tasks', async (req, res) => {
-  const body = parse(taskSchema, req.body);
-  res.status(201).json(await erp.assignTask(body.empId, body.title, body.arProj, body.enProj));
-});
+router.patch(
+  '/staff/:id/payroll',
+  requirePermission('hr.payroll.approve'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.approvePayroll(routeId(req)));
+  })
+);
 
-router.patch('/tasks/:id/complete', async (req, res) => {
-  res.json(await erp.completeTask(routeId(req)));
-});
+router.post(
+  '/tasks',
+  requirePermission('tasks.assign'),
+  asyncRoute(async (req, res) => {
+    const body = parse(taskSchema, req.body);
+    res.status(201).json(await erp.assignTask(body.empId, body.title, body.arProj, body.enProj));
+  })
+);
 
-router.post('/daily-reports', async (req, res) => {
-  const body = parse(dailySchema, req.body);
-  res.status(201).json(
-    await erp.submitDailyReport(body.workers, body.weather, body.activities, body.arProj, body.enProj)
-  );
-});
+router.patch(
+  '/tasks/:id/complete',
+  requirePermission('tasks.update'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.completeTask(routeId(req)));
+  })
+);
 
-router.patch('/snags/:id/resolve', async (req, res) => {
-  res.json(await erp.resolveSnag(routeId(req)));
-});
+router.post(
+  '/daily-reports',
+  requirePermission('field.report'),
+  asyncRoute(async (req, res) => {
+    const body = parse(dailySchema, req.body);
+    res.status(201).json(
+      await erp.submitDailyReport(body.workers, body.weather, body.activities, body.arProj, body.enProj)
+    );
+  })
+);
 
-router.post('/material-requests', async (req, res) => {
-  const body = parse(materialSchema, req.body);
-  res.status(201).json(
-    await erp.submitMaterialRequest(body.material, body.qty, body.arProj, body.enProj)
-  );
-});
+router.patch(
+  '/snags/:id/resolve',
+  requirePermission('quality_control.inspect'),
+  asyncRoute(async (req, res) => {
+    res.json(await erp.resolveSnag(routeId(req)));
+  })
+);
 
-router.post('/notifications/read-all', async (_req, res) => {
-  res.json(await erp.markAllNotificationsRead());
-});
+router.post(
+  '/material-requests',
+  requirePermission('inventory.issue'),
+  asyncRoute(async (req, res) => {
+    const body = parse(materialSchema, req.body);
+    res.status(201).json(
+      await erp.submitMaterialRequest(body.material, body.qty, body.arProj, body.enProj)
+    );
+  })
+);
 
-router.post('/reset-demo', async (_req, res) => {
-  res.json(await erp.resetDemoData());
-});
+router.post(
+  '/notifications/read-all',
+  requirePermission('notifications.manage'),
+  asyncRoute(async (_req, res) => {
+    res.json(await erp.markAllNotificationsRead());
+  })
+);
 
-router.get('/backup', async (_req, res) => {
-  res.json(await backup.exportBackup());
-});
+router.post(
+  '/reset-demo',
+  requirePermission('demo.reset'),
+  asyncRoute(async (_req, res) => {
+    res.json(await erp.resetDemoData());
+  })
+);
 
-router.post('/backup/import', async (req, res) => {
-  const body = parse(backupSchema, req.body);
-  res.json(await backup.importBackup(body as DyarBackup));
-});
+router.get(
+  '/backup',
+  requirePermission('backups.export'),
+  asyncRoute(async (_req, res) => {
+    res.json(await backup.exportBackup());
+  })
+);
 
-router.post('/data/wipe', async (_req, res) => {
-  res.json(await backup.wipeOperationalData());
-});
+router.post(
+  '/backup/import',
+  requirePermission('backups.restore'),
+  asyncRoute(async (req, res) => {
+    const body = parse(backupSchema, req.body);
+    res.json(await backup.importBackup(body as DyarBackup));
+  })
+);
 
-router.get('/accounts', async (_req, res) => {
-  res.json(await accounts.listAccounts());
-});
+router.post(
+  '/data/wipe',
+  requirePermission('backups.restore'),
+  asyncRoute(async (_req, res) => {
+    res.json(await backup.wipeOperationalData());
+  })
+);
 
-router.post('/accounts', async (req, res) => {
-  res.status(201).json(await accounts.createAccount(parse(accountSchema, req.body)));
-});
+router.get(
+  '/accounts',
+  requirePermission('users.read'),
+  asyncRoute(async (_req, res) => {
+    res.json(await accounts.listAccounts());
+  })
+);
 
-router.patch('/accounts/:id', async (req, res) => {
-  res.json(await accounts.updateAccount(routeId(req), parse(accountUpdateSchema, req.body)));
-});
+router.post(
+  '/accounts',
+  requirePermission('users.create'),
+  asyncRoute(async (req, res) => {
+    res.status(201).json(await accounts.createAccount(parse(accountSchema, req.body)));
+  })
+);
 
-router.delete('/accounts/:id', async (req, res) => {
-  res.json(await accounts.deleteAccount(routeId(req)));
-});
+router.patch(
+  '/accounts/:id',
+  requirePermission('users.update'),
+  asyncRoute(async (req, res) => {
+    res.json(await accounts.updateAccount(routeId(req), parse(accountUpdateSchema, req.body)));
+  })
+);
+
+router.delete(
+  '/accounts/:id',
+  requirePermission('users.deactivate'),
+  asyncRoute(async (req, res) => {
+    res.json(await accounts.deleteAccount(routeId(req)));
+  })
+);
 
 export { router as erpRouter };

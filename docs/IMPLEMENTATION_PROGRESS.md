@@ -1,24 +1,29 @@
-# DYAR implementation progress — 2026-12-21
+# DYAR implementation progress — 2026-12-21 (Phase 2)
 
 ## Authorized database
 
 - Project reference: `jhifebtucmakeugwophu`
 - Retired (must not be used): `scscsyshotnwjnunoswa`
-- Connection: `pg` Pool via `server/.env` `DATABASE_URL`, fallback `DATABASE_URL_POOLER`
-- Guard: `server/src/project.ts` refuses icheck and the retired project
+- Migrator: `DATABASE_MIGRATION_URL` / `DATABASE_URL` as `postgres.{ref}`
+- Runtime: `DATABASE_RUNTIME_URL` as `dyar_runtime.{ref}`
+- Guard: strict 20-character project-ref equality in `server/src/project.ts`
 
 ## Completed
 
-- Feature branch `feature/database-architecture-v02` created from `main`.
-- Recoverable logical backup of the retired prototype DB written to gitignored `backups/2026-12-21T20-42-05-118Z/`.
-- Auth/RBAC code, SQL migrations, login UI, admin UI, session middleware, permission catalog, audit trail, and security unit tests added in the repo.
-- New DYAR database verified read-only as `postgres` with `CREATE` on `public`.
-- Migrations `000`–`006` applied on `jhifebtucmakeugwophu`: prototype core, auth/RBAC, CRM/inventory, remaining ERD v0.2 domains.
+- Feature branch `feature/database-architecture-v02`
+- Recoverable logical backup of the retired prototype DB in gitignored `backups/`
+- Auth/RBAC, SQL migrations `000`–`007`, login UI, admin UI, session middleware, permission catalog, audit trail
+- 101 public tables, 9 seeded roles, 87 permissions, WH-OCT / WH-TAG
+- Session-only API (no client-visible API key)
+- Least-privilege `dyar_runtime` (no schema CREATE), TLS verification, NUMERIC as decimal strings
+- Paginated/scoped `/api/state` with financial field redaction
+- Unit tests: 5 passed (`npm run test:auth --prefix server`)
+- Live Phase 2 tests: 22 passed (`npm run test:phase2 --prefix server`)
+- Verification write-up: [PHASE2_VERIFICATION.md](PHASE2_VERIFICATION.md)
 
 ## Intentionally not done
 
-- No push to `main`.
-- No Hostinger deploy.
-- No drop/truncate of existing tables.
-- Demo password `Dyar@2026` is rejected by the new login API unless `DYAR_ALLOW_DEMO_LOGIN=1`.
-- Accounting posting rules are not encoded.
+- No push to `main`
+- No Hostinger deploy
+- No drop/truncate of existing business tables
+- Accounting posting rules are not encoded

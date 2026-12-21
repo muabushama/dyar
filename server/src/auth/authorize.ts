@@ -110,12 +110,12 @@ export function assertResourceAccess(user: AuthUser, resource: ResourceRef = {})
 }
 
 export async function loadAssignedProjectIds(userId: string): Promise<string[]> {
-  const result = await query<{ uid: string }>(
-    `select coalesce(p.uid::text, p.id::text) as uid
+  const result = await query<{ uid: string; id: string; code: string }>(
+    `select coalesce(p.uid::text, p.id::text) as uid, p.id::text as id, p.code
      from public.project_members pm
      join public.projects p on p.id = pm.project_id
      where pm.user_id = $1`,
     [userId]
-  ).catch(() => ({ rows: [] as Array<{ uid: string }> }));
-  return result.rows.map((row) => row.uid);
+  ).catch(() => ({ rows: [] as Array<{ uid: string; id: string; code: string }> }));
+  return [...new Set(result.rows.flatMap((row) => [row.uid, row.id, row.code]))];
 }

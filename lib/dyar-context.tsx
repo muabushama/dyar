@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { INITIAL_STATE, ROLES } from './dyar-data';
+import { moneyFormat } from './money';
 import { API_URL, DyarApiError, dyarFetch, dyarRequest, setMemorySessionToken } from './dyar-api';
 import {
   AppAccount,
@@ -29,7 +30,7 @@ interface DyarContextValue {
   toast: string | null;
   showToast: (msg: string) => void;
   fmtNum: (val: number) => string;
-  fmtCurrency: (val: number) => string;
+  fmtCurrency: (val: number | string | null | undefined) => string;
   fmtDate: (iso: string) => string;
   fmtTime: (iso: string) => string;
   fmtDateTime: (iso: string) => string;
@@ -233,8 +234,9 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const fmtCurrency = useCallback(
-    (val: number) => `${fmtNum(val)} ${lang === 'ar' ? 'ج.م' : 'EGP'}`,
-    [fmtNum, lang]
+    (val: number | string | null | undefined) =>
+      `${moneyFormat(val, lang === 'ar' ? 'ar-EG' : 'en-US')} ${lang === 'ar' ? 'ج.م' : 'EGP'}`,
+    [lang]
   );
 
   const parseStamp = useCallback((value: string) => {
@@ -657,7 +659,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const hasPermission = useCallback(
-    (code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)),
+    (code: string) => Boolean(session?.permissions.includes(code)),
     [session]
   );
 

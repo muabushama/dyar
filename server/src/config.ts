@@ -3,21 +3,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, '../.env') });
+export const SERVER_ENV_PATH = path.resolve(here, '../.env');
+dotenv.config({ path: SERVER_ENV_PATH });
 
-function required(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
-  return value;
+function optional(name: string): string {
+  return process.env[name] || '';
 }
 
 function apiPort(): number {
   if (process.env.DYAR_API_PORT) {
     return Number(process.env.DYAR_API_PORT);
   }
-  // Next.js / Hostinger bind the public PORT. Keep the API on an internal port.
   if (process.env.NEXT_RUNTIME) {
     return 4000;
   }
@@ -27,7 +23,16 @@ function apiPort(): number {
 export const config = {
   port: apiPort(),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
-  apiSecret: required('DYAR_API_SECRET'),
-  databaseUrl: required('DATABASE_URL'),
-  databaseUrlPooler: process.env.DATABASE_URL_POOLER || process.env.DATABASE_POOLER_URL || '',
+  databaseMigrationUrl: optional('DATABASE_MIGRATION_URL') || optional('DATABASE_URL'),
+  databaseRuntimeUrl: optional('DATABASE_RUNTIME_URL'),
+  runtimePassword: optional('DYAR_RUNTIME_PASSWORD'),
+  bootstrapAdminPassword: optional('DYAR_BOOTSTRAP_ADMIN_PASSWORD'),
 };
+
+export function reloadEnv(): void {
+  dotenv.config({ path: SERVER_ENV_PATH, override: true });
+  config.databaseMigrationUrl = process.env.DATABASE_MIGRATION_URL || process.env.DATABASE_URL || '';
+  config.databaseRuntimeUrl = process.env.DATABASE_RUNTIME_URL || '';
+  config.runtimePassword = process.env.DYAR_RUNTIME_PASSWORD || '';
+  config.bootstrapAdminPassword = process.env.DYAR_BOOTSTRAP_ADMIN_PASSWORD || '';
+}
