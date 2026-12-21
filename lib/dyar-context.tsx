@@ -2,9 +2,10 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { INITIAL_STATE, ROLES } from './dyar-data';
-import { API_URL, dyarFetch, dyarRequest } from './dyar-api';
+import { API_URL, DyarApiError, dyarFetch, dyarRequest, setMemorySessionToken } from './dyar-api';
 import {
   AppAccount,
+  AuthSessionUser,
   CheckVal,
   DyarBackup,
   DyarErpState,
@@ -80,6 +81,10 @@ interface DyarContextValue {
   exportBackup: () => Promise<DyarBackup>;
   importBackup: (backup: DyarBackup) => void;
   wipeOperationalData: () => void;
+  session: AuthSessionUser | null;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  hasPermission: (code: string) => boolean;
 }
 
 const STORAGE_KEY_LANG = 'dyar_lang';
@@ -99,6 +104,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [loadNonce, setLoadNonce] = useState(0);
   const [accounts, setAccounts] = useState<AppAccount[]>([]);
   const [activeAccountId, setActiveAccountIdState] = useState<string | null>(null);
+  const [session, setSession] = useState<AuthSessionUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
     try {
@@ -123,6 +130,19 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setApiLoading(true);
     setApiError(null);
     try {
+      try {
+        const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me');
+        setSession(me.user);
+        setAuthChecked(true);
+      } catch (error) {
+        setSession(null);
+        setAuthChecked(true);
+        if (error instanceof DyarApiError && (error.status === 401 || error.status === 403)) {
+          setApiLoading(false);
+          return;
+        }
+        throw error;
+      }
       const next = await dyarFetch('/api/state');
       setState(next);
       try {
@@ -616,6 +636,31 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setLoadNonce((value) => value + 1);
   }, []);
 
+  const login = useCallback(async (username: string, password: string) => {
+    const result = await dyarRequest<{ user: AuthSessionUser; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    setMemorySessionToken(result.token);
+    setSession(result.user);
+    setLoadNonce((value) => value + 1);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await dyarRequest('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network failures on logout
+    }
+    setMemorySessionToken(null);
+    setSession(null);
+  }, []);
+
+  const hasPermission = useCallback(
+    (code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)),
+    [session]
+  );
+
   return (
     <DyarContext.Provider
       value={{
@@ -665,9 +710,13 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         exportBackup,
         importBackup,
         wipeOperationalData,
+        session,
+        login,
+        logout,
+        hasPermission,
       }}
     >
-      {apiLoading ? (
+      {!authChecked || (session && apiLoading) ? (
         <div className="min-h-screen flex items-center justify-center bg-background text-on-background">
           <p className="font-body text-body-lg">
             {lang === 'ar' ? 'جاري تحميل بيانات ديار...' : 'Loading DYAR data...'}

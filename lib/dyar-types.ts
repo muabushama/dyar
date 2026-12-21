@@ -30,7 +30,8 @@ export type ModuleId =
   | 'hr'
   | 'reports'
   | 'tasks'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type LeadStatus = 'new' | 'visit' | 'drawings' | 'negotiation' | 'contracted';
 
@@ -238,6 +239,28 @@ export interface AppAccount extends Timestamped {
   initialsEn: string;
   isActive: boolean;
   passwordHash?: string;
+}
+
+export interface AuthScope {
+  id: string;
+  scopeType: string;
+  resourceId: string | null;
+}
+
+export interface AuthSessionUser {
+  id: string;
+  username: string;
+  arName: string;
+  enName: string;
+  email: string | null;
+  phone: string;
+  departmentId: string | null;
+  isRoot: boolean;
+  mustResetPassword: boolean;
+  roles: Array<{ id: string; code: string; arName: string; enName: string }>;
+  permissions: string[];
+  scopes: AuthScope[];
+  lastLoginAt: string | null;
 }
 
 export interface DyarBackup {

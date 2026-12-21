@@ -100,7 +100,7 @@ const materialSchema = z.object({
 
 const moduleEnum = z.enum([
   'overview', 'sales', 'tech', 'qc', 'projects', 'field', 'portal', 'procurement',
-  'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings',
+  'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings', 'admin',
 ]);
 
 const roleEnum = z.enum([

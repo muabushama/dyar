@@ -16,3 +16,11 @@ export function notFound(entity: string, id: string): HttpError {
 export function badRequest(message: string): HttpError {
   return new HttpError(400, 'BAD_REQUEST', message);
 }
+
+export function unauthorized(message = 'Invalid credentials'): HttpError {
+  return new HttpError(401, 'UNAUTHORIZED', message);
+}
+
+export function forbidden(message = 'Forbidden'): HttpError {
+  return new HttpError(403, 'FORBIDDEN', message);
+}

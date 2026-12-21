@@ -1,5 +1,5 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { query, withTransaction } from '../db.js';
+import { hashPassword, LEGACY_DEMO_PASSWORD as DEMO_PASSWORD } from '../auth/password.js';
 import { badRequest, notFound } from '../errors.js';
 import type { AppAccount, ModuleId, RoleId } from '../types.js';
 
@@ -56,22 +56,7 @@ const SEED_ACCOUNTS: Array<{
   { username: 'finance', arName: 'أ. منى مراد', enName: 'Mona Mourad', role: 'finance_mgr', initialsAr: 'م.م', initialsEn: 'FM', email: 'finance@dyar.eg' },
 ];
 
-export const DEMO_PASSWORD = 'Dyar@2026';
-
-export function hashPassword(password: string): string {
-  const salt = randomBytes(16).toString('hex');
-  const hash = scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const [salt, hash] = stored.split(':');
-  if (!salt || !hash) return false;
-  const next = scryptSync(password, salt, 64);
-  const prev = Buffer.from(hash, 'hex');
-  if (next.length !== prev.length) return false;
-  return timingSafeEqual(next, prev);
-}
+export { DEMO_PASSWORD, hashPassword };
 
 function mapAccount(row: AccountRow, includeHash = false): AppAccount & { passwordHash?: string } {
   const account: AppAccount & { passwordHash?: string } = {

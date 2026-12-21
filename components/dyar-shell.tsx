@@ -52,6 +52,9 @@ export function DyarShell({
     accounts,
     activeAccount,
     setActiveAccountId,
+    session,
+    logout,
+    hasPermission,
   } = useDyar();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -77,11 +80,17 @@ export function DyarShell({
   }, []);
 
   const visibleModules = useMemo(() => {
-    if (activeAccount?.modules?.length) {
-      return NAV_MODULES.filter((m) => activeAccount.modules.includes(m.id));
-    }
-    return NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role));
-  }, [activeAccount, role]);
+    const base = activeAccount?.modules?.length
+      ? NAV_MODULES.filter((m) => activeAccount.modules.includes(m.id) || m.id === 'admin')
+      : NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role) || m.id === 'admin');
+    return base.filter((m) => {
+      if (m.id === 'admin') {
+        return hasPermission('users.read') || hasPermission('roles.manage') || hasPermission('audit.read');
+      }
+      if (m.id === 'accounting') return hasPermission('accounting.read') || hasPermission('finance.reports.read');
+      return true;
+    });
+  }, [activeAccount, role, hasPermission]);
 
   // If role changes and activeModule isn't accessible, move to overview
   useEffect(() => {
@@ -358,14 +367,23 @@ export function DyarShell({
 
           {/* Topbar Actions */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Account Switcher */}
             <div className="hidden md:flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 max-w-56">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+              <span className="text-label-md font-label text-on-surface truncate">
+                {session ? (lang === 'ar' ? session.arName : session.enName) : (activeAccount ? (lang === 'ar' ? activeAccount.arName : activeAccount.enName) : '')}
+              </span>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="font-label text-label-sm text-accent shrink-0"
+              >
+                {lang === 'ar' ? 'خروج' : 'Logout'}
+              </button>
               <select
                 value={activeAccount?.id || ''}
                 onChange={(e) => setActiveAccountId(e.target.value)}
-                aria-label={lang === 'ar' ? 'تبديل الحساب' : 'Switch account'}
-                className="bg-transparent border-0 p-0 text-label-md font-label text-on-surface focus:outline-none cursor-pointer min-w-0"
+                aria-label={lang === 'ar' ? 'تفضيل العرض فقط' : 'Display preference only'}
+                className="hidden"
               >
                 {accounts
                   .filter((account) => account.isActive)

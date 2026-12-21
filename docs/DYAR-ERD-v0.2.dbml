@@ -1,0 +1,1486 @@
+Project DYAR_ERP_v02 {
+  database_type: 'PostgreSQL'
+  Note: 'Target logical ERD, DRAFT. Not an executable migration. See DYAR-ERD-v0.2.md for constraints and open decisions.'
+}
+
+// Identity and access
+Table users {
+  id uuid [pk]
+  auth_subject text [not null, unique]
+  full_name text [not null]
+  email text [not null, unique]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table roles {
+  id uuid [pk]
+  code text [not null, unique]
+  name text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table permissions {
+  id uuid [pk]
+  code text [not null, unique]
+  description text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table user_roles {
+  id uuid [pk]
+  user_id uuid [not null]
+  role_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (user_id, role_id) [unique]
+  }
+}
+
+Table role_permissions {
+  id uuid [pk]
+  role_id uuid [not null]
+  permission_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (role_id, permission_id) [unique]
+  }
+}
+
+Table departments {
+  id uuid [pk]
+  code text [not null, unique]
+  name text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table staff {
+  id uuid [pk]
+  user_id uuid
+  department_id uuid [not null]
+  employee_code text [not null, unique]
+  job_title text [not null]
+  manager_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table project_members {
+  id uuid [pk]
+  project_id uuid [not null]
+  user_id uuid [not null]
+  role_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (project_id, user_id, role_id) [unique]
+  }
+}
+
+Table audit_events {
+  id uuid [pk]
+  actor_user_id uuid
+  action text [not null]
+  entity_type text [not null]
+  entity_id uuid
+  request_id text [not null]
+  redacted_changes jsonb
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Customers and advertising
+Table customers {
+  id uuid [pk]
+  code text [not null, unique]
+  full_name text [not null]
+  phone text [not null]
+  phone_normalized text [not null]
+  email text
+  customer_type text [note: 'Optional business segment; taxonomy TBD, separate from conversion status']
+  status text [not null, note: 'potential, actual, not_converted']
+  first_converted_at timestamptz
+  first_conversion_lead_id uuid [unique]
+  created_by_user_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    phone_normalized
+    (status, created_at)
+    first_converted_at
+  }
+}
+
+Table ad_campaigns {
+  id uuid [pk]
+  name text [not null]
+  platform text
+  starts_on date
+  ends_on date
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table leads {
+  id uuid [pk]
+  customer_id uuid
+  contractor_id uuid
+  campaign_id uuid
+  unit_id uuid
+  assigned_user_id uuid
+  created_by_user_id uuid
+  contact_kind text [not null, note: 'customer or contractor; exactly one canonical contact reference']
+  contact_name text [not null, note: 'Intake snapshot, not canonical customer name']
+  phone text [not null, note: 'Intake snapshot']
+  status text [not null, note: 'open, converted, not_converted; contractor handling TBD']
+  source text
+  captured_at timestamptz [not null]
+  converted_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (campaign_id, captured_at)
+    (customer_id, captured_at)
+    (status, captured_at)
+    (assigned_user_id, captured_at)
+  }
+}
+
+Table customer_status_history {
+  id uuid [pk]
+  customer_id uuid [not null]
+  lead_id uuid
+  old_status text
+  new_status text [not null]
+  changed_by_user_id uuid [not null]
+  reason text
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (customer_id, occurred_at)
+    (new_status, occurred_at)
+  }
+}
+
+Table lead_status_history {
+  id uuid [pk]
+  lead_id uuid [not null]
+  old_status text
+  new_status text [not null]
+  changed_by_user_id uuid [not null]
+  reason text
+  occurred_at timestamptz [not null]
+  created_at timestamptz [not null]
+  indexes {
+    (lead_id, occurred_at)
+    (new_status, occurred_at)
+  }
+}
+
+Table customer_interactions {
+  id uuid [pk]
+  customer_id uuid
+  lead_id uuid
+  actor_user_id uuid [not null]
+  channel text [not null]
+  notes text [not null]
+  occurred_at timestamptz [not null]
+  next_followup_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Projects, surveys and specifications
+Table units {
+  id uuid [pk]
+  customer_id uuid [not null]
+  address text [not null]
+  area_name text
+  unit_type text [not null]
+  area_m2 numeric(18,4)
+  finishing_status text
+  requested_work text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    customer_id
+    (unit_type, finishing_status)
+    area_name
+    area_m2
+  }
+}
+
+Table projects {
+  id uuid [pk]
+  code text [not null, unique]
+  unit_id uuid [not null]
+  lead_id uuid
+  manager_user_id uuid
+  name text [not null]
+  status text [not null]
+  starts_on date
+  target_end_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table project_stages {
+  id uuid [pk]
+  project_id uuid [not null]
+  sequence_no int [not null]
+  name text [not null]
+  status text [not null]
+  planned_start date
+  planned_end date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (project_id, sequence_no) [unique]
+  }
+}
+
+Table site_surveys {
+  id uuid [pk]
+  project_id uuid [not null]
+  engineer_user_id uuid [not null]
+  scheduled_at timestamptz [not null]
+  status text [not null]
+  completed_at timestamptz
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table survey_schedule_history {
+  id uuid [pk]
+  survey_id uuid [not null]
+  previous_at timestamptz
+  proposed_at timestamptz [not null]
+  requested_by_user_id uuid [not null]
+  request_source text [not null]
+  status text [not null]
+  decided_by_user_id uuid
+  decided_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table rooms {
+  id uuid [pk]
+  project_id uuid [not null]
+  name text [not null]
+  room_type text
+  area_m2 numeric(18,4)
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table room_requirements {
+  id uuid [pk]
+  room_id uuid [not null]
+  product_id uuid
+  trade text [not null]
+  description text [not null]
+  location_detail text
+  quantity numeric(18,4)
+  uom_id uuid
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Documents, drawings and AI
+Table files {
+  id uuid [pk]
+  storage_key text [not null, unique]
+  original_name text [not null]
+  mime_type text [not null]
+  byte_size bigint,sha256:text [not null]
+  uploaded_by_user_id uuid
+  scan_status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table project_documents {
+  id uuid [pk]
+  project_id uuid [not null]
+  document_type text [not null]
+  title text [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table document_versions {
+  id uuid [pk]
+  document_id uuid [not null]
+  file_id uuid [not null]
+  revision_no int [not null]
+  created_by_user_id uuid
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (document_id, revision_no) [unique]
+  }
+}
+
+Table survey_documents {
+  id uuid [pk]
+  survey_id uuid [not null]
+  document_version_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (survey_id, document_version_id) [unique]
+  }
+}
+
+Table drawing_requests {
+  id uuid [pk]
+  project_id uuid [not null]
+  requested_by_user_id uuid [not null]
+  drawing_type text [not null]
+  due_at timestamptz
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table drawing_revisions {
+  id uuid [pk]
+  drawing_request_id uuid [not null]
+  document_version_id uuid [not null]
+  revision_no int [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (drawing_request_id, revision_no) [unique]
+  }
+}
+
+Table ai_runs {
+  id uuid [pk]
+  project_id uuid
+  initiated_by_user_id uuid
+  task_type text [not null]
+  model_name text
+  status text [not null]
+  input_fingerprint text
+  output_summary jsonb
+  error_summary text
+  finished_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table ai_run_inputs {
+  id uuid [pk]
+  ai_run_id uuid [not null]
+  document_version_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (ai_run_id, document_version_id) [unique]
+  }
+}
+
+Table boq_versions {
+  id uuid [pk]
+  project_id uuid [not null]
+  stage_id uuid
+  version_no int [not null]
+  source_ai_run_id uuid
+  status text [not null]
+  approved_by_user_id uuid
+  approved_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table boq_lines {
+  id uuid [pk]
+  boq_version_id uuid [not null]
+  room_requirement_id uuid
+  product_id uuid
+  description text [not null]
+  uom_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  confidence numeric(5,4)
+  measurement_basis text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Catalog and procurement
+Table product_categories {
+  id uuid [pk]
+  parent_id uuid
+  name text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table units_of_measure {
+  id uuid [pk]
+  code text [not null, unique]
+  name text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table products {
+  id uuid [pk]
+  sku text [not null, unique]
+  category_id uuid [not null]
+  base_uom_id uuid [not null]
+  name text [not null]
+  brand text
+  specifications jsonb
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table product_files {
+  id uuid [pk]
+  product_id uuid [not null]
+  file_id uuid [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (product_id, file_id) [unique]
+  }
+}
+
+Table suppliers {
+  id uuid [pk]
+  code text [not null, unique]
+  name text [not null]
+  phone text
+  email text
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table supplier_products {
+  id uuid [pk]
+  supplier_id uuid [not null]
+  product_id uuid [not null]
+  supplier_sku text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (supplier_id, product_id) [unique]
+  }
+}
+
+Table material_requests {
+  id uuid [pk]
+  stage_id uuid [not null]
+  requested_by_user_id uuid [not null]
+  status text [not null]
+  needed_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table material_request_lines {
+  id uuid [pk]
+  request_id uuid [not null]
+  boq_line_id uuid
+  product_id uuid [not null]
+  uom_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table rfqs {
+  id uuid [pk]
+  project_id uuid [not null]
+  stage_id uuid
+  status text [not null]
+  due_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table rfq_lines {
+  id uuid [pk]
+  rfq_id uuid [not null]
+  material_request_line_id uuid
+  product_id uuid [not null]
+  uom_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table rfq_suppliers {
+  id uuid [pk]
+  rfq_id uuid [not null]
+  supplier_id uuid [not null]
+  sent_at timestamptz
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (rfq_id, supplier_id) [unique]
+  }
+}
+
+Table supplier_quotes {
+  id uuid [pk]
+  rfq_supplier_id uuid [not null]
+  revision_no int [not null]
+  source_file_id uuid
+  source_ai_run_id uuid
+  currency char(3) [not null]
+  valid_until date
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (rfq_supplier_id, revision_no) [unique]
+  }
+}
+
+Table supplier_quote_lines {
+  id uuid [pk]
+  quote_id uuid [not null]
+  rfq_line_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  delivery_days int
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table quote_awards {
+  id uuid [pk]
+  supplier_quote_line_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  decided_by_user_id uuid [not null]
+  reason text
+  decided_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table purchase_orders {
+  id uuid [pk]
+  code text [not null, unique]
+  supplier_id uuid [not null]
+  stage_id uuid
+  delivery_location_id uuid [not null]
+  currency char(3) [not null]
+  status text [not null]
+  ordered_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table purchase_order_lines {
+  id uuid [pk]
+  purchase_order_id uuid [not null]
+  award_id uuid
+  product_id uuid [not null]
+  uom_id uuid [not null]
+  quantity numeric(18,4) [not null]
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table goods_receipts {
+  id uuid [pk]
+  code text [not null, unique]
+  purchase_order_id uuid [not null]
+  location_id uuid [not null]
+  received_by_user_id uuid [not null]
+  received_at timestamptz [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table goods_receipt_lines {
+  id uuid [pk]
+  receipt_id uuid [not null]
+  po_line_id uuid [not null]
+  accepted_quantity numeric(18,4) [not null]
+  rejected_quantity numeric(18,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Inventory and site materials
+Table stock_locations {
+  id uuid [pk]
+  code text [not null, unique]
+  project_id uuid
+  name text [not null]
+  location_type text [not null, note: 'warehouse or project_site; other types need approval']
+  address text
+  area_name text
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_transactions {
+  id uuid [pk]
+  code text [not null, unique]
+  transaction_type text [not null]
+  stage_id uuid
+  receipt_id uuid
+  reversal_of_id uuid
+  posted_by_user_id uuid
+  posted_at timestamptz
+  status text [not null]
+  idempotency_key text [not null, unique]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_movements {
+  id uuid [pk]
+  transaction_id uuid [not null]
+  receipt_line_id uuid
+  product_id uuid [not null]
+  from_location_id uuid
+  to_location_id uuid
+  quantity_base numeric(18,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_counts {
+  id uuid [pk]
+  location_id uuid [not null]
+  counted_by_user_id uuid [not null]
+  counted_at timestamptz [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_count_lines {
+  id uuid [pk]
+  count_id uuid [not null]
+  product_id uuid [not null]
+  expected_quantity numeric(18,4) [not null]
+  counted_quantity numeric(18,4) [not null]
+  adjustment_transaction_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (count_id, product_id) [unique]
+  }
+}
+
+// Customer quotes and contracts
+Table customer_quotes {
+  id uuid [pk]
+  project_id uuid [not null]
+  stage_id uuid
+  boq_version_id uuid
+  quote_code text [not null]
+  revision_no int [not null]
+  currency char(3) [not null]
+  status text [not null]
+  valid_until date
+  approved_by_user_id uuid
+  sent_document_version_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (quote_code, revision_no) [unique]
+  }
+}
+
+Table customer_quote_lines {
+  id uuid [pk]
+  quote_id uuid [not null]
+  boq_line_id uuid
+  description text [not null]
+  quantity numeric(18,4) [not null]
+  uom_id uuid
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table customer_communications {
+  id uuid [pk]
+  customer_id uuid [not null]
+  project_id uuid
+  quote_id uuid
+  channel text [not null]
+  direction text [not null]
+  external_message_id text
+  evidence_file_id uuid
+  recorded_by_user_id uuid
+  occurred_at timestamptz [not null]
+  summary text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table customer_quote_decisions {
+  id uuid [pk]
+  quote_id uuid [not null]
+  communication_id uuid [not null]
+  decision text [not null]
+  recorded_by_user_id uuid
+  source_ai_run_id uuid
+  decided_at timestamptz [not null]
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table contracts {
+  id uuid [pk]
+  code text [not null, unique]
+  project_id uuid [not null]
+  accepted_quote_id uuid
+  currency char(3) [not null]
+  status text [not null]
+  signed_document_version_id uuid
+  signed_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table contract_addenda {
+  id uuid [pk]
+  contract_id uuid [not null]
+  stage_id uuid
+  addendum_no int [not null]
+  accepted_quote_id uuid
+  signed_document_version_id uuid
+  status text [not null]
+  reason text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (contract_id, addendum_no) [unique]
+  }
+}
+
+Table contract_lines {
+  id uuid [pk]
+  contract_id uuid [not null]
+  addendum_id uuid
+  stage_id uuid
+  description text [not null]
+  quantity numeric(18,4) [not null]
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Execution, workflow and quality
+Table contractors {
+  id uuid [pk]
+  code text [not null, unique]
+  name text [not null]
+  trade text [not null]
+  phone text
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table work_orders {
+  id uuid [pk]
+  stage_id uuid [not null]
+  contractor_id uuid [not null]
+  scope text [not null]
+  status text [not null]
+  due_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table daily_site_reports {
+  id uuid [pk]
+  stage_id uuid [not null]
+  reported_by_user_id uuid [not null]
+  report_date date [not null]
+  notes text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table inspection_requests {
+  id uuid [pk]
+  stage_id uuid [not null]
+  work_order_id uuid
+  inspector_user_id uuid
+  status text [not null]
+  requested_at timestamptz [not null]
+  findings text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table inspection_checklist_items {
+  id uuid [pk]
+  inspection_id uuid [not null]
+  description text [not null]
+  result text [not null]
+  notes text
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table snags {
+  id uuid [pk]
+  inspection_id uuid
+  stage_id uuid [not null]
+  description text [not null]
+  status text [not null]
+  due_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stage_handovers {
+  id uuid [pk]
+  stage_id uuid [not null]
+  revision_no int [not null]
+  status text [not null]
+  document_version_id uuid
+  handed_over_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (stage_id, revision_no) [unique]
+  }
+}
+
+Table workflow_cases {
+  id uuid [pk]
+  project_id uuid
+  subject_type text [not null]
+  subject_id uuid [not null]
+  subject_revision int
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table workflow_steps {
+  id uuid [pk]
+  case_id uuid [not null]
+  sequence_no int [not null]
+  required_role_id uuid [not null]
+  assigned_user_id uuid
+  status text [not null]
+  due_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (case_id, sequence_no) [unique]
+  }
+}
+
+Table approval_decisions {
+  id uuid [pk]
+  step_id uuid [not null]
+  actor_user_id uuid [not null]
+  decision text [not null]
+  notes text
+  decided_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table tasks {
+  id uuid [pk]
+  project_id uuid
+  stage_id uuid
+  assigned_by_user_id uuid [not null]
+  assignee_user_id uuid
+  assignee_role_id uuid
+  title text [not null]
+  status text [not null]
+  due_at timestamptz
+  completed_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table notifications {
+  id uuid [pk]
+  recipient_user_id uuid [not null]
+  task_id uuid
+  workflow_case_id uuid
+  message text [not null]
+  read_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+// Finance and accounting (restricted)
+Table accounts {
+  id uuid [pk]
+  code text [not null, unique]
+  parent_id uuid
+  name text [not null]
+  account_type text [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table fiscal_periods {
+  id uuid [pk]
+  starts_on date [not null]
+  ends_on date [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stage_budget_versions {
+  id uuid [pk]
+  stage_id uuid [not null]
+  revision_no int [not null]
+  currency char(3) [not null]
+  estimated_cost numeric(20,4) [not null]
+  approved_customer_amount numeric(20,4)
+  approved_by_user_id uuid
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (stage_id, revision_no) [unique]
+  }
+}
+
+Table stage_cost_adjustments {
+  id uuid [pk]
+  source_stage_id uuid [not null]
+  target_stage_id uuid
+  source_budget_id uuid [not null]
+  amount numeric(20,4) [not null]
+  currency char(3) [not null]
+  reason text [not null]
+  status text [not null]
+  approved_by_user_id uuid
+  idempotency_key text [not null, unique]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table customer_invoices {
+  id uuid [pk]
+  code text [not null, unique]
+  stage_id uuid [not null]
+  contract_id uuid [not null]
+  addendum_id uuid
+  currency char(3) [not null]
+  status text [not null]
+  issued_on date
+  due_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table customer_invoice_lines {
+  id uuid [pk]
+  invoice_id uuid [not null]
+  contract_line_id uuid
+  description text [not null]
+  quantity numeric(18,4) [not null]
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table supplier_invoices {
+  id uuid [pk]
+  supplier_id uuid [not null]
+  invoice_number text [not null]
+  currency char(3) [not null]
+  status text [not null]
+  issued_on date [not null]
+  due_on date
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  indexes {
+    (supplier_id, invoice_number) [unique]
+  }
+}
+
+Table supplier_invoice_lines {
+  id uuid [pk]
+  invoice_id uuid [not null]
+  po_line_id uuid
+  receipt_line_id uuid
+  description text [not null]
+  quantity numeric(18,4) [not null]
+  unit_price numeric(20,6) [not null]
+  tax_amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table contractor_claims {
+  id uuid [pk]
+  work_order_id uuid [not null]
+  currency char(3) [not null]
+  amount numeric(20,4) [not null]
+  status text [not null]
+  approved_by_user_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table expenses {
+  id uuid [pk]
+  stage_id uuid
+  campaign_id uuid
+  description text [not null]
+  currency char(3) [not null]
+  amount numeric(20,4) [not null]
+  status text [not null]
+  incurred_on date [not null]
+  source_file_id uuid
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table financial_accounts {
+  id uuid [pk]
+  gl_account_id uuid [not null]
+  name text [not null]
+  account_kind text [not null]
+  currency char(3) [not null]
+  status text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table payments {
+  id uuid [pk]
+  code text [not null, unique]
+  financial_account_id uuid [not null]
+  customer_id uuid
+  supplier_id uuid
+  contractor_id uuid
+  direction text [not null]
+  currency char(3) [not null]
+  amount numeric(20,4) [not null]
+  status text [not null]
+  paid_at timestamptz
+  idempotency_key text [not null, unique]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table payment_allocations {
+  id uuid [pk]
+  payment_id uuid [not null]
+  customer_invoice_id uuid
+  supplier_invoice_id uuid
+  contractor_claim_id uuid
+  expense_id uuid
+  amount numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table journal_entries {
+  id uuid [pk]
+  code text [not null, unique]
+  period_id uuid [not null]
+  entry_date date [not null]
+  currency char(3) [not null]
+  status text [not null]
+  source_type text [not null]
+  source_id uuid [not null]
+  reversal_of_id uuid
+  posted_by_user_id uuid
+  posted_at timestamptz
+  idempotency_key text [not null, unique]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table journal_lines {
+  id uuid [pk]
+  entry_id uuid [not null]
+  account_id uuid [not null]
+  stage_id uuid
+  customer_id uuid
+  supplier_id uuid
+  contractor_id uuid
+  debit numeric(20,4) [not null]
+  credit numeric(20,4) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table stock_valuations {
+  id uuid [pk]
+  stock_movement_id uuid [not null]
+  journal_entry_id uuid
+  currency char(3) [not null]
+  value numeric(20,4) [not null]
+  valuation_method text [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+TableGroup identity_and_access {
+  users
+  roles
+  permissions
+  user_roles
+  role_permissions
+  departments
+  staff
+  project_members
+  audit_events
+}
+
+TableGroup customers_and_advertising {
+  customers
+  ad_campaigns
+  leads
+  customer_status_history
+  lead_status_history
+  customer_interactions
+}
+
+TableGroup projects_surveys_and_specifications {
+  units
+  projects
+  project_stages
+  site_surveys
+  survey_schedule_history
+  rooms
+  room_requirements
+}
+
+TableGroup documents_drawings_and_ai {
+  files
+  project_documents
+  document_versions
+  survey_documents
+  drawing_requests
+  drawing_revisions
+  ai_runs
+  ai_run_inputs
+  boq_versions
+  boq_lines
+}
+
+TableGroup catalog_and_procurement {
+  product_categories
+  units_of_measure
+  products
+  product_files
+  suppliers
+  supplier_products
+  material_requests
+  material_request_lines
+  rfqs
+  rfq_lines
+  rfq_suppliers
+  supplier_quotes
+  supplier_quote_lines
+  quote_awards
+  purchase_orders
+  purchase_order_lines
+  goods_receipts
+  goods_receipt_lines
+}
+
+TableGroup inventory_and_site_materials {
+  stock_locations
+  stock_transactions
+  stock_movements
+  stock_counts
+  stock_count_lines
+}
+
+TableGroup customer_quotes_and_contracts {
+  customer_quotes
+  customer_quote_lines
+  customer_communications
+  customer_quote_decisions
+  contracts
+  contract_addenda
+  contract_lines
+}
+
+TableGroup execution_workflow_and_quality {
+  contractors
+  work_orders
+  daily_site_reports
+  inspection_requests
+  inspection_checklist_items
+  snags
+  stage_handovers
+  workflow_cases
+  workflow_steps
+  approval_decisions
+  tasks
+  notifications
+}
+
+TableGroup finance_and_accounting_restricted {
+  accounts
+  fiscal_periods
+  stage_budget_versions
+  stage_cost_adjustments
+  customer_invoices
+  customer_invoice_lines
+  supplier_invoices
+  supplier_invoice_lines
+  contractor_claims
+  expenses
+  financial_accounts
+  payments
+  payment_allocations
+  journal_entries
+  journal_lines
+  stock_valuations
+}
+
+Ref: user_roles.user_id > users.id
+Ref: user_roles.role_id > roles.id
+Ref: role_permissions.role_id > roles.id
+Ref: role_permissions.permission_id > permissions.id
+Ref: staff.user_id > users.id
+Ref: staff.department_id > departments.id
+Ref: staff.manager_id > staff.id
+Ref: project_members.project_id > projects.id
+Ref: project_members.user_id > users.id
+Ref: project_members.role_id > roles.id
+Ref: audit_events.actor_user_id > users.id
+Ref: customers.first_conversion_lead_id > leads.id
+Ref: customers.created_by_user_id > users.id
+Ref: leads.contractor_id > contractors.id
+Ref: leads.unit_id > units.id
+Ref: leads.created_by_user_id > users.id
+Ref: customer_status_history.customer_id > customers.id
+Ref: customer_status_history.lead_id > leads.id
+Ref: customer_status_history.changed_by_user_id > users.id
+Ref: lead_status_history.lead_id > leads.id
+Ref: lead_status_history.changed_by_user_id > users.id
+Ref: leads.customer_id > customers.id
+Ref: leads.campaign_id > ad_campaigns.id
+Ref: leads.assigned_user_id > users.id
+Ref: customer_interactions.customer_id > customers.id
+Ref: customer_interactions.lead_id > leads.id
+Ref: customer_interactions.actor_user_id > users.id
+Ref: units.customer_id > customers.id
+Ref: projects.unit_id > units.id
+Ref: projects.lead_id > leads.id
+Ref: projects.manager_user_id > users.id
+Ref: project_stages.project_id > projects.id
+Ref: site_surveys.project_id > projects.id
+Ref: site_surveys.engineer_user_id > users.id
+Ref: survey_schedule_history.survey_id > site_surveys.id
+Ref: survey_schedule_history.requested_by_user_id > users.id
+Ref: survey_schedule_history.decided_by_user_id > users.id
+Ref: rooms.project_id > projects.id
+Ref: room_requirements.room_id > rooms.id
+Ref: room_requirements.product_id > products.id
+Ref: room_requirements.uom_id > units_of_measure.id
+Ref: files.uploaded_by_user_id > users.id
+Ref: project_documents.project_id > projects.id
+Ref: document_versions.document_id > project_documents.id
+Ref: document_versions.file_id > files.id
+Ref: document_versions.created_by_user_id > users.id
+Ref: survey_documents.survey_id > site_surveys.id
+Ref: survey_documents.document_version_id > document_versions.id
+Ref: drawing_requests.project_id > projects.id
+Ref: drawing_requests.requested_by_user_id > users.id
+Ref: drawing_revisions.drawing_request_id > drawing_requests.id
+Ref: drawing_revisions.document_version_id > document_versions.id
+Ref: ai_runs.project_id > projects.id
+Ref: ai_runs.initiated_by_user_id > users.id
+Ref: ai_run_inputs.ai_run_id > ai_runs.id
+Ref: ai_run_inputs.document_version_id > document_versions.id
+Ref: boq_versions.project_id > projects.id
+Ref: boq_versions.stage_id > project_stages.id
+Ref: boq_versions.source_ai_run_id > ai_runs.id
+Ref: boq_versions.approved_by_user_id > users.id
+Ref: boq_lines.boq_version_id > boq_versions.id
+Ref: boq_lines.room_requirement_id > room_requirements.id
+Ref: boq_lines.product_id > products.id
+Ref: boq_lines.uom_id > units_of_measure.id
+Ref: product_categories.parent_id > product_categories.id
+Ref: products.category_id > product_categories.id
+Ref: products.base_uom_id > units_of_measure.id
+Ref: product_files.product_id > products.id
+Ref: product_files.file_id > files.id
+Ref: supplier_products.supplier_id > suppliers.id
+Ref: supplier_products.product_id > products.id
+Ref: material_requests.stage_id > project_stages.id
+Ref: material_requests.requested_by_user_id > users.id
+Ref: material_request_lines.request_id > material_requests.id
+Ref: material_request_lines.boq_line_id > boq_lines.id
+Ref: material_request_lines.product_id > products.id
+Ref: material_request_lines.uom_id > units_of_measure.id
+Ref: rfqs.project_id > projects.id
+Ref: rfqs.stage_id > project_stages.id
+Ref: rfq_lines.rfq_id > rfqs.id
+Ref: rfq_lines.material_request_line_id > material_request_lines.id
+Ref: rfq_lines.product_id > products.id
+Ref: rfq_lines.uom_id > units_of_measure.id
+Ref: rfq_suppliers.rfq_id > rfqs.id
+Ref: rfq_suppliers.supplier_id > suppliers.id
+Ref: supplier_quotes.rfq_supplier_id > rfq_suppliers.id
+Ref: supplier_quotes.source_file_id > files.id
+Ref: supplier_quotes.source_ai_run_id > ai_runs.id
+Ref: supplier_quote_lines.quote_id > supplier_quotes.id
+Ref: supplier_quote_lines.rfq_line_id > rfq_lines.id
+Ref: quote_awards.supplier_quote_line_id > supplier_quote_lines.id
+Ref: quote_awards.decided_by_user_id > users.id
+Ref: purchase_orders.supplier_id > suppliers.id
+Ref: purchase_orders.stage_id > project_stages.id
+Ref: purchase_orders.delivery_location_id > stock_locations.id
+Ref: purchase_order_lines.purchase_order_id > purchase_orders.id
+Ref: purchase_order_lines.award_id > quote_awards.id
+Ref: purchase_order_lines.product_id > products.id
+Ref: purchase_order_lines.uom_id > units_of_measure.id
+Ref: goods_receipts.purchase_order_id > purchase_orders.id
+Ref: goods_receipts.location_id > stock_locations.id
+Ref: goods_receipts.received_by_user_id > users.id
+Ref: goods_receipt_lines.receipt_id > goods_receipts.id
+Ref: goods_receipt_lines.po_line_id > purchase_order_lines.id
+Ref: stock_locations.project_id > projects.id
+Ref: stock_transactions.stage_id > project_stages.id
+Ref: stock_transactions.receipt_id > goods_receipts.id
+Ref: stock_transactions.reversal_of_id > stock_transactions.id
+Ref: stock_transactions.posted_by_user_id > users.id
+Ref: stock_movements.transaction_id > stock_transactions.id
+Ref: stock_movements.receipt_line_id > goods_receipt_lines.id
+Ref: stock_movements.product_id > products.id
+Ref: stock_movements.from_location_id > stock_locations.id
+Ref: stock_movements.to_location_id > stock_locations.id
+Ref: stock_counts.location_id > stock_locations.id
+Ref: stock_counts.counted_by_user_id > users.id
+Ref: stock_count_lines.count_id > stock_counts.id
+Ref: stock_count_lines.product_id > products.id
+Ref: stock_count_lines.adjustment_transaction_id > stock_transactions.id
+Ref: customer_quotes.project_id > projects.id
+Ref: customer_quotes.stage_id > project_stages.id
+Ref: customer_quotes.boq_version_id > boq_versions.id
+Ref: customer_quotes.approved_by_user_id > users.id
+Ref: customer_quotes.sent_document_version_id > document_versions.id
+Ref: customer_quote_lines.quote_id > customer_quotes.id
+Ref: customer_quote_lines.boq_line_id > boq_lines.id
+Ref: customer_quote_lines.uom_id > units_of_measure.id
+Ref: customer_communications.customer_id > customers.id
+Ref: customer_communications.project_id > projects.id
+Ref: customer_communications.quote_id > customer_quotes.id
+Ref: customer_communications.evidence_file_id > files.id
+Ref: customer_communications.recorded_by_user_id > users.id
+Ref: customer_quote_decisions.quote_id > customer_quotes.id
+Ref: customer_quote_decisions.communication_id > customer_communications.id
+Ref: customer_quote_decisions.recorded_by_user_id > users.id
+Ref: customer_quote_decisions.source_ai_run_id > ai_runs.id
+Ref: contracts.project_id > projects.id
+Ref: contracts.accepted_quote_id > customer_quotes.id
+Ref: contracts.signed_document_version_id > document_versions.id
+Ref: contract_addenda.contract_id > contracts.id
+Ref: contract_addenda.stage_id > project_stages.id
+Ref: contract_addenda.accepted_quote_id > customer_quotes.id
+Ref: contract_addenda.signed_document_version_id > document_versions.id
+Ref: contract_lines.contract_id > contracts.id
+Ref: contract_lines.addendum_id > contract_addenda.id
+Ref: contract_lines.stage_id > project_stages.id
+Ref: work_orders.stage_id > project_stages.id
+Ref: work_orders.contractor_id > contractors.id
+Ref: daily_site_reports.stage_id > project_stages.id
+Ref: daily_site_reports.reported_by_user_id > users.id
+Ref: inspection_requests.stage_id > project_stages.id
+Ref: inspection_requests.work_order_id > work_orders.id
+Ref: inspection_requests.inspector_user_id > users.id
+Ref: inspection_checklist_items.inspection_id > inspection_requests.id
+Ref: snags.inspection_id > inspection_requests.id
+Ref: snags.stage_id > project_stages.id
+Ref: stage_handovers.stage_id > project_stages.id
+Ref: stage_handovers.document_version_id > document_versions.id
+Ref: workflow_cases.project_id > projects.id
+Ref: workflow_steps.case_id > workflow_cases.id
+Ref: workflow_steps.required_role_id > roles.id
+Ref: workflow_steps.assigned_user_id > users.id
+Ref: approval_decisions.step_id > workflow_steps.id
+Ref: approval_decisions.actor_user_id > users.id
+Ref: tasks.project_id > projects.id
+Ref: tasks.stage_id > project_stages.id
+Ref: tasks.assigned_by_user_id > users.id
+Ref: tasks.assignee_user_id > users.id
+Ref: tasks.assignee_role_id > roles.id
+Ref: notifications.recipient_user_id > users.id
+Ref: notifications.task_id > tasks.id
+Ref: notifications.workflow_case_id > workflow_cases.id
+Ref: accounts.parent_id > accounts.id
+Ref: stage_budget_versions.stage_id > project_stages.id
+Ref: stage_budget_versions.approved_by_user_id > users.id
+Ref: stage_cost_adjustments.source_stage_id > project_stages.id
+Ref: stage_cost_adjustments.target_stage_id > project_stages.id
+Ref: stage_cost_adjustments.source_budget_id > stage_budget_versions.id
+Ref: stage_cost_adjustments.approved_by_user_id > users.id
+Ref: customer_invoices.stage_id > project_stages.id
+Ref: customer_invoices.contract_id > contracts.id
+Ref: customer_invoices.addendum_id > contract_addenda.id
+Ref: customer_invoice_lines.invoice_id > customer_invoices.id
+Ref: customer_invoice_lines.contract_line_id > contract_lines.id
+Ref: supplier_invoices.supplier_id > suppliers.id
+Ref: supplier_invoice_lines.invoice_id > supplier_invoices.id
+Ref: supplier_invoice_lines.po_line_id > purchase_order_lines.id
+Ref: supplier_invoice_lines.receipt_line_id > goods_receipt_lines.id
+Ref: contractor_claims.work_order_id > work_orders.id
+Ref: contractor_claims.approved_by_user_id > users.id
+Ref: expenses.stage_id > project_stages.id
+Ref: expenses.campaign_id > ad_campaigns.id
+Ref: expenses.source_file_id > files.id
+Ref: financial_accounts.gl_account_id > accounts.id
+Ref: payments.financial_account_id > financial_accounts.id
+Ref: payments.customer_id > customers.id
+Ref: payments.supplier_id > suppliers.id
+Ref: payments.contractor_id > contractors.id
+Ref: payment_allocations.payment_id > payments.id
+Ref: payment_allocations.customer_invoice_id > customer_invoices.id
+Ref: payment_allocations.supplier_invoice_id > supplier_invoices.id
+Ref: payment_allocations.contractor_claim_id > contractor_claims.id
+Ref: payment_allocations.expense_id > expenses.id
+Ref: journal_entries.period_id > fiscal_periods.id
+Ref: journal_entries.reversal_of_id > journal_entries.id
+Ref: journal_entries.posted_by_user_id > users.id
+Ref: journal_lines.entry_id > journal_entries.id
+Ref: journal_lines.account_id > accounts.id
+Ref: journal_lines.stage_id > project_stages.id
+Ref: journal_lines.customer_id > customers.id
+Ref: journal_lines.supplier_id > suppliers.id
+Ref: journal_lines.contractor_id > contractors.id
+Ref: stock_valuations.stock_movement_id > stock_movements.id
+Ref: stock_valuations.journal_entry_id > journal_entries.id

@@ -9,7 +9,10 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate": "tsx src/migrate.ts",
+    "backup": "node scripts/backup-database.mjs",
+    "test:auth": "tsx scripts/auth-security.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

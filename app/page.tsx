@@ -13,9 +13,13 @@ import { ErpModuleView } from '@/components/screens/erp-modules';
 import { SettingsScreen } from '@/components/screens/settings-screen';
 import { ReportsScreen } from '@/components/screens/reports-screen';
 import { ProjectsScreen } from '@/components/screens/projects-screen';
+import { LoginScreen } from '@/components/screens/login-screen';
+import { AdminScreen } from '@/components/screens/admin-screen';
 
 function DyarWorkspace() {
-  const { activeModule, setActiveModule } = useDyar();
+  const { activeModule, setActiveModule, session, login, lang, toggleLang } = useDyar();
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
   const [openNewLeadFlag, setOpenNewLeadFlag] = useState(false);
   const [openNewTaskFlag, setOpenNewTaskFlag] = useState(false);
   const [openNewProjectFlag, setOpenNewProjectFlag] = useState(false);
@@ -39,6 +43,28 @@ function DyarWorkspace() {
       setActiveModule('projects');
     }
   };
+
+  if (!session) {
+    return (
+      <LoginScreen
+        lang={lang}
+        onToggleLang={toggleLang}
+        error={loginError}
+        busy={loginBusy}
+        onSubmit={async (username, password) => {
+          setLoginBusy(true);
+          setLoginError(null);
+          try {
+            await login(username, password);
+          } catch (error) {
+            setLoginError(error instanceof Error ? error.message : 'Invalid credentials');
+          } finally {
+            setLoginBusy(false);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     <DyarShell onQuickAction={handleQuickAction}>
@@ -65,6 +91,7 @@ function DyarWorkspace() {
             />
           )}
           {activeModule === 'field' && <MobileFieldScreen initialTab={mobileInitialTab} />}
+          {activeModule === 'admin' && <AdminScreen />}
           {activeModule === 'settings' && <SettingsScreen />}
           {activeModule === 'reports' && <ReportsScreen />}
           {activeModule === 'projects' && (
@@ -79,6 +106,7 @@ function DyarWorkspace() {
             activeModule !== 'hr' &&
             activeModule !== 'field' &&
             activeModule !== 'settings' &&
+            activeModule !== 'admin' &&
             activeModule !== 'reports' &&
             activeModule !== 'projects' && <ErpModuleView moduleId={activeModule} />}
         </motion.div>

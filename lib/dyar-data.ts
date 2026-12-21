@@ -47,6 +47,7 @@ export const NAV_MODULES: NavModule[] = [
   { id: 'reports', icon: 'analytics', ar: 'التقارير والتحليلات', en: 'Reports & Analytics', roles: ['ceo', 'superadmin', 'finance_mgr'] },
   { id: 'tasks', icon: 'calendar_month', ar: 'المهام والتقويم', en: 'Tasks & Calendar', roles: ['all'] },
   { id: 'settings', icon: 'settings', ar: 'الإعدادات', en: 'Settings', roles: ['ceo', 'superadmin'] },
+  { id: 'admin', icon: 'admin_panel_settings', ar: 'المستخدمون والصلاحيات', en: 'Users & Permissions', roles: ['ceo', 'superadmin'] },
 ];
 
 export const ALL_MODULE_IDS: ModuleId[] = NAV_MODULES.map((m) => m.id);

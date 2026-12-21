@@ -187,7 +187,8 @@ export type ModuleId =
   | 'hr'
   | 'reports'
   | 'tasks'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export interface NotificationItem extends Timestamped {
   id: string;
