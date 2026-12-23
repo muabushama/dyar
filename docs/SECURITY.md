@@ -33,4 +33,5 @@ RLS does **not** enforce per-application-user permissions because the backend us
 ## Tests
 
 - `npm run test:auth --prefix server` — permission deny-overrides, demo password, audit redaction, money precision, project-ref guard
+- `npm run test:client-ip --prefix server` — Next adapter has no socket; client IP is the TCP peer and `X-Forwarded-For` is ignored unless `DYAR_TRUST_PROXY` is set
 - `npm run test:phase2 --prefix server` — live session, RBAC, financial redaction, runtime role, decimal insert

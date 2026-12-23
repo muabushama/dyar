@@ -12,6 +12,7 @@ import { erpRouter } from './routes/erp.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', config.trustProxy);
 
   app.use(
     cors({

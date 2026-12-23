@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { assertAuthenticated } from '../auth/authorize.js';
 import { clearSessionCookie, setSessionCookie } from '../auth/session.js';
 import { badRequest } from '../errors.js';
+import { clientIp } from '../http/client-ip.js';
 import { asyncRoute, requireSession } from '../middleware/auth.js';
 import * as auth from '../services/auth.js';
 
@@ -24,7 +25,7 @@ authRouter.post(
     const result = await auth.login({
       username: body.username,
       password: body.password,
-      ip: req.ip,
+      ip: clientIp(req),
       userAgent: req.header('user-agent') || undefined,
       requestId: req.requestId,
     });
@@ -78,7 +79,7 @@ authRouter.post(
   '/forgot-password',
   asyncRoute(async (req, res) => {
     const body = parse(z.object({ username: z.string().min(1) }), req.body);
-    await auth.requestPasswordReset(body.username, req.requestId, req.ip);
+    await auth.requestPasswordReset(body.username, req.requestId, clientIp(req));
     res.json({ ok: true });
   })
 );

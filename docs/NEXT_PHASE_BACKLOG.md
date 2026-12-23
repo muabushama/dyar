@@ -2,7 +2,9 @@
 
 Documented 2026-12-22 after integrating the database foundation, authentication, dynamic RBAC, security hardening, and Phase 3 CRM into `main`.
 
-These items are **intentionally deferred**. Do not implement them in this integration. Do not start Phase 4 or any new business module as part of this backlog.
+Phase 3.5 work lives on `feature/premium-ux-workflow-performance`. See [PHASE3_5_IMPLEMENTATION_PLAN.md](PHASE3_5_IMPLEMENTATION_PLAN.md).
+
+These items are **intentionally deferred** from the Phase 3 integration. Do not start Phase 4 or any new business module as part of this backlog.
 
 ## Forms and data entry
 

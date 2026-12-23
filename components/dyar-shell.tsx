@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
-  CheckCircle2,
   Languages,
   Menu,
   PanelLeftClose,
@@ -21,6 +19,7 @@ import {
 import { useDyar } from '@/lib/dyar-context';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
+import { ToastViewport } from '@/components/ui';
 import { DyarLogo } from './dyar-logo';
 import { DyarFooter } from './dyar-footer';
 import { DyarIcon } from './dyar-icon';
@@ -559,21 +558,7 @@ export function DyarShell({
         </main>
       </div>
 
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.16 }}
-            className="fixed bottom-6 end-6 z-50 bg-primary text-on-primary px-4 py-3 rounded-md shadow-lg flex items-center gap-2.5 text-label-md font-label"
-          >
-            <CheckCircle2 className="w-4.5 h-4.5 text-accent shrink-0" />
-            <span>{toast}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ToastViewport message={toast} tone="success" />
     </div>
   );
 }

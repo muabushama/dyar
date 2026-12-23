@@ -2,6 +2,8 @@ import type { Express } from 'express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import type { NextRequest } from 'next/server';
+import { bindClientIpFromNodeHttp } from '../server/src/http/client-ip-bind.js';
+import { prepareAdapterRequest } from '../server/src/http/client-ip.js';
 
 let app: Express | null = null;
 let boot: Promise<Express> | null = null;
@@ -12,6 +14,7 @@ async function getApp(): Promise<Express> {
   }
   if (!boot) {
     boot = (async () => {
+      bindClientIpFromNodeHttp();
       const { assertRuntimeReady } = await import('../server/src/readiness.js');
       const { createApp } = await import('../server/src/app.js');
       await assertRuntimeReady();
@@ -33,6 +36,7 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
     req.method = request.method;
     req.url = `${url.pathname}${url.search}`;
     req.headers = Object.fromEntries(request.headers.entries());
+    prepareAdapterRequest(req);
 
     const chunks: Buffer[] = [];
     let statusCode = 200;
