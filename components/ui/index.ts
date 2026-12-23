@@ -1,6 +1,14 @@
 export { Button } from './button';
 export { TextField } from './input';
 export { SelectField, type SelectOption } from './select';
+export { ComboboxField, type ComboboxOption } from './combobox';
+export { Drawer } from './drawer';
+export { DatePickerField } from './date-picker';
+export { PhoneField } from './phone-input';
+export { CurrencyField, NumberField } from './currency-input';
+export { ActionMenu, ActionMenuItem } from './menu';
+export { StatusBadge } from './badge';
+export { BarChart, LineChart, FunnelChart } from './charts';
 export { TextAreaField } from './textarea';
 export { Field, FieldErrorsProvider, useFieldError } from './field';
 export { Dialog } from './dialog';

@@ -6,7 +6,7 @@ import { Button, ErrorState } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
 import { isAbortError, moduleNeedsErpState } from './erp-state';
 import { moneyFormat } from './money';
-import { API_URL, DyarApiError, dyarFetch, dyarRequest, setMemorySessionToken } from './dyar-api';
+import { API_URL, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setMemorySessionToken } from './dyar-api';
 import {
   AuthSessionUser,
   CheckVal,
@@ -151,6 +151,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setApiError(null);
     try {
       const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me', { skipCache: true });
+      setApiCacheIdentity(`${me.user.id}:${(me.user.permissions || []).slice().sort().join(',')}`);
       setSession(me.user);
       setAuthChecked(true);
       const code = me.user.roles[0]?.code;
@@ -633,6 +634,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ username, password }),
     });
     setMemorySessionToken(result.token);
+    setApiCacheIdentity(`${result.user.id}:${(result.user.permissions || []).slice().sort().join(',')}`);
     setSession(result.user);
     setAuthChecked(true);
     setApiError(null);
@@ -651,6 +653,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       // Ignore network failures on logout
     }
     setMemorySessionToken(null);
+    setApiCacheIdentity(null);
     setSession(null);
     setState(EMPTY_ERP_STATE);
     setStateReady(false);

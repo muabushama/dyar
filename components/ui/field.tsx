@@ -28,6 +28,7 @@ export function Field({
   error,
   name,
   required,
+  optionalLabel,
   children,
   className,
 }: {
@@ -36,6 +37,7 @@ export function Field({
   error?: string;
   name?: string;
   required?: boolean;
+  optionalLabel?: string;
   children: (ids: { id: string; describedBy?: string }) => ReactNode;
   className?: string;
 }) {
@@ -56,6 +58,8 @@ export function Field({
               {' '}
               *
             </span>
+          ) : optionalLabel ? (
+            <span className="font-body text-body-sm text-on-surface-variant"> {optionalLabel}</span>
           ) : null}
         </label>
       ) : null}

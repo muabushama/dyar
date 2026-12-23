@@ -2,6 +2,7 @@ import { isAbortError } from './erp-state';
 import {
   invalidateMutationFamily,
   invalidateQueryCache,
+  setQueryCacheIdentity,
   shouldCacheGet,
   ttlMsFor,
   withQueryCache,
@@ -16,7 +17,12 @@ let memorySessionToken = '';
 
 export function setMemorySessionToken(token: string | null): void {
   memorySessionToken = token || '';
+  if (!token) setQueryCacheIdentity(null);
   invalidateQueryCache();
+}
+
+export function setApiCacheIdentity(identity: string | null): void {
+  setQueryCacheIdentity(identity);
 }
 
 export class DyarApiError extends Error {
@@ -81,12 +87,33 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
   const result = await sendDyarRequest<T>(path, rest);
   if (method !== 'GET') {
     invalidateMutationFamily(path);
+    if (path.startsWith('/api/projects') || path.startsWith('/api/crm')) {
+      invalidateMutationFamily('/api/crm');
+      invalidateMutationFamily('/api/projects');
+    }
   }
   return result;
 }
 
 export async function dyarFetch(path: string, init: DyarRequestInit = {}): Promise<DyarErpState> {
   return dyarRequest<DyarErpState>(path, init);
+}
+
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const headers = new Headers();
+  if (memorySessionToken) headers.set('Authorization', `Bearer ${memorySessionToken}`);
+  const response = await fetch(`${API_URL}${path}`, { headers, credentials: 'include' });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new DyarApiError(response.status, 'API_ERROR', body.error || `Export failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export { API_URL };

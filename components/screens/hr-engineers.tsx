@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ClipboardPlus, Search } from 'lucide-react';
-import { Button, SelectField, TextField } from '@/components/ui';
+import { Button, ComboboxField, TextField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { moneyAdd, staffNet } from '@/lib/money';
 import { DeptId } from '@/lib/dyar-types';
@@ -484,28 +484,34 @@ export function HrEngineersScreen({
             <h3 className="font-headline text-headline-md text-primary">
               {lang === 'ar' ? 'تكليف مهندس بمهمة جديدة' : 'Assign New Engineer Task'}
             </h3>
-            <SelectField
+            <ComboboxField
               label={lang === 'ar' ? 'المهندس / الموظف' : 'Engineer / Employee'}
               value={modalEmpId}
-              onChange={(e) => setModalEmpId(e.target.value)}
+              onChange={setModalEmpId}
               options={state.staff.map((s) => ({
                 value: s.id,
                 label: lang === 'ar' ? s.arName : s.enName,
               }))}
+              placeholder={lang === 'ar' ? 'ابحث عن موظف' : 'Search employees'}
+              searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+              emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
             />
             <TextField
               label={lang === 'ar' ? 'عنوان المهمة' : 'Task Title'}
               value={modalTaskTitle}
               onChange={(e) => setModalTaskTitle(e.target.value)}
             />
-            <SelectField
-              label={lang === 'ar' ? 'المشروع المرتبط' : 'Related Project'}
+            <ComboboxField
+              label={lang === 'ar' ? 'المشروع المرتبط' : 'Related project'}
               value={modalProjectId}
-              onChange={(e) => setModalProjectId(e.target.value)}
+              onChange={setModalProjectId}
               options={state.projects.map((project) => ({
                 value: project.id,
                 label: `${project.id} — ${lang === 'ar' ? project.arName : project.enName}`,
               }))}
+              placeholder={lang === 'ar' ? 'ابحث عن مشروع' : 'Search projects'}
+              searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+              emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
             />
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

@@ -32,6 +32,11 @@ Those feature branches are preserved on GitHub for reference.
 - Automated tests: auth-security, phase2-runtime, phase3-crm
 - Browser AR/EN CRM workflow verification (see [PHASE3_CRM_VERIFICATION.md](PHASE3_CRM_VERIFICATION.md))
 
+## Phase 3.5 owner corrections (in progress on `feature/premium-ux-workflow-performance`)
+
+- CRM screens, relational project forms, campaign analytics, and identity-scoped GET cache were updated for the owner review.
+- Migration `010_crm_owner_corrections` is prepared and not applied. See [PHASE3_5_OWNER_CORRECTIONS.md](PHASE3_5_OWNER_CORRECTIONS.md).
+
 ## Intentionally not done
 
 - No Hostinger deploy

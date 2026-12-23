@@ -15,6 +15,10 @@ export interface CrmAssignee {
   id: string;
   arName: string;
   enName: string;
+  departmentAr?: string | null;
+  departmentEn?: string | null;
+  roleAr?: string | null;
+  roleEn?: string | null;
 }
 
 export interface CrmCustomer {
@@ -25,11 +29,20 @@ export interface CrmCustomer {
   email: string | null;
   customerType: string | null;
   source: string | null;
+  campaignId: string | null;
+  campaignCode?: string | null;
+  campaignName?: string | null;
   status: string;
   notes: string | null;
   assignedUserId: string | null;
+  assignedArName?: string | null;
+  assignedEnName?: string | null;
   firstConvertedAt: string | null;
   createdAt: string;
+  unitCount?: number;
+  leadCount?: number;
+  latestFollowUp?: string | null;
+  extraPhones?: Array<{ id: string; phone: string; label: string | null }>;
 }
 
 export interface CrmLead {
@@ -65,6 +78,8 @@ export interface CrmFollowUp {
   id: string;
   code: string;
   follow_date: string;
+  follow_time?: string | null;
+  channel?: string | null;
   status: string;
   state: string;
   ar_note: string | null;
@@ -72,6 +87,9 @@ export interface CrmFollowUp {
   lead_code: string;
   ar_name?: string;
   en_name?: string;
+  customer_id?: string | null;
+  customer_name?: string | null;
+  customer_code?: string | null;
 }
 
 export interface CrmUnit {
@@ -98,6 +116,7 @@ export interface CrmCampaign {
   status: string;
   owner_user_id: string | null;
   notes: string | null;
+  description?: string | null;
   budget_amount?: string | null;
   actual_spend?: string | null;
   created_at: string;
@@ -129,8 +148,8 @@ export function listCrmLookups() {
   return dyarRequest<{ items: CrmLookup[] }>('/api/crm/lookups');
 }
 
-export function listAssignees(q?: string) {
-  return dyarRequest<{ items: CrmAssignee[] }>(`/api/crm/users/assignees${toQuery({ q, limit: 100 })}`);
+export function listAssignees(q?: string, purpose = 'sales') {
+  return dyarRequest<{ items: CrmAssignee[] }>(`/api/crm/users/assignees${toQuery({ q, purpose, limit: 100 })}`);
 }
 
 export function listCustomers(params: Record<string, string | number | undefined> = {}) {
@@ -139,6 +158,18 @@ export function listCustomers(params: Record<string, string | number | undefined
 
 export function getCustomer(id: string) {
   return dyarRequest<CrmCustomer>(`/api/crm/customers/${encodeURIComponent(id)}`);
+}
+
+export function getCustomerProfile(id: string) {
+  return dyarRequest<{
+    customer: CrmCustomer;
+    units: CrmUnit[];
+    leads: CrmLead[];
+    projects: Array<Record<string, unknown>>;
+    followUps: CrmFollowUp[];
+    interactions: Array<Record<string, unknown>>;
+    lifecycleHistory: Array<Record<string, unknown>>;
+  }>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
 }
 
 export function createCustomer(body: Record<string, unknown>) {
@@ -195,7 +226,10 @@ export function stageLead(id: string, body: { status: string; lostReason?: strin
   });
 }
 
-export function scheduleLeadFollowUp(id: string, body: { date: string; note: string }) {
+export function scheduleLeadFollowUp(
+  id: string,
+  body: { date: string; note: string; time?: string; channel?: string; assignedUserId?: string }
+) {
   return dyarRequest(`/api/crm/leads/${encodeURIComponent(id)}/follow-ups`, {
     method: 'POST',
     body: JSON.stringify(body),
@@ -291,9 +325,22 @@ export function createPreliminaryProject(body: Record<string, unknown>) {
   return dyarRequest('/api/projects', { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function getCrmAnalytics() {
-  return dyarRequest<Record<string, unknown>>('/api/crm/analytics');
+export function getCrmAnalytics(params: Record<string, string | number | undefined> = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
 }
+
+export function getCrmOverview() {
+  return dyarRequest<Record<string, unknown>>('/api/crm/overview');
+}
+
+export function getCampaign(id: string) {
+  return dyarRequest<CrmCampaign>(`/api/crm/campaigns/${encodeURIComponent(id)}`);
+}
+
+export function getCampaignPerformance(id: string, params: Record<string, string | number | undefined> = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/crm/campaigns/${encodeURIComponent(id)}/performance${toQuery(params)}`);
+}
+
 
 export function listCustomerInteractions(customerId: string) {
   return dyarRequest<{ items: Array<Record<string, unknown>> }>(

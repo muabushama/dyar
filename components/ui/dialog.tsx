@@ -15,6 +15,7 @@ export function Dialog({
   children,
   footer,
   closeLabel = 'Close',
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,7 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   closeLabel?: string;
+  wide?: boolean;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -84,7 +86,8 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'relative w-full max-w-lg max-h-[90vh] overflow-auto bg-surface text-on-surface',
+          'relative w-full max-h-[90vh] overflow-auto bg-surface text-on-surface',
+          wide ? 'max-w-3xl' : 'max-w-lg',
           'border border-outline-variant rounded-lg shadow-lg p-5 flex flex-col gap-4'
         )}
       >

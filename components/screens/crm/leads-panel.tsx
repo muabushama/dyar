@@ -1,16 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
 import {
+  ActionMenu,
+  ActionMenuItem,
   Button,
   Cluster,
+  ComboboxField,
   DataTable,
-  Dialog,
+  DatePickerField,
+  Drawer,
   FieldErrorsProvider,
-  Section,
-  SelectField,
+  NumberField,
   Stack,
+  StatusBadge,
+  Surface,
   TextAreaField,
   TextField,
   validateForm,
@@ -19,6 +24,7 @@ import {
   archiveLead,
   confirmLeadContract,
   createLead,
+  getLead,
   initializeLeadProject,
   listCampaigns,
   listCustomers,
@@ -27,7 +33,6 @@ import {
   patchLead,
   requestLeadSurvey,
   scheduleLeadFollowUp,
-  sendDrawingRequest,
   stageLead,
   type CrmAssignee,
   type CrmCampaign,
@@ -38,27 +43,27 @@ import {
 } from '@/lib/crm-api';
 import { optionalDate, optionalText, optionalUuid, positiveDecimal, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
-import { AssigneeField, later, ListState, Pager, STAGE_OPTIONS, lookupOptions, stageLabel, tFor, type Translate } from './crm-ui';
-
-const DRAWING_TYPES = [
-  { ar: 'معماري ثنائي الأبعاد', en: 'Architectural 2D' },
-  { ar: 'تصميم داخلي ثلاثي الأبعاد', en: '3D Interior Design' },
-  { ar: 'إنشائي', en: 'Structural' },
-  { ar: 'كهرباء', en: 'Electrical' },
-  { ar: 'سباكة', en: 'Plumbing' },
-];
+import {
+  AssigneeField,
+  PageIntro,
+  STAGE_OPTIONS,
+  confirmDiscard,
+  later,
+  ListState,
+  Pager,
+  lookupCombobox,
+  stageLabel,
+  tFor,
+  type Translate,
+} from './crm-ui';
 
 function leadCreateSchema(t: Translate) {
   return z.object({
-    fullName: requiredText(t('الاسم مطلوب', 'Name is required')),
-    phone: requiredText(t('الهاتف مطلوب', 'Phone is required')),
-    arLoc: requiredText(t('الموقع بالعربية مطلوب', 'Arabic location is required')),
-    enLoc: requiredText(t('الموقع بالإنجليزية مطلوب', 'English location is required')),
+    customerId: requiredText(t('اختر عميلاً قائماً', 'Select an existing customer')),
+    location: requiredText(t('الموقع مطلوب', 'Location is required')),
     area: positiveDecimal(t('أدخل مساحة موجبة', 'Enter a positive area')),
-    arFinish: requiredText(t('التشطيب بالعربية مطلوب', 'Arabic finishing is required')),
-    enFinish: requiredText(t('التشطيب بالإنجليزية مطلوب', 'English finishing is required')),
+    finishing: requiredText(t('التشطيب مطلوب', 'Finishing is required')),
     source: optionalText,
-    customerId: optionalUuid,
     assignedUserId: optionalUuid,
     campaignId: optionalUuid,
     unitId: optionalUuid,
@@ -67,23 +72,20 @@ function leadCreateSchema(t: Translate) {
   });
 }
 
-function leadPatchSchema(t: Translate) {
-  return z.object({
-    arLoc: requiredText(t('الموقع بالعربية مطلوب', 'Arabic location is required')),
-    enLoc: requiredText(t('الموقع بالإنجليزية مطلوب', 'English location is required')),
-    area: positiveDecimal(t('أدخل مساحة موجبة', 'Enter a positive area')),
-    arFinish: requiredText(t('التشطيب بالعربية مطلوب', 'Arabic finishing is required')),
-    enFinish: requiredText(t('التشطيب بالإنجليزية مطلوب', 'English finishing is required')),
-    assignedUserId: optionalUuid,
-    campaignId: optionalUuid,
-    source: optionalText,
-    unitId: optionalUuid,
-    followUp: optionalDate,
-    notes: optionalText,
-  });
-}
+type DialogKind = 'detail' | 'edit' | 'stage' | 'archive' | 'prelim' | 'contract' | 'follow' | 'survey' | 'lost' | null;
 
-type DialogKind = 'edit' | 'stage' | 'archive' | 'prelim' | 'contract' | 'follow' | 'survey' | 'drawings' | null;
+const emptyForm = {
+  customerId: '',
+  location: '',
+  area: '',
+  finishing: '',
+  source: '',
+  assignedUserId: '',
+  campaignId: '',
+  unitId: '',
+  followUp: '',
+  notes: '',
+};
 
 export function LeadsPanel({
   lang,
@@ -91,70 +93,56 @@ export function LeadsPanel({
   can,
   lookups,
   assignees,
+  managers,
   onToast,
   onProjectsChanged,
+  onOpenProject,
+  presetCustomerId,
 }: {
   lang: Lang;
   q: string;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
+  managers: CrmAssignee[];
   onToast: (msg: string) => void;
   onProjectsChanged: () => void;
+  onOpenProject?: (code: string) => void;
+  presetCustomerId?: string;
 }) {
   const t = tFor(lang);
+  const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<CrmLead[]>([]);
+  const [pipeline, setPipeline] = useState<CrmLead[]>([]);
   const [total, setTotal] = useState(0);
+  const [view, setView] = useState<'table' | 'pipeline'>('table');
+  const [statusFilter, setStatusFilter] = useState('');
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
   const [units, setUnits] = useState<CrmUnit[]>([]);
-  const [form, setForm] = useState({
-    fullName: '',
-    phone: '',
-    arLoc: '',
-    enLoc: '',
-    area: '',
-    arFinish: '',
-    enFinish: '',
-    source: '',
-    customerId: '',
-    assignedUserId: '',
-    campaignId: '',
-    unitId: '',
-    followUp: '',
-    notes: '',
-  });
+  const [form, setForm] = useState({ ...emptyForm, customerId: presetCustomerId || '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(Boolean(presetCustomerId));
   const [active, setActive] = useState<CrmLead | null>(null);
   const [kind, setKind] = useState<DialogKind>(null);
+  const [detail, setDetail] = useState<(CrmLead & { history?: unknown[]; followUps?: unknown[] }) | null>(null);
   const [managerUserId, setManagerUserId] = useState('');
   const [stageStatus, setStageStatus] = useState('visit');
   const [lostReason, setLostReason] = useState('');
   const [followDate, setFollowDate] = useState('');
   const [followNote, setFollowNote] = useState('');
+  const [followTime, setFollowTime] = useState('');
+  const [followChannel, setFollowChannel] = useState('call');
   const [surveyAt, setSurveyAt] = useState('');
   const [surveyNotes, setSurveyNotes] = useState('');
-  const [drawingTypes, setDrawingTypes] = useState<string[]>([]);
   const [confirmAck, setConfirmAck] = useState(false);
-  const [edit, setEdit] = useState({
-    arLoc: '',
-    enLoc: '',
-    area: '',
-    arFinish: '',
-    enFinish: '',
-    assignedUserId: '',
-    campaignId: '',
-    source: '',
-    unitId: '',
-    followUp: '',
-    notes: '',
-  });
+  const [edit, setEdit] = useState({ location: '', area: '', finishing: '', assignedUserId: '', campaignId: '', source: '', unitId: '', followUp: '' });
   const limit = 25;
-  const sources = lookupOptions(lookups, 'acquisition_source', lang);
+  const sources = lookupCombobox(lookups, 'acquisition_source', lang);
 
   const [queryKey, setQueryKey] = useState(q);
   if (queryKey !== q) {
@@ -166,33 +154,46 @@ export function LeadsPanel({
     setLoading(true);
     setError(null);
     try {
-      const page = await listLeads({ q, limit, offset });
+      const page = await listLeads({ q, limit, offset, status: statusFilter || undefined });
       setRows(page.items);
       setTotal(page.total);
+      const board = await listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined });
+      setPipeline(board.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
       setLoading(false);
     }
-  }, [offset, q, t]);
+  }, [offset, q, statusFilter, t]);
 
   useEffect(() => later(() => void load()), [load]);
+
+  const searchCustomers = (query: string) => {
+    void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
+  };
+  const searchCampaigns = (query: string) => {
+    if (!can('advertising.read')) return;
+    void listCampaigns({ q: query, limit: 25 }).then((page) => setCampaigns(page.items)).catch(() => setCampaigns([]));
+  };
 
   useEffect(
     () =>
       later(() => {
-        void Promise.all([
-          listCustomers({ limit: 100 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([])),
-          can('advertising.read')
-            ? listCampaigns({ limit: 100 }).then((page) => setCampaigns(page.items)).catch(() => setCampaigns([]))
-            : Promise.resolve(),
-          listUnits({ limit: 100 }).then((page) => setUnits(page.items)).catch(() => setUnits([])),
-        ]);
+        searchCustomers('');
+        searchCampaigns('');
       }),
     [can]
   );
 
-  const open = (lead: CrmLead, next: DialogKind) => {
+  useEffect(() => {
+    if (!form.customerId) {
+      setUnits([]);
+      return;
+    }
+    void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
+  }, [form.customerId]);
+
+  const open = async (lead: CrmLead, next: DialogKind) => {
     setActive(lead);
     setKind(next);
     setErrors({});
@@ -202,57 +203,63 @@ export function LeadsPanel({
     setLostReason('');
     setFollowDate(lead.follow_up?.slice(0, 10) || '');
     setFollowNote('');
+    setFollowTime('');
     setSurveyAt('');
     setSurveyNotes('');
-    setDrawingTypes([]);
     setEdit({
-      arLoc: lead.ar_loc,
-      enLoc: lead.en_loc,
+      location: lang === 'ar' ? lead.ar_loc : lead.en_loc,
       area: String(lead.area ?? ''),
-      arFinish: lead.ar_finish,
-      enFinish: lead.en_finish,
+      finishing: lang === 'ar' ? lead.ar_finish : lead.en_finish,
       assignedUserId: lead.assigned_user_id || '',
       campaignId: lead.campaign_id || '',
       source: lead.source || '',
       unitId: lead.unit_id || '',
       followUp: lead.follow_up?.slice(0, 10) || '',
-      notes: '',
     });
+    if (next === 'detail') {
+      try {
+        setDetail(await getLead(lead.id));
+      } catch {
+        setDetail(lead);
+      }
+    }
   };
 
   const close = () => {
     setKind(null);
     setActive(null);
+    setDetail(null);
   };
 
-  const submitCreate = async (event: FormEvent) => {
-    event.preventDefault();
+  const submitCreate = async () => {
     const parsed = validateForm(leadCreateSchema(t), form);
     if (parsed.errors) {
       setErrors(parsed.errors);
       return;
     }
-    setErrors({});
+    if (parsed.data.source === 'campaign' && !parsed.data.campaignId) {
+      setErrors({ campaignId: t('الحملة الإعلانية مطلوبة', 'Advertising campaign is required') });
+      return;
+    }
     setBusy(true);
     try {
-      await createLead(parsed.data);
-      onToast(t('تم تسجيل الاستفسار', 'Inquiry saved'));
-      setForm({
-        fullName: '',
-        phone: '',
-        arLoc: '',
-        enLoc: '',
-        area: '',
-        arFinish: '',
-        enFinish: '',
-        source: form.source,
-        customerId: '',
-        assignedUserId: '',
-        campaignId: '',
-        unitId: '',
-        followUp: '',
-        notes: '',
+      await createLead({
+        customerId: parsed.data.customerId,
+        arLoc: parsed.data.location,
+        enLoc: parsed.data.location,
+        area: parsed.data.area,
+        arFinish: parsed.data.finishing,
+        enFinish: parsed.data.finishing,
+        source: parsed.data.source,
+        assignedUserId: parsed.data.assignedUserId,
+        campaignId: parsed.data.source === 'campaign' ? parsed.data.campaignId : null,
+        unitId: parsed.data.unitId,
+        followUp: parsed.data.followUp,
+        notes: parsed.data.notes,
       });
+      onToast(t('تم تسجيل فرصة البيع', 'Sales opportunity saved'));
+      setCreateOpen(false);
+      setForm({ ...emptyForm, customerId: presetCustomerId || '' });
       await load();
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'));
@@ -266,28 +273,33 @@ export function LeadsPanel({
     setBusy(true);
     try {
       if (kind === 'edit') {
-        const parsed = validateForm(leadPatchSchema(t), edit);
-        if (parsed.errors) {
-          setErrors(parsed.errors);
-          setBusy(false);
-          return;
-        }
-        await patchLead(active.id, parsed.data);
-        onToast(t('تم تحديث الاستفسار', 'Lead updated'));
-      } else if (kind === 'stage') {
-        if (stageStatus === 'lost' && !lostReason.trim()) {
-          setErrors({ lostReason: t('سبب الضياع مطلوب', 'Lost reason is required') });
-          setBusy(false);
-          return;
-        }
-        await stageLead(active.id, {
-          status: stageStatus,
-          lostReason: stageStatus === 'lost' ? lostReason.trim() : undefined,
+        await patchLead(active.id, {
+          arLoc: edit.location,
+          enLoc: edit.location,
+          area: edit.area,
+          arFinish: edit.finishing,
+          enFinish: edit.finishing,
+          assignedUserId: edit.assignedUserId || null,
+          campaignId: edit.campaignId || null,
+          source: edit.source || null,
+          unitId: edit.unitId || null,
+          followUp: edit.followUp || undefined,
         });
+        onToast(t('تم تحديث فرصة البيع', 'Opportunity updated'));
+      } else if (kind === 'stage') {
+        await stageLead(active.id, { status: stageStatus });
         onToast(t('تم تحديث المرحلة', 'Stage updated'));
+      } else if (kind === 'lost') {
+        if (!lostReason.trim()) {
+          setErrors({ lostReason: t('سبب عدم التعاقد مطلوب', 'A reason is required') });
+          setBusy(false);
+          return;
+        }
+        await stageLead(active.id, { status: 'lost', lostReason: lostReason.trim() });
+        onToast(t('تم إغلاق الفرصة دون تعاقد', 'Opportunity closed without a contract'));
       } else if (kind === 'archive') {
         await archiveLead(active.id);
-        onToast(t('تمت أرشفة الاستفسار', 'Lead archived'));
+        onToast(t('تمت أرشفة فرصة البيع', 'Opportunity archived'));
       } else if (kind === 'prelim') {
         if (!managerUserId) {
           setErrors({ managerUserId: t('مدير المشروع مطلوب', 'Project manager is required') });
@@ -299,33 +311,24 @@ export function LeadsPanel({
         onProjectsChanged();
       } else if (kind === 'contract') {
         if (!active.customer_id || !active.preliminary_project_id || !confirmAck) {
-          setErrors({
-            form: t('اربط عميلاً، أنشئ مشروعاً تمهيدياً، ثم أكّد التحويل.', 'Link a customer, initialize a project, then confirm conversion.'),
-          });
+          setErrors({ form: t('اربط عميلاً وأنشئ مشروعاً تمهيدياً ثم أكّد التعاقد.', 'Link a customer, create a preliminary project, then confirm the contract.') });
           setBusy(false);
           return;
         }
         await confirmLeadContract(active.id);
-        onToast(t('تم تأكيد العقد', 'Contract confirmed'));
+        onToast(t('تم تأكيد التعاقد', 'Contract confirmed'));
         onProjectsChanged();
       } else if (kind === 'follow') {
-        const parsed = validateForm(
-          z.object({
-            date: requiredText(t('التاريخ مطلوب', 'Date is required')),
-            note: requiredText(t('الملاحظة مطلوبة', 'Note is required')),
-          }),
-          { date: followDate, note: followNote }
-        );
-        if (parsed.errors) {
-          setErrors(parsed.errors);
+        if (!followDate || !followNote.trim()) {
+          setErrors({ date: t('التاريخ والملاحظة مطلوبان', 'Date and note are required') });
           setBusy(false);
           return;
         }
-        await scheduleLeadFollowUp(active.id, parsed.data);
+        await scheduleLeadFollowUp(active.id, { date: followDate, note: followNote.trim(), time: followTime || undefined, channel: followChannel });
         onToast(t('تم جدولة المتابعة', 'Follow-up scheduled'));
       } else if (kind === 'survey') {
         if (!active.preliminary_project_id && !active.converted_project_id) {
-          setErrors({ form: t('أنشئ مشروعاً تمهيدياً قبل المعاينة', 'Initialize a preliminary project before a survey') });
+          setErrors({ form: t('أنشئ مشروعاً تمهيدياً قبل طلب المعاينة', 'Create a preliminary project before requesting a survey') });
           setBusy(false);
           return;
         }
@@ -336,14 +339,6 @@ export function LeadsPanel({
         }
         await requestLeadSurvey(active.id, { scheduledAt: new Date(surveyAt).toISOString(), notes: surveyNotes || undefined });
         onToast(t('تم طلب المعاينة', 'Survey requested'));
-      } else if (kind === 'drawings') {
-        if (!drawingTypes.length) {
-          setErrors({ types: t('اختر نوع رسم واحد على الأقل', 'Pick at least one drawing type') });
-          setBusy(false);
-          return;
-        }
-        await sendDrawingRequest(active.code, drawingTypes);
-        onToast(t('تم إرسال طلب الرسومات', 'Drawing request sent'));
       }
       close();
       await load();
@@ -354,303 +349,332 @@ export function LeadsPanel({
     }
   };
 
-  const dialogTitle =
-    kind === 'edit'
-      ? t('تعديل الاستفسار', 'Edit inquiry')
-      : kind === 'stage'
-        ? t('تغيير المرحلة', 'Change stage')
-        : kind === 'archive'
-          ? t('أرشفة الاستفسار', 'Archive inquiry')
-          : kind === 'prelim'
-            ? t('مشروع تمهيدي', 'Preliminary project')
-            : kind === 'contract'
-              ? t('تأكيد العقد', 'Confirm contract')
-              : kind === 'follow'
-                ? t('متابعة جديدة', 'Schedule follow-up')
-                : kind === 'survey'
-                  ? t('طلب معاينة', 'Request survey')
-                  : kind === 'drawings'
-                    ? t('طلب رسومات', 'Drawing request')
-                    : '';
+  const actionsFor = (row: CrmLead) => (
+    <ActionMenu label={t('إجراءات', 'Actions')}>
+      <ActionMenuItem onClick={() => void open(row, 'detail')}>{t('عرض فرصة البيع', 'Open opportunity')}</ActionMenuItem>
+      {can('leads.update') ? <ActionMenuItem onClick={() => void open(row, 'edit')}>{t('تعديل فرصة البيع', 'Edit opportunity')}</ActionMenuItem> : null}
+      {can('leads.update') && row.status !== 'contracted' && row.status !== 'lost' ? (
+        <ActionMenuItem onClick={() => void open(row, 'stage')}>{t('تغيير مرحلة فرصة البيع', 'Change opportunity stage')}</ActionMenuItem>
+      ) : null}
+      {can('leads.follow_up') ? <ActionMenuItem onClick={() => void open(row, 'follow')}>{t('جدولة متابعة', 'Schedule follow-up')}</ActionMenuItem> : null}
+      {can('leads.update') ? <ActionMenuItem onClick={() => void open(row, 'survey')}>{t('طلب معاينة', 'Request survey')}</ActionMenuItem> : null}
+      {can('projects.create') && row.status !== 'contracted' && !row.preliminary_project_id && !row.converted_project_id ? (
+        <ActionMenuItem onClick={() => void open(row, 'prelim')}>{t('إنشاء مشروع تمهيدي', 'Create preliminary project')}</ActionMenuItem>
+      ) : null}
+      {(row.preliminary_project_code || row.converted_project_code) && onOpenProject ? (
+        <ActionMenuItem onClick={() => onOpenProject(row.converted_project_code || row.preliminary_project_code || '')}>
+          {t('عرض المشروع المرتبط', 'View related project')}
+        </ActionMenuItem>
+      ) : null}
+      {can('leads.convert') && row.status !== 'contracted' ? (
+        <ActionMenuItem onClick={() => void open(row, 'contract')}>{t('تأكيد التعاقد', 'Confirm contract')}</ActionMenuItem>
+      ) : null}
+      {can('leads.update') && row.status !== 'contracted' && row.status !== 'lost' ? (
+        <ActionMenuItem onClick={() => void open(row, 'lost')}>{t('إغلاق الفرصة دون تعاقد', 'Close opportunity without contract')}</ActionMenuItem>
+      ) : null}
+      {can('leads.archive') ? <ActionMenuItem danger onClick={() => void open(row, 'archive')}>{t('أرشفة فرصة البيع', 'Archive opportunity')}</ActionMenuItem> : null}
+    </ActionMenu>
+  );
 
   return (
-    <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
-      <Section title={t('الاستفسارات', 'Leads')}>
-        <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا استفسارات', 'No leads')}>
-          <DataTable
-            empty={t('لا استفسارات', 'No leads')}
-            rowKey={(row) => row.id}
-            rows={rows}
-            columns={[
-              { key: 'code', header: t('الكود', 'Code') },
-              {
-                key: 'name',
-                header: t('العميل', 'Name'),
-                render: (row) => (lang === 'ar' ? row.ar_name : row.en_name),
-              },
-              {
-                key: 'status',
-                header: t('المرحلة', 'Stage'),
-                render: (row) => stageLabel(row.status, lang),
-              },
-              {
-                key: 'project',
-                header: t('المشروع', 'Project'),
-                render: (row) =>
-                  row.converted_project_code ||
-                  row.preliminary_project_code ||
-                  (row.converted_project_id
-                    ? t('متعاقد', 'Contracted')
-                    : row.preliminary_project_id
-                      ? t('تمهيدي', 'Preliminary')
-                      : '—'),
-              },
-              {
-                key: 'actions',
-                header: t('إجراءات', 'Actions'),
-                render: (row) => (
-                  <Cluster>
-                    {can('leads.update') ? (
-                      <Button size="sm" variant="outline" onClick={() => open(row, 'edit')}>
-                        {t('تعديل', 'Edit')}
-                      </Button>
-                    ) : null}
-                    {can('leads.update') && row.status !== 'contracted' ? (
-                      <Button size="sm" variant="ghost" onClick={() => open(row, 'stage')}>
-                        {t('مرحلة', 'Stage')}
-                      </Button>
-                    ) : null}
-                    {can('leads.follow_up') ? (
-                      <Button size="sm" variant="ghost" onClick={() => open(row, 'follow')}>
-                        {t('متابعة', 'Follow-up')}
-                      </Button>
-                    ) : null}
-                    {can('projects.create') && row.status !== 'contracted' ? (
-                      <Button size="sm" variant="outline" onClick={() => open(row, 'prelim')}>
-                        {t('تمهيدي', 'Prelim.')}
-                      </Button>
-                    ) : null}
-                    {can('leads.convert') && row.status !== 'contracted' ? (
-                      <Button size="sm" onClick={() => open(row, 'contract')}>
-                        {t('عقد', 'Contract')}
-                      </Button>
-                    ) : null}
-                    {can('leads.archive') ? (
-                      <Button size="sm" variant="ghost" onClick={() => open(row, 'archive')}>
-                        {t('أرشفة', 'Archive')}
-                      </Button>
-                    ) : null}
-                  </Cluster>
-                ),
-              },
-            ]}
-          />
-        </ListState>
-        <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
-      </Section>
-
-      {can('leads.create') ? (
-        <Section title={t('استفسار جديد', 'New inquiry')}>
-          <FieldErrorsProvider errors={errors}>
-            <form className="flex flex-col gap-3" onSubmit={(event) => void submitCreate(event)} noValidate>
-              <TextField
-                name="fullName"
-                required
-                label={t('الاسم', 'Name')}
-                value={form.fullName}
-                onChange={(event) => setForm({ ...form, fullName: event.target.value })}
-              />
-              <TextField
-                name="phone"
-                required
-                dir="ltr"
-                label={t('الهاتف', 'Phone')}
-                value={form.phone}
-                onChange={(event) => setForm({ ...form, phone: event.target.value })}
-              />
-              <TextField
-                name="arLoc"
-                required
-                label={t('الموقع (عربي)', 'Location (Arabic)')}
-                value={form.arLoc}
-                onChange={(event) => setForm({ ...form, arLoc: event.target.value })}
-              />
-              <TextField
-                name="enLoc"
-                required
-                label={t('الموقع (إنجليزي)', 'Location (English)')}
-                value={form.enLoc}
-                onChange={(event) => setForm({ ...form, enLoc: event.target.value })}
-              />
-              <TextField
-                name="area"
-                required
-                dir="ltr"
-                label={t('المساحة م²', 'Area m²')}
-                hint={t('أدخل المساحة الفعلية. لا توجد قيمة افتراضية.', 'Enter the measured area. There is no default.')}
-                value={form.area}
-                onChange={(event) => setForm({ ...form, area: event.target.value })}
-              />
-              <TextField
-                name="arFinish"
-                required
-                label={t('التشطيب (عربي)', 'Finishing (Arabic)')}
-                value={form.arFinish}
-                onChange={(event) => setForm({ ...form, arFinish: event.target.value })}
-              />
-              <TextField
-                name="enFinish"
-                required
-                label={t('التشطيب (إنجليزي)', 'Finishing (English)')}
-                value={form.enFinish}
-                onChange={(event) => setForm({ ...form, enFinish: event.target.value })}
-              />
-              {sources.length ? (
-                <SelectField
-                  name="source"
-                  label={t('المصدر', 'Source')}
-                  value={form.source}
-                  options={sources}
-                  placeholder={t('اختياري', 'Optional')}
-                  onChange={(event) => setForm({ ...form, source: event.target.value })}
-                />
-              ) : null}
-              <SelectField
-                name="customerId"
-                label={t('عميل قائم', 'Existing customer')}
-                value={form.customerId}
-                placeholder={t('إنشاء عميل من الاسم والهاتف', 'Create from name and phone')}
-                options={customers.map((item) => ({ value: item.id, label: `${item.code} — ${item.fullName}` }))}
-                onChange={(event) => setForm({ ...form, customerId: event.target.value })}
-              />
-              {can('leads.update') ? (
-                <AssigneeField
-                  name="assignedUserId"
-                  label={t('المسؤول', 'Assignee')}
-                  value={form.assignedUserId}
-                  onChange={(value) => setForm({ ...form, assignedUserId: value })}
-                  assignees={assignees}
-                  lang={lang}
-                />
-              ) : null}
-              {campaigns.length ? (
-                <SelectField
-                  name="campaignId"
-                  label={t('الحملة', 'Campaign')}
-                  value={form.campaignId}
-                  placeholder={t('اختياري', 'Optional')}
-                  options={campaigns.map((item) => ({ value: item.id, label: `${item.code} — ${item.name}` }))}
-                  onChange={(event) => setForm({ ...form, campaignId: event.target.value })}
-                />
-              ) : null}
-              {units.length ? (
-                <SelectField
-                  name="unitId"
-                  label={t('الوحدة', 'Unit')}
-                  value={form.unitId}
-                  placeholder={t('اختياري', 'Optional')}
-                  options={units.map((item) => ({
-                    value: item.id,
-                    label: `${item.customer_code || item.customer_id} — ${item.unit_type}`,
-                  }))}
-                  onChange={(event) => setForm({ ...form, unitId: event.target.value })}
-                />
-              ) : null}
-              <TextField
-                name="followUp"
-                type="date"
-                label={t('متابعة أولى', 'First follow-up')}
-                value={form.followUp}
-                onChange={(event) => setForm({ ...form, followUp: event.target.value })}
-              />
-              <TextAreaField
-                name="notes"
-                rows={3}
-                label={t('ملاحظات', 'Notes')}
-                value={form.notes}
-                onChange={(event) => setForm({ ...form, notes: event.target.value })}
-              />
-              <Button type="submit" disabled={busy}>
-                {t('حفظ', 'Save')}
+    <Stack>
+      <PageIntro
+        title={t('فرص المبيعات', 'Sales opportunities')}
+        description={t(
+          'كل فرصة تمثل طلباً محتملاً من عميل جديد أو قائم. يمكن للعميل أن يكون لديه أكثر من فرصة.',
+          'Each opportunity is a potential request from a new or existing customer. One customer may have several opportunities.'
+        )}
+        actions={
+          <Cluster>
+            <Button size="sm" variant={view === 'table' ? 'primary' : 'outline'} onClick={() => setView('table')}>
+              {t('جدول', 'Table')}
+            </Button>
+            <Button size="sm" variant={view === 'pipeline' ? 'primary' : 'outline'} onClick={() => setView('pipeline')}>
+              {t('المسار', 'Pipeline')}
+            </Button>
+            {can('leads.create') ? (
+              <Button
+                onClick={() => {
+                  setForm({ ...emptyForm, customerId: presetCustomerId || '' });
+                  setCreateOpen(true);
+                }}
+              >
+                {t('إضافة فرصة بيع', 'Add sales opportunity')}
               </Button>
-            </form>
-          </FieldErrorsProvider>
-        </Section>
-      ) : null}
+            ) : null}
+          </Cluster>
+        }
+      />
+      <ComboboxField
+        label={t('المرحلة', 'Stage')}
+        value={statusFilter}
+        onChange={(value) => {
+          setStatusFilter(value);
+          setOffset(0);
+        }}
+        options={STAGE_OPTIONS.map((item) => ({ value: item.value, label: lang === 'ar' ? item.ar : item.en }))}
+        placeholder={t('كل المراحل', 'All stages')}
+        searchPlaceholder={t('بحث', 'Search')}
+        emptyText={t('لا نتائج', 'No matches')}
+      />
 
-      <Dialog
-        open={Boolean(kind && active)}
-        onClose={close}
-        title={dialogTitle}
+      {view === 'pipeline' ? (
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {STAGE_OPTIONS.map((stage) => (
+            <Surface key={stage.value} padding="sm">
+              <p className="font-label text-label-sm text-on-surface-variant">{lang === 'ar' ? stage.ar : stage.en}</p>
+              <div className="mt-2 flex flex-col gap-2">
+                {pipeline
+                  .filter((item) => item.status === stage.value)
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="rounded border border-outline-variant p-2 text-start"
+                      onClick={() => void open(item, 'detail')}
+                    >
+                      <p className="font-label text-label-sm">{item.code}</p>
+                      <p className="font-body text-body-sm">{lang === 'ar' ? item.ar_name : item.en_name}</p>
+                    </button>
+                  ))}
+              </div>
+            </Surface>
+          ))}
+        </div>
+      ) : (
+        <>
+          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')}>
+            <DataTable
+              empty={t('لا فرص بيع', 'No sales opportunities')}
+              rowKey={(row) => row.id}
+              rows={rows}
+              columns={[
+                { key: 'code', header: t('الكود', 'Code') },
+                { key: 'name', header: t('العميل', 'Customer'), render: (row) => (lang === 'ar' ? row.ar_name : row.en_name) },
+                { key: 'unit', header: t('الوحدة', 'Unit'), render: (row) => row.unit_id || '—' },
+                { key: 'service', header: t('الخدمة المطلوبة', 'Requested service'), render: (row) => (lang === 'ar' ? row.ar_finish : row.en_finish) },
+                {
+                  key: 'status',
+                  header: t('المرحلة', 'Stage'),
+                  render: (row) => <StatusBadge>{stageLabel(row.status, lang)}</StatusBadge>,
+                },
+                { key: 'source', header: t('المصدر / الحملة', 'Source / campaign'), render: (row) => row.source || '—' },
+                { key: 'follow', header: t('المتابعة التالية', 'Next follow-up'), render: (row) => row.follow_up?.slice(0, 10) || '—' },
+                {
+                  key: 'project',
+                  header: t('المشروع', 'Project'),
+                  render: (row) => row.converted_project_code || row.preliminary_project_code || '—',
+                },
+                { key: 'actions', header: t('إجراءات', 'Actions'), render: actionsFor },
+              ]}
+            />
+          </ListState>
+          <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+        </>
+      )}
+
+      <Drawer
+        open={createOpen}
+        onClose={() => {
+          if (!confirmDiscard(JSON.stringify(form) !== JSON.stringify({ ...emptyForm, customerId: presetCustomerId || '' }), t)) return;
+          setCreateOpen(false);
+        }}
+        wide
+        title={t('إضافة فرصة بيع', 'Add sales opportunity')}
         closeLabel={t('إغلاق', 'Close')}
         footer={
           <>
-            <Button variant="outline" onClick={close}>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
               {t('إلغاء', 'Cancel')}
             </Button>
-            <Button disabled={busy} onClick={() => void runAction()}>
-              {kind === 'contract' ? t('تأكيد التحويل التجاري', 'Confirm commercial conversion') : t('حفظ', 'Save')}
+            <Button disabled={busy} onClick={() => void submitCreate()}>
+              {busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')}
             </Button>
           </>
         }
       >
-        {active && kind === 'edit' ? (
-          <FieldErrorsProvider errors={errors}>
-            <Stack>
-              <TextField name="arLoc" required label={t('الموقع (عربي)', 'Location (Arabic)')} value={edit.arLoc} onChange={(event) => setEdit({ ...edit, arLoc: event.target.value })} />
-              <TextField name="enLoc" required label={t('الموقع (إنجليزي)', 'Location (English)')} value={edit.enLoc} onChange={(event) => setEdit({ ...edit, enLoc: event.target.value })} />
-              <TextField name="area" required dir="ltr" label={t('المساحة م²', 'Area m²')} value={edit.area} onChange={(event) => setEdit({ ...edit, area: event.target.value })} />
-              <TextField name="arFinish" required label={t('التشطيب (عربي)', 'Finishing (Arabic)')} value={edit.arFinish} onChange={(event) => setEdit({ ...edit, arFinish: event.target.value })} />
-              <TextField name="enFinish" required label={t('التشطيب (إنجليزي)', 'Finishing (English)')} value={edit.enFinish} onChange={(event) => setEdit({ ...edit, enFinish: event.target.value })} />
-              <AssigneeField name="assignedUserId" label={t('المسؤول', 'Assignee')} value={edit.assignedUserId} onChange={(value) => setEdit({ ...edit, assignedUserId: value })} assignees={assignees} lang={lang} />
-              <SelectField name="campaignId" label={t('الحملة', 'Campaign')} value={edit.campaignId} placeholder={t('اختياري', 'Optional')} options={campaigns.map((item) => ({ value: item.id, label: item.name }))} onChange={(event) => setEdit({ ...edit, campaignId: event.target.value })} />
-              <TextField name="followUp" type="date" label={t('متابعة', 'Follow-up')} value={edit.followUp} onChange={(event) => setEdit({ ...edit, followUp: event.target.value })} />
-            </Stack>
-          </FieldErrorsProvider>
-        ) : null}
-
-        {active && kind === 'stage' ? (
-          <Stack>
-            <SelectField
-              label={t('المرحلة', 'Stage')}
-              value={stageStatus}
-              options={STAGE_OPTIONS.filter((item) => item.value !== 'contracted').map((item) => ({
-                value: item.value,
-                label: lang === 'ar' ? item.ar : item.en,
-              }))}
-              onChange={(event) => setStageStatus(event.target.value)}
+        <FieldErrorsProvider errors={errors}>
+          <div className="grid gap-4 md:grid-cols-2">
+            <ComboboxField
+              name="customerId"
+              required
+              label={t('العميل', 'Customer')}
+              value={form.customerId}
+              onChange={(value) => setForm({ ...form, customerId: value, unitId: '' })}
+              options={customers.map((item) => ({ value: item.id, label: `${item.code} — ${item.fullName}`, hint: item.phone }))}
+              placeholder={t('ابحث عن عميل قائم', 'Search for an existing customer')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+              onSearch={searchCustomers}
             />
-            {stageStatus === 'lost' ? (
-              <TextAreaField
+            <ComboboxField
+              name="unitId"
+              label={t('الوحدة', 'Unit')}
+              optionalLabel={optional}
+              value={form.unitId}
+              onChange={(value) => setForm({ ...form, unitId: value })}
+              options={units.map((item) => ({ value: item.id, label: `${item.unit_type} — ${item.address}` }))}
+              placeholder={t('وحدات هذا العميل', 'Units for this customer')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا وحدات لهذا العميل', 'No units for this customer')}
+            />
+            <TextField name="location" required label={t('الموقع', 'Location')} value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} />
+            <NumberField name="area" required label={t('المساحة م²', 'Area m²')} value={form.area} onChange={(value) => setForm({ ...form, area: value })} />
+            <TextField name="finishing" required label={t('الخدمة / التشطيب المطلوب', 'Requested service / finishing')} value={form.finishing} onChange={(event) => setForm({ ...form, finishing: event.target.value })} />
+            <ComboboxField
+              name="source"
+              label={t('مصدر الفرصة', 'Opportunity source')}
+              optionalLabel={optional}
+              value={form.source}
+              onChange={(value) => setForm({ ...form, source: value, campaignId: value === 'campaign' ? form.campaignId : '' })}
+              options={sources}
+              placeholder={t('اختر المصدر', 'Select source')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+            />
+            {form.source === 'campaign' ? (
+              <ComboboxField
+                name="campaignId"
                 required
-                label={t('سبب الضياع', 'Lost reason')}
-                error={errors.lostReason}
-                value={lostReason}
-                onChange={(event) => setLostReason(event.target.value)}
+                label={t('الحملة الإعلانية', 'Advertising campaign')}
+                value={form.campaignId}
+                onChange={(value) => setForm({ ...form, campaignId: value })}
+                options={campaigns.map((item) => ({ value: item.id, label: `${item.name} · ${item.platform || ''}`, hint: item.status }))}
+                placeholder={t('ابحث عن الحملة', 'Search campaigns')}
+                searchPlaceholder={t('بحث', 'Search')}
+                emptyText={t('لا حملات', 'No campaigns')}
+                onSearch={searchCampaigns}
               />
             ) : null}
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {t('التعاقد يتم فقط عبر تأكيد العقد، وليس من تغيير المرحلة.', 'Contracted status is only written by confirm-contract, not stage.')}
+            {can('leads.update') ? (
+              <AssigneeField
+                name="assignedUserId"
+                label={t('موظف المبيعات المسؤول', 'Assigned sales employee')}
+                value={form.assignedUserId}
+                onChange={(value) => setForm({ ...form, assignedUserId: value })}
+                assignees={assignees}
+                lang={lang}
+              />
+            ) : null}
+            <DatePickerField lang={lang} label={t('متابعة أولى', 'First follow-up')} optionalLabel={optional} value={form.followUp} onChange={(value) => setForm({ ...form, followUp: value })} />
+            <div className="md:col-span-2">
+              <TextAreaField name="notes" rows={3} label={t('ملاحظات', 'Notes')} hint={optional} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
+            </div>
+          </div>
+        </FieldErrorsProvider>
+      </Drawer>
+
+      <Drawer
+        open={Boolean(kind && active)}
+        onClose={close}
+        wide
+        title={
+          kind === 'detail'
+            ? t('تفاصيل فرصة البيع', 'Opportunity details')
+            : kind === 'edit'
+              ? t('تعديل فرصة البيع', 'Edit opportunity')
+              : kind === 'stage'
+                ? t('تغيير مرحلة فرصة البيع', 'Change opportunity stage')
+                : kind === 'prelim'
+                  ? t('إنشاء مشروع تمهيدي', 'Create preliminary project')
+                  : kind === 'contract'
+                    ? t('تأكيد التعاقد', 'Confirm contract')
+                    : kind === 'follow'
+                      ? t('جدولة متابعة', 'Schedule follow-up')
+                      : kind === 'survey'
+                        ? t('طلب معاينة', 'Request survey')
+                        : kind === 'lost'
+                          ? t('إغلاق الفرصة دون تعاقد', 'Close without contract')
+                          : t('أرشفة فرصة البيع', 'Archive opportunity')
+        }
+        closeLabel={t('إغلاق', 'Close')}
+        footer={
+          kind === 'detail' ? (
+            <Button variant="outline" onClick={close}>
+              {t('إغلاق', 'Close')}
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={close}>
+                {t('إلغاء', 'Cancel')}
+              </Button>
+              <Button disabled={busy} onClick={() => void runAction()}>
+                {busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')}
+              </Button>
+            </>
+          )
+        }
+      >
+        {active && kind === 'detail' ? (
+          <Stack>
+            <p className="font-body text-body-md">
+              {active.code} · {lang === 'ar' ? active.ar_name : active.en_name}
             </p>
+            <p className="font-body text-body-sm">{stageLabel(active.status, lang)}</p>
+            <p className="font-body text-body-sm">
+              {t('المشروع', 'Project')}: {active.converted_project_code || active.preliminary_project_code || '—'}
+            </p>
+            <h3 className="font-label text-label-md">{t('السجل', 'Timeline')}</h3>
+            {(detail?.history || []).length ? (
+              (detail?.history || []).map((item, index) => {
+                const row = item as Record<string, unknown>;
+                return (
+                  <p key={index} className="font-body text-body-sm">
+                    {String(row.old_status || '—')} → {stageLabel(String(row.new_status || ''), lang)} · {String(row.changed_at || row.occurred_at || '').slice(0, 10)}
+                  </p>
+                );
+              })
+            ) : (
+              <p className="font-body text-body-sm text-on-surface-variant">{t('لا سجل بعد', 'No history yet')}</p>
+            )}
+            <Cluster>
+              {can('leads.follow_up') ? <Button size="sm" onClick={() => void open(active, 'follow')}>{t('جدولة متابعة', 'Schedule follow-up')}</Button> : null}
+              {can('projects.create') && !active.preliminary_project_id && !active.converted_project_id ? (
+                <Button size="sm" variant="outline" onClick={() => void open(active, 'prelim')}>
+                  {t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
+                </Button>
+              ) : null}
+            </Cluster>
           </Stack>
         ) : null}
-
+        {active && kind === 'edit' ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <TextField label={t('الموقع', 'Location')} value={edit.location} onChange={(event) => setEdit({ ...edit, location: event.target.value })} />
+            <NumberField label={t('المساحة م²', 'Area m²')} value={edit.area} onChange={(value) => setEdit({ ...edit, area: value })} />
+            <TextField label={t('التشطيب', 'Finishing')} value={edit.finishing} onChange={(event) => setEdit({ ...edit, finishing: event.target.value })} />
+            <AssigneeField name="assignedUserId" label={t('موظف المبيعات المسؤول', 'Assigned sales employee')} value={edit.assignedUserId} onChange={(value) => setEdit({ ...edit, assignedUserId: value })} assignees={assignees} lang={lang} />
+            <DatePickerField lang={lang} label={t('المتابعة', 'Follow-up')} value={edit.followUp} onChange={(value) => setEdit({ ...edit, followUp: value })} />
+          </div>
+        ) : null}
+        {active && kind === 'stage' ? (
+          <ComboboxField
+            label={t('المرحلة', 'Stage')}
+            value={stageStatus}
+            onChange={setStageStatus}
+            options={STAGE_OPTIONS.filter((item) => item.value !== 'contracted' && item.value !== 'lost').map((item) => ({
+              value: item.value,
+              label: lang === 'ar' ? item.ar : item.en,
+            }))}
+            placeholder={t('اختر المرحلة', 'Select stage')}
+            searchPlaceholder={t('بحث', 'Search')}
+            emptyText={t('لا نتائج', 'No matches')}
+          />
+        ) : null}
+        {active && kind === 'lost' ? (
+          <TextAreaField required label={t('سبب عدم التعاقد', 'Reason for not contracting')} error={errors.lostReason} value={lostReason} onChange={(event) => setLostReason(event.target.value)} />
+        ) : null}
         {active && kind === 'archive' ? (
           <p className="font-body text-body-md">
             {t('سيتم أرشفة', 'This will archive')} {active.code}. {t('لن يُحذف السجل.', 'The record is not deleted.')}
           </p>
         ) : null}
-
         {active && kind === 'prelim' ? (
           <Stack>
             <p className="font-body text-body-sm text-on-surface-variant">
               {t(
-                'ينشئ مشروعاً تمهيدياً للمعاينة والرسومات. لا يحوّل العميل ولا يكتب عقداً.',
-                'Creates a preliminary project for surveys and drawings. It does not convert the customer or confirm a contract.'
+                'المشروع التمهيدي مخصص للمعاينة والرسومات وعروض الأسعار. لا يطلب قيمة عقد أو تكلفة أو ربحاً.',
+                'A preliminary project is for surveys, drawings, and quotations. It does not ask for contract value, cost, or profit.'
               )}
-            </p>
-            <p className="font-body text-body-sm">
-              {lang === 'ar' ? active.ar_name : active.en_name} · {active.code}
             </p>
             <AssigneeField
               name="managerUserId"
@@ -658,53 +682,47 @@ export function LeadsPanel({
               label={t('مدير المشروع', 'Project manager')}
               value={managerUserId}
               onChange={setManagerUserId}
-              assignees={assignees}
+              assignees={managers}
               lang={lang}
-              hint={t('الأسماء تُؤخذ من حساب المستخدم المختار.', 'Names come from the selected user account.')}
             />
-            {errors.managerUserId ? <p className="font-body text-body-sm text-danger">{errors.managerUserId}</p> : null}
           </Stack>
         ) : null}
-
         {active && kind === 'contract' ? (
           <Stack>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {t(
-                'هذا الإجراء يكتب حدث التحويل ويضبط حالة العميل إلى فعلي. لا يمكن التراجع.',
-                'This writes the conversion event and sets the customer to actual. It cannot be undone.'
-              )}
+            <p className="font-body text-body-sm">
+              {t('العميل', 'Customer')}: {active.customer_code || ''} {lang === 'ar' ? active.ar_name : active.en_name}
             </p>
             <p className="font-body text-body-sm">
-              {t('العميل', 'Customer')}:{' '}
-              {active.customer_id
-                ? `${active.customer_code ? `${active.customer_code} — ` : ''}${lang === 'ar' ? active.ar_name : active.en_name}`
-                : t('غير مربوط', 'Not linked')}
+              {t('المشروع التمهيدي', 'Preliminary project')}: {active.preliminary_project_code || t('غير مُنشأ', 'Missing')}
             </p>
-            <p className="font-body text-body-sm">
-              {t('المشروع التمهيدي', 'Preliminary project')}:{' '}
-              {active.preliminary_project_code || active.preliminary_project_id || t('غير مُنشأ', 'Missing')}
-            </p>
-            {!active.customer_id || !active.preliminary_project_id ? (
-              <p className="font-body text-body-sm text-danger">
-                {t('اربط عميلاً وأنشئ مشروعاً تمهيدياً أولاً.', 'Link a customer and initialize a preliminary project first.')}
-              </p>
-            ) : (
-              <label className="flex items-start gap-2 font-body text-body-sm">
-                <input type="checkbox" checked={confirmAck} onChange={(event) => setConfirmAck(event.target.checked)} />
-                {t('أؤكد أن بيانات العقد مكتملة وأريد تسجيل التحويل التجاري.', 'I confirm the contract fields are complete and I want to record the commercial conversion.')}
-              </label>
-            )}
+            <label className="flex items-start gap-2 font-body text-body-sm">
+              <input type="checkbox" checked={confirmAck} onChange={(event) => setConfirmAck(event.target.checked)} />
+              {t('أؤكد اكتمال بيانات التعاقد.', 'I confirm the contract details are complete.')}
+            </label>
             {errors.form ? <p className="font-body text-body-sm text-danger">{errors.form}</p> : null}
           </Stack>
         ) : null}
-
         {active && kind === 'follow' ? (
           <Stack>
-            <TextField name="date" type="date" required label={t('التاريخ', 'Date')} error={errors.date} value={followDate} onChange={(event) => setFollowDate(event.target.value)} />
-            <TextAreaField name="note" required rows={3} label={t('ملاحظة', 'Note')} error={errors.note} value={followNote} onChange={(event) => setFollowNote(event.target.value)} />
+            <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={followDate} onChange={setFollowDate} />
+            <TextField label={t('الوقت', 'Time')} hint={optional} value={followTime} onChange={(event) => setFollowTime(event.target.value)} />
+            <ComboboxField
+              label={t('طريقة التواصل', 'Communication method')}
+              value={followChannel}
+              onChange={setFollowChannel}
+              options={[
+                { value: 'call', label: t('مكالمة', 'Call') },
+                { value: 'visit', label: t('زيارة', 'Visit') },
+                { value: 'whatsapp', label: t('واتساب', 'WhatsApp') },
+                { value: 'email', label: t('بريد', 'Email') },
+              ]}
+              placeholder={t('اختر الطريقة', 'Select method')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+            />
+            <TextAreaField required rows={3} label={t('ملاحظة', 'Note')} value={followNote} onChange={(event) => setFollowNote(event.target.value)} />
           </Stack>
         ) : null}
-
         {active && kind === 'survey' ? (
           <Stack>
             <TextField name="scheduledAt" type="datetime-local" required label={t('موعد المعاينة', 'Survey time')} error={errors.scheduledAt} value={surveyAt} onChange={(event) => setSurveyAt(event.target.value)} />
@@ -712,48 +730,7 @@ export function LeadsPanel({
             {errors.form ? <p className="font-body text-body-sm text-danger">{errors.form}</p> : null}
           </Stack>
         ) : null}
-
-        {active && kind === 'drawings' ? (
-          <Stack>
-            {DRAWING_TYPES.map((item) => {
-              const label = lang === 'ar' ? item.ar : item.en;
-              return (
-                <label key={item.en} className="flex items-center gap-2 font-body text-body-sm">
-                  <input
-                    type="checkbox"
-                    checked={drawingTypes.includes(item.en)}
-                    onChange={(event) =>
-                      setDrawingTypes((current) =>
-                        event.target.checked ? [...current, item.en] : current.filter((value) => value !== item.en)
-                      )
-                    }
-                  />
-                  {label}
-                </label>
-              );
-            })}
-            {errors.types ? <p className="font-body text-body-sm text-danger">{errors.types}</p> : null}
-            <Button size="sm" variant="ghost" onClick={() => open(active, 'survey')}>
-              {t('طلب معاينة بدلاً من ذلك', 'Request a survey instead')}
-            </Button>
-          </Stack>
-        ) : null}
-
-        {active && (kind === 'edit' || kind === 'prelim') ? (
-          <Cluster>
-            {can('drawings.upload') ? (
-              <Button size="sm" variant="ghost" onClick={() => setKind('drawings')}>
-                {t('رسومات', 'Drawings')}
-              </Button>
-            ) : null}
-            {can('leads.update') ? (
-              <Button size="sm" variant="ghost" onClick={() => setKind('survey')}>
-                {t('معاينة', 'Survey')}
-              </Button>
-            ) : null}
-          </Cluster>
-        ) : null}
-      </Dialog>
-    </div>
+      </Drawer>
+    </Stack>
   );
 }

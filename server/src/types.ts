@@ -71,19 +71,23 @@ export interface ProjectItem extends Timestamped {
 }
 
 export interface NewProjectInput {
-  arName: string;
-  enName: string;
-  arClient: string;
-  enClient: string;
-  arPm: string;
-  enPm: string;
+  name?: string;
+  arName?: string;
+  enName?: string;
+  arClient?: string;
+  enClient?: string;
+  arPm?: string;
+  enPm?: string;
   contract?: string | number | null;
   cost?: string | number | null;
   profit?: string | number | null;
   completion?: number;
-  status: ProjectStatus;
+  status?: ProjectStatus;
   deadline?: string | null;
   managerUserId?: string | null;
+  customerId?: string | null;
+  unitId?: string | null;
+  leadId?: string | null;
 }
 
 export type IRStatus = 'pending' | 'approved' | 'comments' | 'rejected';

@@ -46,19 +46,25 @@ const convertSchema = z.object({
 });
 
 const projectSchema = z.object({
-  arName: z.string().min(1),
-  enName: z.string().min(1),
-  arClient: z.string().min(1),
-  enClient: z.string().min(1),
-  arPm: z.string().min(1),
-  enPm: z.string().min(1),
+  arName: z.string().min(1).optional(),
+  enName: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+  arClient: z.string().min(1).optional(),
+  enClient: z.string().min(1).optional(),
+  arPm: z.string().min(1).optional(),
+  enPm: z.string().min(1).optional(),
   contract: z.union([z.string(), z.number()]).optional(),
   cost: z.union([z.string(), z.number()]).optional(),
   profit: z.union([z.string(), z.number()]).optional().nullable(),
   completion: z.number().min(0).max(100).optional(),
-  status: z.enum(['onTrack', 'delayed', 'atRisk']),
+  status: z.enum(['onTrack', 'delayed', 'atRisk']).optional(),
   deadline: z.string().min(1).optional().nullable(),
-  managerUserId: z.string().uuid().optional().nullable(),
+  managerUserId: z.string().uuid(),
+  customerId: z.string().uuid().optional(),
+  unitId: z.string().uuid().optional().nullable(),
+  leadId: z.string().optional().nullable(),
+}).refine((value) => Boolean(value.customerId || value.leadId), {
+  message: 'customerId or leadId is required',
 });
 
 const checklistSchema = z.object({

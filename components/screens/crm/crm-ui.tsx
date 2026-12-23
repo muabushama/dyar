@@ -4,10 +4,11 @@ import type { ReactNode } from 'react';
 import {
   Button,
   Cluster,
+  ComboboxField,
   EmptyState,
   ErrorState,
-  SelectField,
   Skeleton,
+  type ComboboxOption,
   type SelectOption,
 } from '@/components/ui';
 import type { CrmAssignee, CrmLookup } from '@/lib/crm-api';
@@ -28,11 +29,11 @@ export function later(run: () => void): () => void {
 }
 
 export const STAGE_OPTIONS: Array<{ value: string; ar: string; en: string }> = [
-  { value: 'new', ar: 'جديد', en: 'New' },
-  { value: 'visit', ar: 'زيارة', en: 'Visit' },
-  { value: 'drawings', ar: 'رسومات', en: 'Drawings' },
-  { value: 'negotiation', ar: 'تفاوض', en: 'Negotiation' },
-  { value: 'lost', ar: 'ضائع', en: 'Lost' },
+  { value: 'new', ar: 'طلب جديد', en: 'New request' },
+  { value: 'visit', ar: 'جاري التواصل والمتابعة / المعاينة', en: 'Contact and site visit' },
+  { value: 'drawings', ar: 'إعداد الرسومات والمواصفات', en: 'Drawings and specifications' },
+  { value: 'negotiation', ar: 'إعداد عرض السعر والتفاوض', en: 'Quotation and negotiation' },
+  { value: 'lost', ar: 'لم يتم التعاقد', en: 'Not contracted' },
   { value: 'contracted', ar: 'متعاقد', en: 'Contracted' },
 ];
 
@@ -58,6 +59,7 @@ export function followUpStateLabel(state: string, lang: Lang): string {
 const CUSTOMER_LIFECYCLES: Array<{ value: string; ar: string; en: string }> = [
   { value: 'potential', ar: 'محتمل', en: 'Potential' },
   { value: 'actual', ar: 'فعلي', en: 'Actual' },
+  { value: 'not_converted', ar: 'غير محوّل', en: 'Not converted' },
 ];
 
 export function customerLifecycleLabel(status: string, lang: Lang): string {
@@ -75,10 +77,20 @@ export function lookupOptions(lookups: CrmLookup[], category: string, lang: Lang
     }));
 }
 
-export function assigneeOptions(items: CrmAssignee[], lang: Lang): SelectOption[] {
+export function lookupCombobox(lookups: CrmLookup[], category: string, lang: Lang): ComboboxOption[] {
+  return lookupOptions(lookups, category, lang);
+}
+
+export function assigneeOptions(items: CrmAssignee[], lang: Lang): ComboboxOption[] {
   return items.map((item) => ({
     value: item.id,
     label: lang === 'ar' ? item.arName : item.enName,
+    hint: [
+      lang === 'ar' ? item.departmentAr : item.departmentEn,
+      lang === 'ar' ? item.roleAr : item.roleEn,
+    ]
+      .filter(Boolean)
+      .join(' · '),
   }));
 }
 
@@ -170,20 +182,48 @@ export function AssigneeField({
   if (assignees.length === 0) {
     return (
       <p className="font-body text-body-sm text-on-surface-variant">
-        {t('لا يوجد مستخدمون يمكن إسنادهم في نطاقك.', 'No assignable users in your CRM scope.')}
+        {t('لا يوجد موظفون مؤهلون في نطاق صلاحياتك.', 'No eligible employees are available in your scope.')}
       </p>
     );
   }
   return (
-    <SelectField
+    <ComboboxField
       name={name}
       label={label}
       required={required}
+      optionalLabel={required ? undefined : t('اختياري', 'Optional')}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={t('اختر المسؤول', 'Select assignee')}
+      onChange={onChange}
+      placeholder={t('ابحث واختر الموظف', 'Search and select an employee')}
+      searchPlaceholder={t('بحث بالاسم أو القسم', 'Search by name or department')}
+      emptyText={t('لا نتائج', 'No matches')}
       hint={hint}
       options={assigneeOptions(assignees, lang)}
     />
   );
+}
+
+export function PageIntro({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="font-headline text-title-lg text-primary">{title}</h2>
+        <p className="mt-1 font-body text-body-sm text-on-surface-variant">{description}</p>
+      </div>
+      {actions}
+    </div>
+  );
+}
+
+export function confirmDiscard(dirty: boolean, t: Translate): boolean {
+  if (!dirty) return true;
+  return window.confirm(t('هناك تغييرات غير محفوظة. هل تريد الإغلاق؟', 'You have unsaved changes. Close anyway?'));
 }

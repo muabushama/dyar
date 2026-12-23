@@ -427,46 +427,50 @@ function optionalMoney(value: unknown): string | null {
 }
 
 export async function createProject(input: NewProjectInput): Promise<DyarErpState> {
-  requireUnrestrictedResources(currentUser());
-  const contract = optionalMoney(input.contract);
-  const cost = optionalMoney(input.cost);
-  const completion = Math.min(100, Math.max(0, Math.round(input.completion ?? 0)));
+  const user = currentUser();
+  if (input.leadId) {
+    const { initializeProject } = await import('./crm-leads.js');
+    if (!input.managerUserId) throw badRequest('managerUserId is required');
+    await initializeProject(String(input.leadId), { managerUserId: input.managerUserId }, user);
+    return getState();
+  }
+  if (!input.customerId) throw badRequest('customerId is required');
+  if (!input.managerUserId) throw badRequest('managerUserId is required');
   await withTransaction(async (client) => {
-    let arPm = input.arPm.trim();
-    let enPm = input.enPm.trim();
-    let managerUserId: string | null = input.managerUserId || null;
-    if (managerUserId) {
-      const manager = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean }>(
-        `select id::text, ar_name, en_name, is_active from public.users where id = $1::uuid`,
-        [managerUserId]
+    const customer = await client.query<{ id: string; full_name: string; assigned_user_id: string | null }>(
+      `select id::text, full_name, assigned_user_id::text from public.customers where id = $1::uuid and archived_at is null`,
+      [input.customerId]
+    );
+    if (!customer.rows[0]) throw badRequest('customerId must be an existing customer');
+    const { assertAssignedVisible } = await import('../auth/crm-access.js');
+    await assertAssignedVisible(client, user, customer.rows[0].assigned_user_id);
+    let unitId: string | null = input.unitId || null;
+    let unitLabel = '';
+    if (unitId) {
+      const unit = await client.query<{ id: string; address: string; unit_type: string; customer_id: string }>(
+        `select id::text, address, unit_type, customer_id::text from public.units where id = $1::uuid and archived_at is null`,
+        [unitId]
       );
-      const row = manager.rows[0];
-      if (!row || !row.is_active) throw badRequest('managerUserId must be an active user');
-      managerUserId = row.id;
-      arPm = row.ar_name;
-      enPm = row.en_name;
+      if (!unit.rows[0] || unit.rows[0].customer_id !== customer.rows[0].id) {
+        throw badRequest('unitId must belong to the selected customer');
+      }
+      unitLabel = `${unit.rows[0].unit_type} — ${unit.rows[0].address}`;
     }
+    const manager = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean; is_root: boolean; is_synthetic: boolean }>(
+      `select id::text, ar_name, en_name, is_active, is_root, is_synthetic from public.users where id = $1::uuid`,
+      [input.managerUserId]
+    );
+    const row = manager.rows[0];
+    if (!row || !row.is_active || row.is_root || row.is_synthetic) throw badRequest('managerUserId must be an eligible active employee');
+    const name = (input.name || input.arName || input.enName || unitLabel || customer.rows[0].full_name).trim();
     const code = await nextCode(client, 'projects');
     await client.query(
       `insert into public.projects (
         code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
-        contract, cost, profit, completion, status, deadline, commercial_status, manager_user_id
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,null,$10,$11,$12,'preliminary',$13::uuid)`,
-      [
-        code,
-        input.arName.trim(),
-        input.enName.trim(),
-        input.arClient.trim(),
-        input.enClient.trim(),
-        arPm,
-        enPm,
-        contract,
-        cost,
-        completion,
-        input.status,
-        input.deadline || null,
-        managerUserId,
-      ]
+        contract, cost, profit, completion, status, deadline, commercial_status, manager_user_id,
+        customer_id, unit_id, lead_id
+      ) values ($1,$2,$2,$3,$3,$4,$5,null,null,null,0,'onTrack',null,'preliminary',$6::uuid,$7::uuid,$8::uuid,null)`,
+      [code, name, customer.rows[0].full_name, row.ar_name, row.en_name, row.id, customer.rows[0].id, unitId]
     );
     const notif = await nextCode(client, 'notifications');
     await client.query(
@@ -474,8 +478,8 @@ export async function createProject(input: NewProjectInput): Promise<DyarErpStat
        values ($1,$2,$3,'الآن','just now','projects', false)`,
       [
         notif,
-        `تم إنشاء مشروع تمهيدي ${code} — ${input.arName.trim()}`,
-        `Preliminary project created ${code} — ${input.enName.trim()}`,
+        `تم إنشاء مشروع تمهيدي ${code} — ${name}`,
+        `Preliminary project created ${code} — ${name}`,
       ]
     );
   });

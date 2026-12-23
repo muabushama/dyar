@@ -6,6 +6,7 @@ import { asyncRoute } from '../middleware/auth.js';
 import * as analytics from '../services/crm-analytics.js';
 import * as campaigns from '../services/crm-campaigns.js';
 import * as leads from '../services/crm-leads.js';
+import * as overview from '../services/crm-overview.js';
 import * as crm from '../services/crm.js';
 
 const router = Router();
@@ -69,6 +70,12 @@ router.get(
   })
 );
 router.get(
+  '/customers/:id/profile',
+  asyncRoute(async (req, res) => {
+    res.json(await crm.getCustomerProfile(String(req.params.id)));
+  })
+);
+router.get(
   '/customers/:id',
   asyncRoute(async (req, res) => {
     res.json(await crm.getCustomer(String(req.params.id)));
@@ -85,6 +92,7 @@ router.post(
         email: z.string().email().optional().nullable(),
         customerType: z.string().optional().nullable(),
         source: z.string().optional().nullable(),
+        campaignId: z.string().uuid().optional().nullable(),
         notes: z.string().optional().nullable(),
         assignedUserId: z.string().uuid().optional().nullable(),
         acknowledgeDuplicates: z.boolean().optional(),
@@ -257,7 +265,15 @@ router.post(
 router.post(
   '/leads/:id/follow-ups',
   asyncRoute(async (req, res) => {
-    const body = z.object({ date: z.string().min(1), note: z.string().min(1) }).parse(req.body);
+    const body = z
+      .object({
+        date: z.string().min(1),
+        note: z.string().min(1),
+        time: z.string().optional(),
+        channel: z.string().optional(),
+        assignedUserId: z.string().uuid().optional(),
+      })
+      .parse(req.body);
     res.status(201).json(await leads.scheduleFollowUp(String(req.params.id), body));
   })
 );
@@ -343,6 +359,12 @@ router.get(
   })
 );
 router.get(
+  '/campaigns/:id/performance',
+  asyncRoute(async (req, res) => {
+    res.json(await campaigns.getCampaignPerformance(String(req.params.id), q(req)));
+  })
+);
+router.get(
   '/campaigns/:id',
   asyncRoute(async (req, res) => {
     res.json(await campaigns.getCampaign(String(req.params.id)));
@@ -359,6 +381,7 @@ router.post(
         endsOn: z.string().optional().nullable(),
         status: z.string().optional(),
         notes: z.string().optional().nullable(),
+        description: z.string().optional().nullable(),
         ownerUserId: z.string().uuid().optional().nullable(),
         budgetAmount: z.string().optional().nullable(),
         actualSpend: z.string().optional().nullable(),
@@ -380,6 +403,12 @@ router.post(
   })
 );
 
+router.get(
+  '/overview',
+  asyncRoute(async (_req, res) => {
+    res.json(await overview.crmOverview());
+  })
+);
 router.get(
   '/analytics',
   asyncRoute(async (req, res) => {

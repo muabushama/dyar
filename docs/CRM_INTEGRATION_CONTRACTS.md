@@ -9,6 +9,8 @@ Phase 3 does not implement engineering, procurement, inventory, or accounting mo
 - It does not set lead `contracted` or customer `actual`.
 - Site surveys, drawing requests, BOQ, and quotations attach to that project before any contract.
 - `POST /api/projects` also inserts `commercial_status = preliminary` and stores `profit` as null. Client profit and `commercial_status = contracted` are rejected. Contracted status is only written by `confirm-contract`.
+- Project creation requires `customerId` and `managerUserId`. Optional `unitId` must belong to that customer. Optional `leadId` reuses `initialize-project`. Typed customer names are not accepted as a substitute for those relationships.
+- Customer acquisition stores `customers.campaign_id` when the source is an advertising campaign. Later opportunity campaigns do not overwrite the original customer attribution.
 
 ## Confirmed contract
 

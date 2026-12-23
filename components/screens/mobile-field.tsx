@@ -12,7 +12,7 @@ import {
   Package,
   Smartphone,
 } from 'lucide-react';
-import { Button, SelectField } from '@/components/ui';
+import { Button, ComboboxField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { DyarLogo } from '../dyar-logo';
 import { UnavailableNote } from './gated';
@@ -63,14 +63,17 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
     state.projects.find((project) => project.id === selectedProjectId) || state.projects[0];
 
   const projectSelect = (
-    <SelectField
+    <ComboboxField
       label={lang === 'ar' ? 'المشروع / الموقع' : 'Project / Site'}
       value={selectedProject?.id || ''}
-      onChange={(e) => setSelectedProjectId(e.target.value)}
+      onChange={setSelectedProjectId}
       options={state.projects.map((project) => ({
         value: project.id,
         label: `${project.id} — ${lang === 'ar' ? project.arName : project.enName}`,
       }))}
+      placeholder={lang === 'ar' ? 'ابحث عن مشروع' : 'Search projects'}
+      searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+      emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
     />
   );
   const engineerLabel = session

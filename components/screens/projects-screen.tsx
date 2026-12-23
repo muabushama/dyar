@@ -1,29 +1,41 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
 import {
   Button,
   Cluster,
+  ComboboxField,
   Dialog,
+  Drawer,
   EmptyState,
   ErrorState,
   FieldErrorsProvider,
   Page,
-  Section,
-  SelectField,
   Skeleton,
   Stack,
   Surface,
   TextField,
   validateForm,
 } from '@/components/ui';
-import { createPreliminaryProject, listAssignees, listProjects, type CrmAssignee, type CrmProject } from '@/lib/crm-api';
-import { dyarRequest } from '@/lib/dyar-api';
+import {
+  createPreliminaryProject,
+  createUnit,
+  listAssignees,
+  listCustomers,
+  listLeads,
+  listProjects,
+  listUnits,
+  type CrmAssignee,
+  type CrmCustomer,
+  type CrmLead,
+  type CrmProject,
+  type CrmUnit,
+} from '@/lib/crm-api';
 import { useDyar } from '@/lib/dyar-context';
-import { optionalDate, optionalText, requiredText } from '@/lib/form-schema';
+import { optionalText, requiredText } from '@/lib/form-schema';
 import { ProjectStatus } from '@/lib/dyar-types';
-import { AssigneeField, later, Pager, tFor, type Translate } from './crm/crm-ui';
+import { AssigneeField, confirmDiscard, later, Pager, tFor, type Translate } from './crm/crm-ui';
 
 const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; cls: string }> = {
   onTrack: { ar: 'منتظم', en: 'On Track', cls: 'bg-success-container text-on-success-container' },
@@ -33,19 +45,11 @@ const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; cls: string
 
 function projectSchema(t: Translate) {
   return z.object({
-    arName: requiredText(t('اسم المشروع بالعربية مطلوب', 'Arabic project name is required')),
-    enName: requiredText(t('اسم المشروع بالإنجليزية مطلوب', 'English project name is required')),
-    arClient: requiredText(t('اسم العميل بالعربية مطلوب', 'Arabic client name is required')),
-    enClient: requiredText(t('اسم العميل بالإنجليزية مطلوب', 'English client name is required')),
+    name: requiredText(t('اسم المشروع مطلوب', 'Project name is required')),
+    customerId: requiredText(t('اختر عميلاً قائماً', 'Select an existing customer')),
+    unitId: optionalText,
+    leadId: optionalText,
     managerUserId: requiredText(t('مدير المشروع مطلوب', 'Project manager is required')),
-    contract: optionalText,
-    cost: optionalText,
-    completion: z.preprocess(
-      (value) => (value === '' || value == null ? '0' : value),
-      z.string().refine((value) => Number(value) >= 0 && Number(value) <= 100, t('نسبة من 0 إلى 100', 'Completion must be 0–100'))
-    ),
-    status: z.enum(['onTrack', 'delayed', 'atRisk']),
-    deadline: optionalDate,
   });
 }
 
@@ -53,6 +57,8 @@ function moneyOrDash(value: string | number | null | undefined, format: (val: nu
   if (value == null || value === '') return '—';
   return format(value);
 }
+
+const emptyForm = { name: '', customerId: '', unitId: '', leadId: '', managerUserId: '' };
 
 export function ProjectsScreen({
   initialCreateOpen = false,
@@ -71,24 +77,20 @@ export function ProjectsScreen({
   const [rows, setRows] = useState<CrmProject[]>([]);
   const [total, setTotal] = useState(0);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
+  const [customers, setCustomers] = useState<CrmCustomer[]>([]);
+  const [units, setUnits] = useState<CrmUnit[]>([]);
+  const [leads, setLeads] = useState<CrmLead[]>([]);
   const [manualOpen, setManualOpen] = useState(false);
   const open = initialCreateOpen || manualOpen;
   const [detail, setDetail] = useState<CrmProject | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    arName: '',
-    enName: '',
-    arClient: '',
-    enClient: '',
-    managerUserId: '',
-    contract: '',
-    cost: '',
-    completion: '0',
-    status: 'onTrack' as ProjectStatus,
-    deadline: '',
-  });
+  const [form, setForm] = useState(emptyForm);
+  const [inlineUnit, setInlineUnit] = useState(false);
+  const [unitAddress, setUnitAddress] = useState('');
+  const [unitType, setUnitType] = useState('');
   const limit = 25;
+  const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm);
 
   const load = useCallback(async () => {
     if (!can('projects.read')) {
@@ -112,100 +114,61 @@ export function ProjectsScreen({
   useEffect(() => later(() => void load()), [load]);
 
   useEffect(() => {
-    let cancelled = false;
     const stop = later(() => {
-      void (async () => {
-        try {
-          if (can('leads.update')) {
-            const data = await listAssignees();
-            if (!cancelled) setAssignees(data.items);
-            return;
-          }
-        } catch {
-          /* try admin users */
-        }
-        if (can('users.read')) {
-          try {
-            const users = await dyarRequest<Array<{ id: string; ar_name: string; en_name: string; is_active: boolean }>>(
-              '/api/admin/users'
-            );
-            if (!cancelled) {
-              setAssignees(
-                users
-                  .filter((user) => user.is_active)
-                  .map((user) => ({ id: user.id, arName: user.ar_name, enName: user.en_name }))
-              );
-            }
-          } catch {
-            if (!cancelled) setAssignees([]);
-          }
-        }
-      })();
+      if (can('projects.create') || can('leads.update')) {
+        void listAssignees('', 'project_manager')
+          .then((data) => setAssignees(data.items))
+          .catch(() => setAssignees([]));
+      }
     });
-    return () => {
-      cancelled = true;
-      stop();
-    };
+    return stop;
   }, [can]);
 
+  const searchCustomers = (query: string) => {
+    void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
+  };
+
+  useEffect(() => later(() => searchCustomers('')), []);
+
+  useEffect(() => {
+    if (!form.customerId) {
+      setUnits([]);
+      setLeads([]);
+      return;
+    }
+    void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
+    void listLeads({ customerId: form.customerId, limit: 50 }).then((page) => setLeads(page.items)).catch(() => setLeads([]));
+  }, [form.customerId]);
+
   const closeModal = () => {
+    if (!confirmDiscard(dirty && open, t)) return;
     setManualOpen(false);
+    setForm(emptyForm);
     onClearCreateFlag?.();
   };
 
-  const handleCreate = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleCreate = async () => {
     const parsed = validateForm(projectSchema(t), form);
     if (parsed.errors) {
       setErrors(parsed.errors);
-      return;
-    }
-    const manager = assignees.find((item) => item.id === parsed.data.managerUserId);
-    if (!manager) {
-      setErrors({ managerUserId: t('اختر مديراً من القائمة', 'Pick a manager from the list') });
-      return;
-    }
-    const contract = typeof parsed.data.contract === 'string' ? parsed.data.contract : undefined;
-    const cost = typeof parsed.data.cost === 'string' ? parsed.data.cost : undefined;
-    if (contract && !/^(?:\d+)(?:\.\d+)?$/.test(contract)) {
-      setErrors({ contract: t('قيمة غير صالحة', 'Invalid amount') });
-      return;
-    }
-    if (cost && !/^(?:\d+)(?:\.\d+)?$/.test(cost)) {
-      setErrors({ cost: t('قيمة غير صالحة', 'Invalid amount') });
       return;
     }
     setErrors({});
     setBusy(true);
     try {
       await createPreliminaryProject({
-        arName: parsed.data.arName,
-        enName: parsed.data.enName,
-        arClient: parsed.data.arClient,
-        enClient: parsed.data.enClient,
-        arPm: manager.arName,
-        enPm: manager.enName,
-        managerUserId: manager.id,
-        contract,
-        cost,
-        completion: Number(parsed.data.completion || 0),
-        status: parsed.data.status,
-        deadline: parsed.data.deadline || null,
+        name: parsed.data.name,
+        arName: parsed.data.name,
+        enName: parsed.data.name,
+        customerId: parsed.data.customerId,
+        unitId: parsed.data.unitId || null,
+        leadId: parsed.data.leadId || null,
+        managerUserId: parsed.data.managerUserId,
       });
-      showToast(t('تم إنشاء مشروع تمهيدي. الربح والتعاقد لا يُحفظان من هذا النموذج.', 'Preliminary project created. Profit and contracted status are not stored here.'));
-      setForm({
-        arName: '',
-        enName: '',
-        arClient: '',
-        enClient: '',
-        managerUserId: '',
-        contract: '',
-        cost: '',
-        completion: '0',
-        status: 'onTrack',
-        deadline: '',
-      });
-      closeModal();
+      showToast(t('تم إنشاء مشروع تمهيدي للمعاينة والرسومات وعرض السعر.', 'Preliminary project created for surveys, drawings, and quotations.'));
+      setForm(emptyForm);
+      setManualOpen(false);
+      onClearCreateFlag?.();
       retryApi();
       await load();
     } catch (err) {
@@ -219,13 +182,11 @@ export function ProjectsScreen({
     <Page>
       <section className="flex flex-wrap items-center justify-between gap-4">
         <Stack gap="sm">
-          <h1 className="font-headline text-headline-lg text-primary">
-            {t('المشاريع والمواقع النشطة', 'Projects & Site Execution')}
-          </h1>
+          <h1 className="font-headline text-headline-lg text-primary">{t('المشاريع والمواقع النشطة', 'Projects and active sites')}</h1>
           <p className="font-body text-body-sm text-on-surface-variant">
             {t(
-              'الإنشاء عبر المعرّفات يبني مشروعاً تمهيدياً فقط. التعاقد يتم من تأكيد عقد العميل.',
-              'Creates a preliminary project from user IDs. Contracted status is written only by confirm-contract.'
+              'المشروع التمهيدي يُنشأ لعميل ووحدة قائمتين. التعاقد يتم فقط بعد تأكيد العقد.',
+              'A preliminary project is created for an existing customer and unit. Contracting happens only after contract confirmation.'
             )}
           </p>
         </Stack>
@@ -241,17 +202,17 @@ export function ProjectsScreen({
           />
           {can('projects.create') ? (
             <Button variant="accent" onClick={() => setManualOpen(true)}>
-              {t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
+              {t('إنشاء مشروع', 'Create project')}
             </Button>
           ) : null}
           <Button variant="outline" onClick={() => setActiveModule('field')}>
-            {t('فتح تطبيق الموقع الميداني', 'Open Mobile Site Field')}
+            {t('فتح تطبيق الموقع الميداني', 'Open mobile site field')}
           </Button>
         </Cluster>
       </section>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Skeleton className="h-40" />
           <Skeleton className="h-40" />
           <Skeleton className="h-40" />
@@ -261,7 +222,7 @@ export function ProjectsScreen({
       ) : !rows.length ? (
         <EmptyState message={t('لا مشاريع في النطاق', 'No projects in scope')} />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {rows.map((project) => {
             const statusMeta = STATUS_LABELS[project.status] || STATUS_LABELS.onTrack;
             const commercial = project.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary');
@@ -269,16 +230,14 @@ export function ProjectsScreen({
             return (
               <Surface
                 key={String(project.uid || project.code || project.id)}
-                className="flex flex-col gap-3 cursor-pointer"
+                className="flex cursor-pointer flex-col gap-3"
                 onClick={() => setDetail(project)}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-mono-sm text-accent">{project.code}</span>
                   <Cluster>
-                    <span className="px-2 py-0.5 rounded font-label text-label-sm bg-surface-container text-on-surface">
-                      {commercial}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded font-label text-label-sm ${statusMeta.cls}`}>
+                    <span className="rounded bg-surface-container px-2 py-0.5 font-label text-label-sm text-on-surface">{commercial}</span>
+                    <span className={`rounded px-2 py-0.5 font-label text-label-sm ${statusMeta.cls}`}>
                       {lang === 'ar' ? statusMeta.ar : statusMeta.en}
                     </span>
                   </Cluster>
@@ -288,29 +247,29 @@ export function ProjectsScreen({
                   {lang === 'ar' ? project.ar_client : project.en_client} · {lang === 'ar' ? project.ar_pm : project.en_pm}
                 </p>
                 <div className="flex items-center gap-2 pt-1">
-                  <div className="flex-1 h-2 rounded-full bg-surface-container-high overflow-hidden">
-                    <div className="h-full bg-accent rounded-full" style={{ width: `${completion}%` }} />
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-container-high">
+                    <div className="h-full rounded-full bg-accent" style={{ width: `${completion}%` }} />
                   </div>
                   <span className="font-label text-label-md tabular-nums text-primary">{fmtNum(completion)}%</span>
                 </div>
-                <div className="pt-2 border-t border-outline-variant/40 grid grid-cols-2 gap-2 text-body-sm">
+                <div className="grid grid-cols-2 gap-2 border-t border-outline-variant/40 pt-2 text-body-sm">
                   <div className="flex flex-col">
                     <span className="text-on-surface-variant">{t('قيمة التعاقد', 'Contract')}</span>
-                    <span className="font-headline text-primary tabular-nums">{moneyOrDash(project.contract, fmtCurrency)}</span>
+                    <span className="font-headline tabular-nums text-primary">{moneyOrDash(project.contract, fmtCurrency)}</span>
                   </div>
                   <div className="flex flex-col items-end">
                     <span className="text-on-surface-variant">{t('تاريخ التسليم', 'Deadline')}</span>
-                    <span className="font-label text-primary tabular-nums">
+                    <span className="font-label tabular-nums text-primary">
                       {project.deadline ? fmtDate(String(project.deadline).slice(0, 10)) : '—'}
                     </span>
                   </div>
                   <div className="flex flex-col">
                     <span className="text-on-surface-variant">{t('التكلفة', 'Cost')}</span>
-                    <span className="font-label text-primary tabular-nums">{moneyOrDash(project.cost, fmtCurrency)}</span>
+                    <span className="font-label tabular-nums text-primary">{moneyOrDash(project.cost, fmtCurrency)}</span>
                   </div>
                   <div className="flex flex-col items-end">
                     <span className="text-on-surface-variant">{t('الربح', 'Profit')}</span>
-                    <span className="font-label text-primary tabular-nums">{moneyOrDash(project.profit, fmtCurrency)}</span>
+                    <span className="font-label tabular-nums text-primary">{moneyOrDash(project.profit, fmtCurrency)}</span>
                   </div>
                 </div>
               </Surface>
@@ -320,37 +279,30 @@ export function ProjectsScreen({
       )}
       <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
 
-      <Dialog
+      <Drawer
         open={open}
         onClose={closeModal}
+        wide
         title={t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
+        description={t(
+          'اختر عميلاً ووحدة وفرصة بيع عند الحاجة. لا تُطلب قيمة العقد أو التكلفة أو الربح في هذه المرحلة.',
+          'Select an existing customer, unit, and opportunity when relevant. Contract value, cost, and profit are not requested at this stage.'
+        )}
         closeLabel={t('إغلاق', 'Close')}
         footer={
           <>
             <Button variant="outline" onClick={closeModal}>
               {t('إلغاء', 'Cancel')}
             </Button>
-            <Button disabled={busy} onClick={() => {
-              const formEl = document.getElementById('dyar-project-create') as HTMLFormElement | null;
-              formEl?.requestSubmit();
-            }}>
-              {t('حفظ المشروع التمهيدي', 'Save preliminary project')}
+            <Button disabled={busy} onClick={() => void handleCreate()}>
+              {busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ المشروع التمهيدي', 'Save preliminary project')}
             </Button>
           </>
         }
       >
         <FieldErrorsProvider errors={errors}>
-          <form id="dyar-project-create" className="flex flex-col gap-3" onSubmit={(event) => void handleCreate(event)} noValidate>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {t(
-                'يُحفظ دائماً كتمهيدي. لا تُرسل حالة متعاقد ولا ربح محسوب من الواجهة.',
-                'Always stored as preliminary. The UI does not send contracted status or a client-calculated profit.'
-              )}
-            </p>
-            <TextField name="arName" required label={t('اسم المشروع (عربي)', 'Project name (Arabic)')} value={form.arName} onChange={(event) => setForm({ ...form, arName: event.target.value })} />
-            <TextField name="enName" required label={t('اسم المشروع (إنجليزي)', 'Project name (English)')} value={form.enName} onChange={(event) => setForm({ ...form, enName: event.target.value })} />
-            <TextField name="arClient" required label={t('العميل (عربي)', 'Client (Arabic)')} value={form.arClient} onChange={(event) => setForm({ ...form, arClient: event.target.value })} />
-            <TextField name="enClient" required label={t('العميل (إنجليزي)', 'Client (English)')} value={form.enClient} onChange={(event) => setForm({ ...form, enClient: event.target.value })} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <TextField name="name" required label={t('اسم المشروع', 'Project name')} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
             <AssigneeField
               name="managerUserId"
               required
@@ -359,32 +311,104 @@ export function ProjectsScreen({
               onChange={(value) => setForm({ ...form, managerUserId: value })}
               assignees={assignees}
               lang={lang}
-              hint={t('يُرسل المعرّف. الأسماء تُؤخذ من حساب المستخدم.', 'Sends the user id. Names come from that account.')}
             />
-            <TextField name="contract" dir="ltr" label={t('قيمة التعاقد (اختياري)', 'Contract (optional)')} value={form.contract} onChange={(event) => setForm({ ...form, contract: event.target.value })} />
-            <TextField name="cost" dir="ltr" label={t('التكلفة (اختياري)', 'Cost (optional)')} value={form.cost} onChange={(event) => setForm({ ...form, cost: event.target.value })} />
-            <TextField name="completion" type="number" min={0} max={100} label={t('نسبة الإنجاز %', 'Completion %')} value={form.completion} onChange={(event) => setForm({ ...form, completion: event.target.value })} />
-            <SelectField
-              name="status"
-              label={t('حالة التنفيذ', 'Execution status')}
-              value={form.status}
-              options={(Object.keys(STATUS_LABELS) as ProjectStatus[]).map((key) => ({
-                value: key,
-                label: `${STATUS_LABELS[key].ar} / ${STATUS_LABELS[key].en}`,
-              }))}
-              onChange={(event) => setForm({ ...form, status: event.target.value as ProjectStatus })}
+            <ComboboxField
+              name="customerId"
+              required
+              label={t('العميل', 'Customer')}
+              value={form.customerId}
+              onChange={(value) => {
+                const customer = customers.find((item) => item.id === value);
+                setForm({
+                  ...form,
+                  customerId: value,
+                  unitId: '',
+                  leadId: '',
+                  name: form.name || customer?.fullName || '',
+                });
+              }}
+              options={customers.map((item) => ({ value: item.id, label: `${item.code} — ${item.fullName}`, hint: item.phone }))}
+              placeholder={t('ابحث عن عميل قائم', 'Search for an existing customer')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+              onSearch={searchCustomers}
             />
-            <TextField name="deadline" type="date" label={t('تاريخ التسليم (اختياري)', 'Deadline (optional)')} value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} />
-          </form>
+            <ComboboxField
+              name="unitId"
+              label={t('الوحدة', 'Unit')}
+              optionalLabel={t('اختياري', 'Optional')}
+              value={form.unitId}
+              onChange={(value) => setForm({ ...form, unitId: value })}
+              options={units.map((item) => ({ value: item.id, label: `${item.unit_type} — ${item.address}` }))}
+              placeholder={t('وحدات هذا العميل', 'Units for this customer')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا وحدات لهذا العميل', 'No units for this customer')}
+            />
+            {can('customers.update') && form.customerId ? (
+              <Button size="sm" variant="outline" onClick={() => setInlineUnit(true)}>
+                {t('إضافة وحدة', 'Add unit')}
+              </Button>
+            ) : null}
+            <ComboboxField
+              name="leadId"
+              label={t('فرصة البيع', 'Sales opportunity')}
+              optionalLabel={t('اختياري', 'Optional')}
+              value={form.leadId}
+              onChange={(value) => {
+                const lead = leads.find((item) => item.id === value);
+                setForm({
+                  ...form,
+                  leadId: value,
+                  unitId: lead?.unit_id || form.unitId,
+                });
+              }}
+              options={leads
+                .filter((item) => !item.preliminary_project_id && !item.converted_project_id)
+                .map((item) => ({ value: item.id, label: `${item.code} — ${lang === 'ar' ? item.ar_finish : item.en_finish}` }))}
+              placeholder={t('فرص هذا العميل', 'Opportunities for this customer')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا فرص متاحة', 'No available opportunities')}
+            />
+          </div>
         </FieldErrorsProvider>
-      </Dialog>
+      </Drawer>
 
-      <Dialog
-        open={Boolean(detail)}
-        onClose={() => setDetail(null)}
-        title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''}
+      <Drawer
+        open={inlineUnit}
+        onClose={() => setInlineUnit(false)}
+        title={t('إضافة وحدة', 'Add unit')}
         closeLabel={t('إغلاق', 'Close')}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setInlineUnit(false)}>
+              {t('إلغاء', 'Cancel')}
+            </Button>
+            <Button
+              onClick={() =>
+                void createUnit({ customerId: form.customerId, address: unitAddress, unitType })
+                  .then((created) => {
+                    setUnits((current) => [created, ...current]);
+                    setForm((current) => ({ ...current, unitId: created.id }));
+                    setInlineUnit(false);
+                    setUnitAddress('');
+                    setUnitType('');
+                    showToast(t('تم حفظ الوحدة', 'Unit saved'));
+                  })
+                  .catch((err: Error) => showToast(err.message))
+              }
+            >
+              {t('حفظ الوحدة', 'Save unit')}
+            </Button>
+          </>
+        }
       >
+        <Stack>
+          <TextField required label={t('العنوان', 'Address')} value={unitAddress} onChange={(event) => setUnitAddress(event.target.value)} />
+          <TextField required label={t('نوع الوحدة', 'Unit type')} value={unitType} onChange={(event) => setUnitType(event.target.value)} />
+        </Stack>
+      </Drawer>
+
+      <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''} closeLabel={t('إغلاق', 'Close')}>
         {detail ? (
           <Stack>
             <p className="font-mono text-mono-sm">{detail.code}</p>
@@ -393,8 +417,10 @@ export function ProjectsScreen({
               {detail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
             </p>
             <p className="font-body text-body-sm">
-              {t('مدير المشروع', 'Manager')}: {lang === 'ar' ? detail.ar_pm : detail.en_pm}
-              {detail.manager_user_id ? ` · ${detail.manager_user_id}` : ''}
+              {t('العميل', 'Customer')}: {lang === 'ar' ? detail.ar_client : detail.en_client}
+            </p>
+            <p className="font-body text-body-sm">
+              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? detail.ar_pm : detail.en_pm}
             </p>
             <p className="font-body text-body-sm">
               {t('التعاقد', 'Contract')}: {moneyOrDash(detail.contract, fmtCurrency)}
@@ -404,12 +430,6 @@ export function ProjectsScreen({
             </p>
             <p className="font-body text-body-sm">
               {t('الربح', 'Profit')}: {moneyOrDash(detail.profit, fmtCurrency)}
-            </p>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {t(
-                'لا يوجد تعديل تجاري من هذه الشاشة. حوّل الاستفسار عبر تأكيد العقد في المبيعات.',
-                'Commercial edits are not made here. Convert a lead with confirm-contract in Sales.'
-              )}
             </p>
           </Stack>
         ) : null}

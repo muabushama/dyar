@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { writeAudit } from '../auth/audit.js';
-import { assertPermission } from '../auth/authorize.js';
+import { assertPermission, hasPermission } from '../auth/authorize.js';
 import { currentUser } from '../auth/context.js';
 import { assertAssignedVisible, crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import type { AuthUser } from '../auth/types.js';
@@ -8,7 +8,7 @@ import { query, withTransaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { parsePage, pageResult, type PageResult } from '../paging.js';
 import { normalizePhone } from '../phone.js';
-import { nextCode, resolveLookupCode } from './crm.js';
+import { assertEligibleCampaign, nextCode, resolveLookupCode } from './crm.js';
 
 type Client = pg.PoolClient;
 const LEAD_SORT = ['created_at', 'code', 'status', 'follow_up'];
@@ -20,12 +20,12 @@ function followUpState(status: string, followDate: string): string {
 }
 
 async function loadActiveUser(client: Client, userId: string) {
-  const row = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean }>(
-    `select id::text, ar_name, en_name, is_active from public.users where id = $1::uuid`,
+  const row = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean; is_root: boolean; is_synthetic: boolean }>(
+    `select id::text, ar_name, en_name, is_active, is_root, is_synthetic from public.users where id = $1::uuid`,
     [userId]
   );
   const user = row.rows[0];
-  if (!user || !user.is_active) throw badRequest('User is not an active account');
+  if (!user || !user.is_active || user.is_root || user.is_synthetic) throw badRequest('User is not an eligible active employee');
   return user;
 }
 
@@ -508,6 +508,17 @@ export async function createLead(
     await assertAssignedVisible(client, user, customer.rows[0].assigned_user_id);
     customerId = customer.rows[0].id;
     const source = await resolveLookupCode(client, 'acquisition_source', input.source, input.source || undefined, input.source || undefined);
+    if (source === 'campaign') {
+      if (!input.campaignId) throw badRequest('Advertising campaign is required when the acquisition source is a campaign');
+      await assertEligibleCampaign(client, input.campaignId, user);
+    }
+    if (input.unitId) {
+      const unit = await client.query(`select 1 from public.units where id = $1::uuid and customer_id = $2::uuid and archived_at is null`, [
+        input.unitId,
+        customerId,
+      ]);
+      if (!unit.rowCount) throw badRequest('Unit does not belong to the selected customer');
+    }
     const finishing = await resolveLookupCode(client, 'finishing_condition', input.arFinish, input.arFinish, input.enFinish);
     const code = await nextCode(client, 'leads');
     const phone = customer.rows[0].phone;
@@ -762,7 +773,7 @@ export async function archiveLead(id: string, user: AuthUser = currentUser()): P
 
 export async function scheduleFollowUp(
   id: string,
-  input: { date: string; note: string },
+  input: { date: string; note: string; time?: string; channel?: string; assignedUserId?: string },
   user: AuthUser = currentUser()
 ) {
   assertPermission(user, 'leads.follow_up');
@@ -776,10 +787,21 @@ export async function scheduleFollowUp(
     await assertAssignedVisible(client, user, row.assigned_user_id);
     const code = await nextCode(client, 'follow_ups');
     const inserted = await client.query<{ id: string }>(
-      `insert into public.lead_follow_ups (code, lead_id, follow_date, ar_note, en_note, by_ar, by_en, status, actor_user_id)
-       values ($1,$2::bigint,$3,$4,$4,$5,$6,'scheduled',$7)
+      `insert into public.lead_follow_ups (code, lead_id, follow_date, follow_time, channel, assigned_user_id, ar_note, en_note, by_ar, by_en, status, actor_user_id)
+       values ($1,$2::bigint,$3,$4::time,$5,$6::uuid,$7,$7,$8,$9,'scheduled',$10)
        returning id::text`,
-      [code, row.id, input.date, input.note.trim(), user.arName, user.enName, user.id]
+      [
+        code,
+        row.id,
+        input.date,
+        input.time || null,
+        input.channel || 'call',
+        input.assignedUserId || row.assigned_user_id,
+        input.note.trim(),
+        user.arName,
+        user.enName,
+        user.id,
+      ]
     );
     await client.query(`update public.leads set follow_up = $2, updated_at = now() where id = $1::bigint`, [
       row.id,
@@ -941,9 +963,23 @@ export async function listFollowUps(raw: Record<string, unknown> = {}, user: Aut
   let i = af.next;
   if (raw.status === 'overdue') {
     clauses.push(`f.status = 'scheduled' and f.follow_date < current_date`);
+  } else if (raw.status === 'today') {
+    clauses.push(`f.status = 'scheduled' and f.follow_date = current_date`);
+  } else if (raw.status === 'upcoming') {
+    clauses.push(`f.status = 'scheduled' and f.follow_date > current_date`);
   } else if (raw.status) {
     clauses.push(`f.status = $${i}`);
     params.push(String(raw.status));
+    i += 1;
+  }
+  if (raw.customerId) {
+    clauses.push(`l.customer_id::text = $${i}`);
+    params.push(String(raw.customerId));
+    i += 1;
+  }
+  if (raw.leadId) {
+    clauses.push(`(l.id::text = $${i} or l.code = $${i})`);
+    params.push(String(raw.leadId));
     i += 1;
   }
   if (raw.from) {
@@ -962,10 +998,11 @@ export async function listFollowUps(raw: Record<string, unknown> = {}, user: Aut
     params
   );
   const rows = await query(
-    `select f.id::text, f.code, f.follow_date::text, f.status, f.ar_note, f.en_note, l.code as lead_code,
-            l.ar_name, l.en_name
+    `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note,
+            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code
      from public.lead_follow_ups f
      join public.leads l on l.id = f.lead_id
+     left join public.customers c on c.id = l.customer_id
      where ${where}
      order by f.follow_date ${page.dir}
      limit $${i} offset $${i + 1}`,
@@ -1028,14 +1065,64 @@ export async function listInteractions(customerId: string, user: AuthUser = curr
   return rows.rows;
 }
 
+const ASSIGNEE_PURPOSE_PERMISSIONS: Record<string, string[]> = {
+  sales: ['leads.create', 'leads.update', 'leads.follow_up'],
+  project_manager: ['projects.create', 'projects.update'],
+  campaign_manager: ['advertising.manage', 'advertising.read'],
+  site_engineer: ['projects.read', 'qc.inspect'],
+};
+
 export async function listAssignees(raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
-  assertPermission(user, 'leads.update');
+  const purpose = String(raw.purpose || 'sales');
+  const needed = ASSIGNEE_PURPOSE_PERMISSIONS[purpose] || ASSIGNEE_PURPOSE_PERMISSIONS.sales;
+  if (purpose === 'project_manager') {
+    if (!hasPermission(user, 'projects.create') && !hasPermission(user, 'leads.update')) {
+      throw forbidden('Forbidden');
+    }
+  } else if (purpose === 'campaign_manager') {
+    if (!hasPermission(user, 'advertising.manage') && !hasPermission(user, 'advertising.read')) {
+      throw forbidden('Forbidden');
+    }
+  } else if (purpose === 'site_engineer') {
+    if (!hasPermission(user, 'projects.read') && !hasPermission(user, 'qc.inspect')) {
+      throw forbidden('Forbidden');
+    }
+  } else {
+    assertPermission(user, 'leads.update');
+  }
   const access = resolveCrmAccess(user);
-  if (access.kind === 'none') return { items: [] as Array<{ id: string; arName: string; enName: string }> };
+  if (access.kind === 'none') {
+    return { items: [] as Array<Record<string, string | null>> };
+  }
   const page = parsePage(raw, ['en_name', 'ar_name'], 'en_name');
-  const clauses = [`u.is_active = true`, `u.login_enabled = true`];
-  const params: unknown[] = [];
-  let i = 1;
+  const clauses = [
+    `u.is_active = true`,
+    `u.login_enabled = true`,
+    `u.is_root = false`,
+    `u.is_synthetic = false`,
+    `exists (
+       select 1
+       from public.permissions p
+       where p.code = any($1::text[])
+         and not exists (
+           select 1 from public.user_permissions up
+           where up.user_id = u.id and up.permission_id = p.id and up.effect = 'deny'
+         )
+         and (
+           exists (
+             select 1 from public.user_permissions up
+             where up.user_id = u.id and up.permission_id = p.id and up.effect = 'grant'
+           )
+           or exists (
+             select 1 from public.user_roles ur
+             join public.role_permissions rp on rp.role_id = ur.role_id
+             where ur.user_id = u.id and rp.permission_id = p.id
+           )
+         )
+     )`,
+  ];
+  const params: unknown[] = [needed];
+  let i = 2;
   if (access.kind === 'filter') {
     const parts: string[] = [];
     if (access.assignedUserIds.length) {
@@ -1056,16 +1143,48 @@ export async function listAssignees(raw: Record<string, unknown> = {}, user: Aut
     i += 1;
   }
   const sort = ['en_name', 'ar_name'].includes(page.sort) ? page.sort : 'en_name';
-  const rows = await query<{ id: string; ar_name: string; en_name: string }>(
-    `select u.id::text, u.ar_name, u.en_name
+  const rows = await query<{
+    id: string;
+    ar_name: string;
+    en_name: string;
+    dept_ar: string | null;
+    dept_en: string | null;
+    role_ar: string | null;
+    role_en: string | null;
+  }>(
+    `select u.id::text, u.ar_name, u.en_name,
+            d.ar_name as dept_ar, d.en_name as dept_en,
+            (
+              select r.ar_name from public.user_roles ur
+              join public.roles r on r.id = ur.role_id
+              where ur.user_id = u.id
+              order by r.code
+              limit 1
+            ) as role_ar,
+            (
+              select r.en_name from public.user_roles ur
+              join public.roles r on r.id = ur.role_id
+              where ur.user_id = u.id
+              order by r.code
+              limit 1
+            ) as role_en
      from public.users u
+     left join public.departments d on d.id = u.department_id
      where ${clauses.join(' and ')}
      order by u.${sort} ${page.dir}
      limit $${i} offset $${i + 1}`,
     [...params, page.limit, page.offset]
   );
   return {
-    items: rows.rows.map((row) => ({ id: row.id, arName: row.ar_name, enName: row.en_name })),
+    items: rows.rows.map((row) => ({
+      id: row.id,
+      arName: row.ar_name,
+      enName: row.en_name,
+      departmentAr: row.dept_ar,
+      departmentEn: row.dept_en,
+      roleAr: row.role_ar,
+      roleEn: row.role_en,
+    })),
   };
 }
 
