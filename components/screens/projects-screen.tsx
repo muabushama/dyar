@@ -130,15 +130,19 @@ export function ProjectsScreen({
 
   useEffect(() => later(() => searchCustomers('')), []);
 
-  useEffect(() => {
-    if (!form.customerId) {
-      setUnits([]);
-      setLeads([]);
-      return;
-    }
-    void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
-    void listLeads({ customerId: form.customerId, limit: 50 }).then((page) => setLeads(page.items)).catch(() => setLeads([]));
-  }, [form.customerId]);
+  useEffect(
+    () =>
+      later(() => {
+        if (!form.customerId) {
+          setUnits([]);
+          setLeads([]);
+          return;
+        }
+        void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
+        void listLeads({ customerId: form.customerId, limit: 50 }).then((page) => setLeads(page.items)).catch(() => setLeads([]));
+      }),
+    [form.customerId]
+  );
 
   const closeModal = () => {
     if (!confirmDiscard(dirty && open, t)) return;

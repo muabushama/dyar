@@ -108,13 +108,17 @@ export function FollowUpsPanel({
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
   };
   useEffect(() => later(() => searchCustomers('')), []);
-  useEffect(() => {
-    if (!form.customerId) {
-      setLeads([]);
-      return;
-    }
-    void listLeads({ customerId: form.customerId, limit: 50 }).then((page) => setLeads(page.items)).catch(() => setLeads([]));
-  }, [form.customerId]);
+  useEffect(
+    () =>
+      later(() => {
+        if (!form.customerId) {
+          setLeads([]);
+          return;
+        }
+        void listLeads({ customerId: form.customerId, limit: 50 }).then((page) => setLeads(page.items)).catch(() => setLeads([]));
+      }),
+    [form.customerId]
+  );
 
   const days = useMemo(() => {
     const start = new Date(`${month}-01T00:00:00`);

@@ -168,13 +168,16 @@ export function LeadsPanel({
 
   useEffect(() => later(() => void load()), [load]);
 
-  const searchCustomers = (query: string) => {
+  const searchCustomers = useCallback((query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
-  };
-  const searchCampaigns = (query: string) => {
-    if (!can('advertising.read')) return;
-    void listCampaigns({ q: query, limit: 25 }).then((page) => setCampaigns(page.items)).catch(() => setCampaigns([]));
-  };
+  }, []);
+  const searchCampaigns = useCallback(
+    (query: string) => {
+      if (!can('advertising.read')) return;
+      void listCampaigns({ q: query, limit: 25 }).then((page) => setCampaigns(page.items)).catch(() => setCampaigns([]));
+    },
+    [can]
+  );
 
   useEffect(
     () =>
@@ -182,16 +185,20 @@ export function LeadsPanel({
         searchCustomers('');
         searchCampaigns('');
       }),
-    [can]
+    [searchCustomers, searchCampaigns]
   );
 
-  useEffect(() => {
-    if (!form.customerId) {
-      setUnits([]);
-      return;
-    }
-    void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
-  }, [form.customerId]);
+  useEffect(
+    () =>
+      later(() => {
+        if (!form.customerId) {
+          setUnits([]);
+          return;
+        }
+        void listUnits({ customerId: form.customerId, limit: 50 }).then((page) => setUnits(page.items)).catch(() => setUnits([]));
+      }),
+    [form.customerId]
+  );
 
   const open = async (lead: CrmLead, next: DialogKind) => {
     setActive(lead);

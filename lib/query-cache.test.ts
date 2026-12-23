@@ -6,6 +6,7 @@ import {
   peekQueryCache,
   resetQueryCacheForTests,
   setQueryCache,
+  setQueryCacheIdentity,
   shouldCacheGet,
   ttlMsFor,
   withQueryCache,
@@ -66,6 +67,16 @@ async function main() {
   invalidateMutationFamily('/api/crm/leads/1');
   assert.equal(peekQueryCache('/api/crm/leads?q=x'), undefined);
   assert.ok(peekQueryCache('/api/admin/users'));
+
+  setQueryCacheIdentity('user-a');
+  setQueryCache('/api/crm/leads', { items: ['a-secret'] });
+  assert.equal(peekQueryCache<{ items: string[] }>('/api/crm/leads')?.value.items[0], 'a-secret');
+  setQueryCacheIdentity('user-b');
+  assert.equal(peekQueryCache('/api/crm/leads'), undefined);
+  const isolated = await withQueryCache('/api/crm/leads', async () => ({ items: ['b-only'] }));
+  assert.deepEqual(isolated, { items: ['b-only'] });
+  setQueryCacheIdentity('user-a');
+  assert.equal(peekQueryCache('/api/crm/leads'), undefined);
 
   invalidateQueryCache();
   assert.equal(peekQueryCache('k'), undefined);

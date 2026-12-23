@@ -104,8 +104,10 @@ export async function getCampaign(id: string, user: AuthUser = currentUser()) {
      where l.campaign_id = $1::uuid`,
     [row.rows[0].id]
   );
+  const base = stripFinancials(row.rows[0] as Record<string, unknown>, canFinance);
   return {
-    ...stripFinancials(row.rows[0] as Record<string, unknown>, canFinance),
+    ...base,
+    id: String(base.id ?? row.rows[0].id),
     leadCount: Number(leads.rows[0]?.n || 0),
     contractedLeadCount: Number(conversions.rows[0]?.n || 0),
   };
@@ -243,7 +245,7 @@ export async function updateCampaign(
 
 export async function getCampaignPerformance(id: string, raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
   const campaign = await getCampaign(id, user);
-  const campaignId = String((campaign as { id: string }).id);
+  const campaignId = String(campaign.id);
   const access = resolveCrmAccess(user);
   const customerAf = crmAccessSql(access, 'c.assigned_user_id', 2);
   const leadAf = crmAccessSql(access, 'l.assigned_user_id', 2);
