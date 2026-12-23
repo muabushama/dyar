@@ -6,7 +6,7 @@ import { EmptyState } from './feedback';
 
 export function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full overflow-x-auto rounded-DEFAULT border border-outline-variant bg-surface">
+    <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-DEFAULT border border-outline-variant bg-surface">
       <table className={cn('w-full border-collapse text-start', className)} {...props} />
     </div>
   );

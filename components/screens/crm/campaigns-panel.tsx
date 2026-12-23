@@ -163,7 +163,7 @@ export function CampaignsPanel({
   };
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
+    <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
       <Section title={t('الحملات', 'Campaigns')}>
         <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا حملات', 'No campaigns')}>
           <DataTable

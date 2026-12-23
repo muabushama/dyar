@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
@@ -94,11 +94,38 @@ function readStoredRole(): RoleId {
   return 'ceo';
 }
 
+const preferenceListeners = new Set<() => void>();
+
+function subscribePreferences(onStoreChange: () => void): () => void {
+  preferenceListeners.add(onStoreChange);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStoreChange);
+  }
+  return () => {
+    preferenceListeners.delete(onStoreChange);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStoreChange);
+    }
+  };
+}
+
+function emitPreferences(): void {
+  preferenceListeners.forEach((listener) => listener());
+}
+
+function getServerLang(): Lang {
+  return 'ar';
+}
+
+function getServerRole(): RoleId {
+  return 'ceo';
+}
+
 const DyarContext = createContext<DyarContextValue | null>(null);
 
 export function DyarProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(readStoredLang);
-  const [role, setRoleState] = useState<RoleId>(readStoredRole);
+  const lang = useSyncExternalStore(subscribePreferences, readStoredLang, getServerLang);
+  const role = useSyncExternalStore(subscribePreferences, readStoredRole, getServerRole);
   const [activeModule, setActiveModule] = useState<ModuleId>('overview');
   const [state, setState] = useState<DyarErpState>(EMPTY_ERP_STATE);
   const [toast, setToast] = useState<string | null>(null);
@@ -128,7 +155,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       setAuthChecked(true);
       const code = me.user.roles[0]?.code;
       if (code && ROLES.some((item) => item.id === code)) {
-        setRoleState(code as RoleId);
+        try {
+          localStorage.setItem(STORAGE_KEY_ROLE, code);
+        } catch {
+          // Ignore storage failures
+        }
+        emitPreferences();
       }
     } catch (error) {
       setSession(null);
@@ -197,12 +229,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
-    setLangState(next);
     try {
       localStorage.setItem(STORAGE_KEY_LANG, next);
     } catch {
       // Ignore storage failures
     }
+    emitPreferences();
   }, []);
 
   const toggleLang = useCallback(() => {
@@ -210,12 +242,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [lang, setLang]);
 
   const setRole = useCallback((next: RoleId) => {
-    setRoleState(next);
     try {
       localStorage.setItem(STORAGE_KEY_ROLE, next);
     } catch {
       // Ignore storage failures
     }
+    emitPreferences();
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -684,7 +716,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {!authChecked || (apiLoading && !session) ? (
-        <AuthSplash message={lang === 'ar' ? 'جاري التحقق من الجلسة...' : 'Checking session...'} />
+        <AuthSplash message="جاري التحقق من الجلسة... / Checking session..." />
       ) : apiError ? (
         <div className="min-h-screen flex items-center justify-center bg-background text-on-background p-6">
           <div className="max-w-lg flex flex-col gap-4 text-center">

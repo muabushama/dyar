@@ -6,7 +6,7 @@ import { Button, Cluster, DataTable, Dialog, Stack, TextAreaField, TextField, va
 import { cancelFollowUp, completeFollowUp, listFollowUps, rescheduleFollowUp, type CrmFollowUp } from '@/lib/crm-api';
 import { optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
-import { later, ListState, Pager, tFor, type Translate } from './crm-ui';
+import { followUpStateLabel, later, ListState, Pager, tFor, type Translate } from './crm-ui';
 
 function rescheduleSchema(t: Translate) {
   return z.object({
@@ -81,7 +81,11 @@ export function FollowUpsPanel({
           rows={rows}
           columns={[
             { key: 'follow_date', header: t('التاريخ', 'Date') },
-            { key: 'state', header: t('الحالة', 'State') },
+            {
+              key: 'state',
+              header: t('الحالة', 'State'),
+              render: (row) => followUpStateLabel(row.state, lang),
+            },
             { key: 'lead_code', header: t('الاستفسار', 'Lead') },
             {
               key: 'note',

@@ -28,7 +28,7 @@ import {
 import { DyarApiError } from '@/lib/dyar-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
-import { AssigneeField, later, ListState, Pager, lookupOptions, tFor, type Translate } from './crm-ui';
+import { AssigneeField, customerLifecycleLabel, later, ListState, Pager, lookupOptions, tFor, type Translate } from './crm-ui';
 
 function customerSchema(t: Translate) {
   return z.object({
@@ -183,7 +183,7 @@ export function CustomersPanel({
   const types = lookupOptions(lookups, 'customer_classification', lang);
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
+    <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
       <Section title={t('العملاء', 'Customers')}>
         <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا يوجد عملاء', 'No customers')}>
           <DataTable
@@ -202,7 +202,11 @@ export function CustomersPanel({
               },
               { key: 'fullName', header: t('الاسم', 'Name') },
               { key: 'phone', header: t('الهاتف', 'Phone'), numeric: true },
-              { key: 'status', header: t('الحالة', 'Lifecycle') },
+              {
+                key: 'status',
+                header: t('الحالة', 'Lifecycle'),
+                render: (row) => customerLifecycleLabel(row.status, lang),
+              },
               {
                 key: 'actions',
                 header: t('إجراءات', 'Actions'),

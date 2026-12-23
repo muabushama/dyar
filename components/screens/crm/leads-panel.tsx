@@ -374,7 +374,7 @@ export function LeadsPanel({
                     : '';
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
+    <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
       <Section title={t('الاستفسارات', 'Leads')}>
         <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا استفسارات', 'No leads')}>
           <DataTable
@@ -397,11 +397,13 @@ export function LeadsPanel({
                 key: 'project',
                 header: t('المشروع', 'Project'),
                 render: (row) =>
-                  row.converted_project_id
+                  row.converted_project_code ||
+                  row.preliminary_project_code ||
+                  (row.converted_project_id
                     ? t('متعاقد', 'Contracted')
                     : row.preliminary_project_id
                       ? t('تمهيدي', 'Preliminary')
-                      : '—',
+                      : '—'),
               },
               {
                 key: 'actions',
@@ -673,10 +675,14 @@ export function LeadsPanel({
               )}
             </p>
             <p className="font-body text-body-sm">
-              {t('العميل', 'Customer')}: {active.customer_id || t('غير مربوط', 'Not linked')}
+              {t('العميل', 'Customer')}:{' '}
+              {active.customer_id
+                ? `${active.customer_code ? `${active.customer_code} — ` : ''}${lang === 'ar' ? active.ar_name : active.en_name}`
+                : t('غير مربوط', 'Not linked')}
             </p>
             <p className="font-body text-body-sm">
-              {t('المشروع التمهيدي', 'Preliminary project')}: {active.preliminary_project_id || t('غير مُنشأ', 'Missing')}
+              {t('المشروع التمهيدي', 'Preliminary project')}:{' '}
+              {active.preliminary_project_code || active.preliminary_project_id || t('غير مُنشأ', 'Missing')}
             </p>
             {!active.customer_id || !active.preliminary_project_id ? (
               <p className="font-body text-body-sm text-danger">

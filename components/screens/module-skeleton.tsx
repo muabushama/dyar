@@ -31,7 +31,9 @@ export function AuthSplash({ message }: { message: string }) {
     <div className="min-h-screen flex items-center justify-center bg-background text-on-background">
       <div className="flex flex-col items-center gap-4">
         <span className="dyar-spinner" aria-hidden="true" />
-        <p className="font-body text-body-lg">{message}</p>
+        <p className="font-body text-body-lg" suppressHydrationWarning>
+          {message}
+        </p>
         <div className="w-64 flex flex-col gap-2">
           <Skeleton className="h-3 w-full" />
           <Skeleton className="h-3 w-5/6" />

@@ -42,6 +42,30 @@ export function stageLabel(status: string, lang: Lang): string {
   return lang === 'ar' ? item.ar : item.en;
 }
 
+const FOLLOW_UP_STATES: Array<{ value: string; ar: string; en: string }> = [
+  { value: 'scheduled', ar: 'مجدولة', en: 'Scheduled' },
+  { value: 'completed', ar: 'مكتملة', en: 'Completed' },
+  { value: 'cancelled', ar: 'ملغاة', en: 'Cancelled' },
+  { value: 'overdue', ar: 'متأخرة', en: 'Overdue' },
+];
+
+export function followUpStateLabel(state: string, lang: Lang): string {
+  const item = FOLLOW_UP_STATES.find((row) => row.value === state);
+  if (!item) return state;
+  return lang === 'ar' ? item.ar : item.en;
+}
+
+const CUSTOMER_LIFECYCLES: Array<{ value: string; ar: string; en: string }> = [
+  { value: 'potential', ar: 'محتمل', en: 'Potential' },
+  { value: 'actual', ar: 'فعلي', en: 'Actual' },
+];
+
+export function customerLifecycleLabel(status: string, lang: Lang): string {
+  const item = CUSTOMER_LIFECYCLES.find((row) => row.value === status);
+  if (!item) return status;
+  return lang === 'ar' ? item.ar : item.en;
+}
+
 export function lookupOptions(lookups: CrmLookup[], category: string, lang: Lang): SelectOption[] {
   return lookups
     .filter((item) => item.category === category)

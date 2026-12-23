@@ -35,7 +35,7 @@ import { CustomersPanel } from './crm/customers-panel';
 import { FollowUpsPanel } from './crm/follow-ups-panel';
 import { LeadsPanel } from './crm/leads-panel';
 import { UnitsPanel } from './crm/units-panel';
-import { later, tFor } from './crm/crm-ui';
+import { customerLifecycleLabel, later, stageLabel, tFor } from './crm/crm-ui';
 
 type Tab = 'dashboard' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
 
@@ -267,7 +267,7 @@ export function CrmShell() {
       {tab === 'profile' && !profileLoading && profile && (
         <Section title={`${profile.customer.fullName} · ${profile.customer.code}`}>
           <p className="font-body text-body-sm text-on-surface-variant">
-            {t('دورة الحياة', 'Lifecycle')}: {profile.customer.status} · {t('التصنيف', 'Classification')}:{' '}
+            {t('دورة الحياة', 'Lifecycle')}: {customerLifecycleLabel(profile.customer.status, lang)} · {t('التصنيف', 'Classification')}:{' '}
             {profile.customer.customerType || '—'}
           </p>
           <p className="font-body text-body-sm dir-ltr">{profile.customer.phone}</p>
@@ -290,7 +290,7 @@ export function CrmShell() {
               {profile.leads.length ? (
                 profile.leads.map((lead) => (
                   <p key={lead.id}>
-                    {lead.code} · {lead.status}
+                    {lead.code} · {stageLabel(lead.status, lang)}
                     {lead.preliminary_project_id ? ` · ${t('تمهيدي', 'preliminary')}` : ''}
                   </p>
                 ))

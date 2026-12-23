@@ -165,7 +165,7 @@ export function UnitsPanel({
   const customerOptions = customers.map((item) => ({ value: item.id, label: `${item.code} — ${item.fullName}` }));
 
   return (
-    <div className="grid lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
+    <div className="grid min-w-0 lg:grid-cols-[minmax(0,1fr)_22rem] gap-4">
       <Section title={t('الوحدات', 'Units')}>
         <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا وحدات', 'No units')}>
           <DataTable

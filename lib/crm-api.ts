@@ -54,6 +54,9 @@ export interface CrmLead {
   converted_at: string | null;
   converted_project_id: string | null;
   preliminary_project_id: string | null;
+  customer_code?: string | null;
+  preliminary_project_code?: string | null;
+  converted_project_code?: string | null;
   archived_at: string | null;
   created_at: string;
 }

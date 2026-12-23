@@ -402,8 +402,12 @@ export async function listLeads(raw: Record<string, unknown> = {}, user: AuthUse
             l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
-            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text
+            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text,
+            c.code as customer_code, pre.code as preliminary_project_code, conv.code as converted_project_code
      from public.leads l
+     left join public.customers c on c.id = l.customer_id
+     left join public.projects pre on pre.id = l.preliminary_project_id
+     left join public.projects conv on conv.id = l.converted_project_id
      where ${where}
      order by l.${sort} ${page.dir}
      limit $${i} offset $${i + 1}`,
@@ -422,8 +426,12 @@ export async function getLead(id: string, user: AuthUser = currentUser()) {
             l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
-            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text
+            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text,
+            c.code as customer_code, pre.code as preliminary_project_code, conv.code as converted_project_code
      from public.leads l
+     left join public.customers c on c.id = l.customer_id
+     left join public.projects pre on pre.id = l.preliminary_project_id
+     left join public.projects conv on conv.id = l.converted_project_id
      where (l.id::text = $1 or l.code = $1) and ${af.sql}`,
     [id, ...af.params]
   );

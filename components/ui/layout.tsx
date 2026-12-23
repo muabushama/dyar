@@ -12,7 +12,7 @@ const gaps = {
 type Gap = keyof typeof gaps;
 
 export function Page({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-6 w-full', className)} {...props} />;
+  return <div className={cn('flex flex-col gap-6 w-full min-w-0', className)} {...props} />;
 }
 
 export function Stack({
@@ -39,7 +39,7 @@ export function Surface({
   const pad = padding === 'sm' ? 'p-3' : padding === 'lg' ? 'p-6' : 'p-4';
   return (
     <div
-      className={cn('bg-surface text-on-surface border border-outline-variant rounded-md', pad, className)}
+      className={cn('bg-surface text-on-surface border border-outline-variant rounded-md min-w-0 max-w-full', pad, className)}
       {...props}
     />
   );
