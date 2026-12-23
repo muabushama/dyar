@@ -11,6 +11,7 @@ import {
   Page,
   Section,
   Stack,
+  Skeleton,
   Surface,
   TextField,
 } from '@/components/ui';
@@ -48,6 +49,7 @@ export function SettingsScreen() {
 
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({ username: '', arName: '', enName: '', email: '', phone: '' });
@@ -63,14 +65,18 @@ export function SettingsScreen() {
   const loadUsers = useCallback(async () => {
     if (!canUsers) {
       setUsers([]);
+      setUsersLoading(false);
       return;
     }
     setLoadError(null);
+    setUsersLoading(true);
     try {
       setUsers(await dyarRequest<AdminUserRow[]>('/api/admin/users'));
     } catch (error) {
       const message = error instanceof Error ? error.message : t('تعذر تحميل المستخدمين', 'Unable to load users');
       setLoadError(message);
+    } finally {
+      setUsersLoading(false);
     }
   }, [canUsers, t]);
 
@@ -320,6 +326,12 @@ export function SettingsScreen() {
           />
         ) : loadError ? (
           <ErrorState message={loadError} />
+        ) : usersLoading ? (
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
+          </div>
         ) : (
           <DataTable
             empty={t('لا يوجد مستخدمون', 'No users')}

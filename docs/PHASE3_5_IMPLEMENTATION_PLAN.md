@@ -25,7 +25,7 @@ DYAR already authenticates, authorizes, and stores CRM/project/QC/HR/field data.
 | 2. CRM API gaps (lead PATCH and related) | this PR | in progress |
 | 3. CRM / project screens on the design system | later worker | queued |
 | 4. HR / QC / field screens + workflow UX | later worker | queued |
-| 5. Performance (fetch, cache, drop dump growth) | later worker | queued |
+| 5. Performance (fetch, cache, drop dump growth) | this PR | in progress |
 | 6. Admin permissions-matrix UX + remaining polish | later worker | queued |
 
 Do not rebuild CRM/project/HR/QC/field screens in milestone 1. Do not add lead PATCH here.
@@ -90,6 +90,8 @@ Likely: lead PATCH (edit without stage-only), tighter CRM form validation, any m
 ### Performance
 
 Paginated module endpoints already exist. New screens must not grow `GET /api/state`. Add request dedupe, stop N+1, cache lookups, reduce polling.
+
+Milestone 5 (this PR): `GET /api/state` runs only while a dump-backed module is active and does not block CRM/admin/projects/settings. Client GET cache (TTL + in-flight dedupe) sits in `lib/query-cache.ts`. Language toggles do not refetch the dump. HTTP APIs send `Cache-Control: private, no-store`; hashed `/_next/static` assets are immutable.
 
 ### Tests
 

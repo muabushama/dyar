@@ -167,6 +167,7 @@ router.get(
   '/state',
   requirePermission('erp.state.read'),
   asyncRoute(async (_req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     res.json(await erp.getState());
   })
 );

@@ -12,6 +12,7 @@ import {
   Section,
   SelectField,
   Stack,
+  Skeleton,
   Surface,
   TextField,
 } from '@/components/ui';
@@ -104,6 +105,7 @@ export function AdminScreen() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [effective, setEffective] = useState<EffectivePayload | null>(null);
   const [userRoleIds, setUserRoleIds] = useState<string[]>([]);
@@ -120,30 +122,34 @@ export function AdminScreen() {
 
   const load = useCallback(async () => {
     setLoadError(null);
+    setLoading(true);
     try {
-      if (can('users.read')) {
-        setUsers(await dyarRequest<AdminUser[]>(`/api/admin/users?search=${encodeURIComponent(search)}`));
-      }
-      if (can('roles.manage') || can('permissions.manage')) {
-        setRoles(await dyarRequest<AdminRole[]>('/api/admin/roles'));
-        if (can('permissions.manage')) {
-          setPermissions(await dyarRequest<AdminPermission[]>('/api/admin/permissions'));
-        }
-      }
-      if (can('users.update') || can('users.create')) {
-        setDepartments(await dyarRequest<AdminDepartment[]>('/api/admin/departments'));
-      }
-      if (can('projects.read')) {
-        const page = await listProjects({ limit: 100 });
-        setProjects(page.items);
-      }
-      if (can('audit.read')) {
-        setAudit(await dyarRequest<Array<Record<string, unknown>>>('/api/admin/audit'));
-      }
+      const [userRows, roleRows, permissionRows, departmentRows, projectPage, auditRows] = await Promise.all([
+        can('users.read')
+          ? dyarRequest<AdminUser[]>(`/api/admin/users?search=${encodeURIComponent(search)}`)
+          : Promise.resolve(null),
+        can('roles.manage') || can('permissions.manage')
+          ? dyarRequest<AdminRole[]>('/api/admin/roles')
+          : Promise.resolve(null),
+        can('permissions.manage') ? dyarRequest<AdminPermission[]>('/api/admin/permissions') : Promise.resolve(null),
+        can('users.update') || can('users.create')
+          ? dyarRequest<AdminDepartment[]>('/api/admin/departments')
+          : Promise.resolve(null),
+        can('projects.read') ? listProjects({ limit: 100 }) : Promise.resolve(null),
+        can('audit.read') ? dyarRequest<Array<Record<string, unknown>>>('/api/admin/audit') : Promise.resolve(null),
+      ]);
+      if (userRows) setUsers(userRows);
+      if (roleRows) setRoles(roleRows);
+      if (permissionRows) setPermissions(permissionRows);
+      if (departmentRows) setDepartments(departmentRows);
+      if (projectPage) setProjects(projectPage.items);
+      if (auditRows) setAudit(auditRows);
     } catch (error) {
       const message = error instanceof Error ? error.message : t('تعذر التحميل', 'Unable to load');
       setLoadError(message);
       showToast(message);
+    } finally {
+      setLoading(false);
     }
   }, [can, search, showToast, t]);
 
@@ -341,6 +347,13 @@ export function AdminScreen() {
         </p>
       </Stack>
       {loadError ? <ErrorState message={loadError} /> : null}
+      {loading ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-2/3" />
+        </div>
+      ) : null}
       <Cluster>
         {tabs
           .filter((item) => item.show)
@@ -351,7 +364,7 @@ export function AdminScreen() {
           ))}
       </Cluster>
 
-      {tab === 'users' && (
+      {tab === 'users' && !loading && (
         <Section
           title={t('المستخدمون', 'Users')}
           actions={
@@ -403,7 +416,7 @@ export function AdminScreen() {
         </Section>
       )}
 
-      {tab === 'roles' && (
+      {tab === 'roles' && !loading && (
         <Section title={t('الأدوار', 'Roles')}>
           {roles.map((role) => (
             <button
@@ -426,7 +439,7 @@ export function AdminScreen() {
         </Section>
       )}
 
-      {tab === 'matrix' && (
+      {tab === 'matrix' && !loading && (
         <Section title={t('مصفوفة الصلاحيات', 'Permissions matrix')}>
           <Cluster>
             <SelectField
@@ -489,7 +502,7 @@ export function AdminScreen() {
         </Section>
       )}
 
-      {tab === 'scopes' && (
+      {tab === 'scopes' && !loading && (
         <Section title={t('نطاقات الوصول', 'Access scopes')}>
           <p className="font-body text-body-sm text-on-surface-variant">
             {t(
@@ -510,7 +523,7 @@ export function AdminScreen() {
         </Section>
       )}
 
-      {tab === 'audit' && (
+      {tab === 'audit' && !loading && (
         <Section title={t('التدقيق', 'Audit')}>
           {audit.length ? (
             audit.map((row) => (

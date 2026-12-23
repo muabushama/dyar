@@ -1,3 +1,11 @@
+import { isAbortError } from './erp-state';
+import {
+  invalidateMutationFamily,
+  invalidateQueryCache,
+  shouldCacheGet,
+  ttlMsFor,
+  withQueryCache,
+} from './query-cache';
 import { DyarErpState } from './dyar-types';
 
 const API_URL =
@@ -8,6 +16,7 @@ let memorySessionToken = '';
 
 export function setMemorySessionToken(token: string | null): void {
   memorySessionToken = token || '';
+  invalidateQueryCache();
 }
 
 export class DyarApiError extends Error {
@@ -23,7 +32,9 @@ export class DyarApiError extends Error {
   }
 }
 
-export async function dyarRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export type DyarRequestInit = RequestInit & { skipCache?: boolean };
+
+async function sendDyarRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
@@ -38,7 +49,8 @@ export async function dyarRequest<T>(path: string, init: RequestInit = {}): Prom
       headers,
       credentials: 'include',
     });
-  } catch {
+  } catch (error) {
+    if (isAbortError(error)) throw error;
     throw new DyarApiError(0, 'NETWORK', 'Cannot reach the DYAR API');
   }
 
@@ -60,7 +72,20 @@ export async function dyarRequest<T>(path: string, init: RequestInit = {}): Prom
   return body as T;
 }
 
-export async function dyarFetch(path: string, init: RequestInit = {}): Promise<DyarErpState> {
+export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): Promise<T> {
+  const { skipCache, ...rest } = init;
+  const method = (rest.method || 'GET').toUpperCase();
+  if (method === 'GET' && !skipCache && shouldCacheGet(path)) {
+    return withQueryCache(path, () => sendDyarRequest<T>(path, rest), { ttlMs: ttlMsFor(path) });
+  }
+  const result = await sendDyarRequest<T>(path, rest);
+  if (method !== 'GET') {
+    invalidateMutationFamily(path);
+  }
+  return result;
+}
+
+export async function dyarFetch(path: string, init: DyarRequestInit = {}): Promise<DyarErpState> {
   return dyarRequest<DyarErpState>(path, init);
 }
 

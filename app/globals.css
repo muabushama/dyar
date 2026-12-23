@@ -162,6 +162,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes dyar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dyar-spinner {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-surface-container-high);
+  border-top-color: var(--color-accent);
+  animation: dyar-spin 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dyar-spinner {
+    animation: none;
+  }
+}
+
 [dir="rtl"] .flip-rtl {
   transform: scaleX(-1);
 }

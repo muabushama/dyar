@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {
+  cacheFamily,
+  invalidateMutationFamily,
+  invalidateQueryCache,
+  peekQueryCache,
+  resetQueryCacheForTests,
+  setQueryCache,
+  shouldCacheGet,
+  ttlMsFor,
+  withQueryCache,
+} from './query-cache.ts';
+import { moduleNeedsErpState, OWN_API_MODULES } from './erp-state.ts';
+
+async function main() {
+  resetQueryCacheForTests();
+
+  assert.equal(shouldCacheGet('/api/crm/leads?q=a'), true);
+  assert.equal(shouldCacheGet('/api/state'), false);
+  assert.equal(shouldCacheGet('/api/auth/me'), false);
+  assert.equal(shouldCacheGet('/api/backup'), false);
+  assert.equal(ttlMsFor('/api/crm/lookups'), 5 * 60_000);
+  assert.equal(ttlMsFor('/api/crm/leads'), 30_000);
+  assert.equal(cacheFamily('/api/crm/leads/abc/archive'), '/api/crm');
+  assert.equal(cacheFamily('/api/projects?limit=25'), '/api/projects');
+
+  for (const moduleId of OWN_API_MODULES) {
+    assert.equal(moduleNeedsErpState(moduleId), false, `${moduleId} must not require GET /api/state`);
+  }
+  assert.equal(moduleNeedsErpState('overview'), true);
+  assert.equal(moduleNeedsErpState('hr'), true);
+  assert.equal(moduleNeedsErpState('qc'), true);
+  assert.equal(moduleNeedsErpState('reports'), true);
+
+  let loads = 0;
+  const first = await withQueryCache('k', async () => {
+    loads += 1;
+    return 'a';
+  });
+  const second = await withQueryCache('k', async () => {
+    loads += 1;
+    return 'b';
+  });
+  assert.equal(first, 'a');
+  assert.equal(second, 'a');
+  assert.equal(loads, 1);
+  assert.equal(peekQueryCache<string>('k')?.value, 'a');
+
+  const [p1, p2] = await Promise.all([
+    withQueryCache('dedupe', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      loads += 1;
+      return 1;
+    }),
+    withQueryCache('dedupe', async () => {
+      loads += 1;
+      return 2;
+    }),
+  ]);
+  assert.equal(p1, 1);
+  assert.equal(p2, 1);
+  assert.equal(loads, 2);
+
+  setQueryCache('/api/crm/leads?q=x', { items: [1] });
+  setQueryCache('/api/admin/users', [{ id: 'u1' }]);
+  invalidateMutationFamily('/api/crm/leads/1');
+  assert.equal(peekQueryCache('/api/crm/leads?q=x'), undefined);
+  assert.ok(peekQueryCache('/api/admin/users'));
+
+  invalidateQueryCache();
+  assert.equal(peekQueryCache('k'), undefined);
+
+  console.log('query-cache tests passed');
+}
+
+void main();

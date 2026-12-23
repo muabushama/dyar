@@ -7,6 +7,7 @@ import {
   EmptyState,
   ErrorState,
   Page,
+  Skeleton,
   Section,
   Stack,
   Surface,
@@ -50,6 +51,7 @@ export function CrmShell() {
   const [metricsError, setMetricsError] = useState<string | null>(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [profile, setProfile] = useState<{
     customer: CrmCustomer;
     units: CrmUnit[];
@@ -112,16 +114,21 @@ export function CrmShell() {
   const openProfile = async (id: string) => {
     setProfileId(id);
     setTab('profile');
+    setProfileLoading(true);
     try {
-      const customer = await getCustomer(id);
-      const units = await listUnits({ customerId: id, limit: 100 });
-      const relatedLeads = await listLeads({ customerId: id, limit: 100 });
-      const interactions = can('interactions.read')
-        ? await listCustomerInteractions(id)
-        : { items: [] as Array<Record<string, unknown>> };
+      const [customer, units, relatedLeads, interactions] = await Promise.all([
+        getCustomer(id),
+        listUnits({ customerId: id, limit: 100 }),
+        listLeads({ customerId: id, limit: 100 }),
+        can('interactions.read')
+          ? listCustomerInteractions(id)
+          : Promise.resolve({ items: [] as Array<Record<string, unknown>> }),
+      ]);
       setProfile({ customer, units: units.items, leads: relatedLeads.items, interactions: interactions.items });
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('تعذر فتح الملف', 'Unable to open profile'));
+    } finally {
+      setProfileLoading(false);
     }
   };
 
@@ -178,7 +185,12 @@ export function CrmShell() {
       {(tab === 'dashboard' || tab === 'analytics') && (
         <section className="grid grid-cols-2 md:grid-cols-4 gap-2">
           {metricsLoading ? (
-            <EmptyState message={t('جاري التحميل', 'Loading')} />
+            Array.from({ length: 8 }, (_, index) => (
+              <Surface key={index} padding="sm">
+                <Skeleton className="h-3 w-20 mb-2" />
+                <Skeleton className="h-7 w-12" />
+              </Surface>
+            ))
           ) : metricsError ? (
             <ErrorState message={metricsError} />
           ) : (
@@ -240,7 +252,19 @@ export function CrmShell() {
         <CampaignsPanel lang={lang} q={q} can={can} lookups={lookups} assignees={visibleAssignees} onToast={showToast} />
       )}
 
-      {tab === 'profile' && profile && (
+      {tab === 'profile' && profileLoading && (
+        <Section title={t('ملف العميل', 'Customer profile')}>
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-32" />
+          <div className="grid md:grid-cols-3 gap-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        </Section>
+      )}
+
+      {tab === 'profile' && !profileLoading && profile && (
         <Section title={`${profile.customer.fullName} · ${profile.customer.code}`}>
           <p className="font-body text-body-sm text-on-surface-variant">
             {t('دورة الحياة', 'Lifecycle')}: {profile.customer.status} · {t('التصنيف', 'Classification')}:{' '}

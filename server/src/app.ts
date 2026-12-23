@@ -23,6 +23,10 @@ export function createApp() {
   );
   app.use(express.json({ limit: '10mb' }));
   app.use(attachRequestId);
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'dyar-api' });

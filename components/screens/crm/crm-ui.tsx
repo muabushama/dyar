@@ -15,8 +15,11 @@ import type { Lang } from '@/lib/dyar-types';
 
 export type Translate = (ar: string, en: string) => string;
 
+const tAr: Translate = (ar) => ar;
+const tEn: Translate = (_ar, en) => en;
+
 export function tFor(lang: Lang): Translate {
-  return (ar, en) => (lang === 'ar' ? ar : en);
+  return lang === 'ar' ? tAr : tEn;
 }
 
 export function later(run: () => void): () => void {
