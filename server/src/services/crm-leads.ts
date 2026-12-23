@@ -5,7 +5,7 @@ import { currentUser } from '../auth/context.js';
 import { assertAssignedVisible, crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
-import { badRequest, conflict, forbidden, notFound } from '../errors.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
 import { parsePage, pageResult, type PageResult } from '../paging.js';
 import { normalizePhone } from '../phone.js';
 import { nextCode, resolveLookupCode } from './crm.js';
@@ -17,6 +17,16 @@ const PIPELINE = ['new', 'visit', 'drawings', 'negotiation', 'lost', 'contracted
 function followUpState(status: string, followDate: string): string {
   if (status === 'scheduled' && followDate < new Date().toISOString().slice(0, 10)) return 'overdue';
   return status;
+}
+
+async function loadActiveUser(client: Client, userId: string) {
+  const row = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean }>(
+    `select id::text, ar_name, en_name, is_active from public.users where id = $1::uuid`,
+    [userId]
+  );
+  const user = row.rows[0];
+  if (!user || !user.is_active) throw badRequest('User is not an active account');
+  return user;
 }
 
 async function notify(
@@ -171,6 +181,134 @@ export async function listUnits(raw: Record<string, unknown> = {}, user: AuthUse
   return pageResult(rows.rows, Number(total.rows[0]?.n || 0), page);
 }
 
+export async function getUnit(id: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'customers.read');
+  const access = resolveCrmAccess(user);
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  const af = crmAccessSql(access, 'c.assigned_user_id', 2);
+  const row = await query(
+    `select u.id::text, u.customer_id::text, u.address, u.area_name, u.unit_type, u.area_m2::text,
+            u.finishing_status, u.requested_work, u.survey_notes, u.archived_at::text, u.created_at::text,
+            c.code as customer_code, c.assigned_user_id::text as assigned_user_id
+     from public.units u
+     join public.customers c on c.id = u.customer_id
+     where (u.id::text = $1) and ${af.sql}`,
+    [id, ...af.params]
+  );
+  if (!row.rows[0]) {
+    const exists = await query(`select 1 from public.units where id::text = $1`, [id]);
+    if (exists.rowCount) throw forbidden('Forbidden');
+    throw notFound('Unit', id);
+  }
+  return row.rows[0];
+}
+
+export async function updateUnit(
+  id: string,
+  input: {
+    address?: string;
+    areaName?: string | null;
+    unitType?: string;
+    areaM2?: string | number | null;
+    finishingStatus?: string | null;
+    requestedWork?: string | null;
+    surveyNotes?: string | null;
+  },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'customers.update');
+  return withTransaction(async (client) => {
+    const current = await client.query<{
+      id: string;
+      assigned_user_id: string | null;
+      archived_at: string | null;
+    }>(
+      `select u.id::text, c.assigned_user_id::text, u.archived_at::text
+       from public.units u
+       join public.customers c on c.id = u.customer_id
+       where u.id::text = $1 for update of u`,
+      [id]
+    );
+    const row = current.rows[0];
+    if (!row) throw notFound('Unit', id);
+    await assertAssignedVisible(client, user, row.assigned_user_id);
+    if (row.archived_at) throw badRequest('Unit is archived');
+    const unitType =
+      input.unitType === undefined
+        ? undefined
+        : await resolveLookupCode(client, 'unit_type', input.unitType, input.unitType, input.unitType);
+    const finishing =
+      input.finishingStatus === undefined
+        ? undefined
+        : await resolveLookupCode(
+            client,
+            'finishing_condition',
+            input.finishingStatus,
+            input.finishingStatus || undefined,
+            input.finishingStatus || undefined
+          );
+    await client.query(
+      `update public.units set
+         address = coalesce($2, address),
+         area_name = case when $3 then $4 else area_name end,
+         unit_type = coalesce($5, unit_type),
+         area_m2 = case when $6 then $7::numeric else area_m2 end,
+         finishing_status = case when $8 then $9 else finishing_status end,
+         requested_work = case when $10 then $11 else requested_work end,
+         survey_notes = case when $12 then $13 else survey_notes end,
+         updated_at = now()
+       where id = $1::uuid`,
+      [
+        row.id,
+        input.address?.trim() ?? null,
+        input.areaName !== undefined,
+        input.areaName?.trim() || null,
+        unitType ?? null,
+        input.areaM2 !== undefined,
+        input.areaM2 == null || input.areaM2 === '' ? null : String(input.areaM2),
+        input.finishingStatus !== undefined,
+        finishing ?? null,
+        input.requestedWork !== undefined,
+        input.requestedWork?.trim() || null,
+        input.surveyNotes !== undefined,
+        input.surveyNotes?.trim() || null,
+      ]
+    );
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'units.update',
+      module: 'customers',
+      entityType: 'units',
+      entityId: row.id,
+    });
+  }).then(() => getUnit(id, user));
+}
+
+export async function archiveUnit(id: string, user: AuthUser = currentUser()): Promise<{ ok: true }> {
+  assertPermission(user, 'customers.update');
+  await withTransaction(async (client) => {
+    const current = await client.query<{ id: string; assigned_user_id: string | null }>(
+      `select u.id::text, c.assigned_user_id::text
+       from public.units u
+       join public.customers c on c.id = u.customer_id
+       where u.id::text = $1 for update of u`,
+      [id]
+    );
+    const row = current.rows[0];
+    if (!row) throw notFound('Unit', id);
+    await assertAssignedVisible(client, user, row.assigned_user_id);
+    await client.query(`update public.units set archived_at = now(), updated_at = now() where id = $1::uuid`, [row.id]);
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'units.archive',
+      module: 'customers',
+      entityType: 'units',
+      entityId: row.id,
+    });
+  });
+  return { ok: true };
+}
+
 export async function listLeads(raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
   assertPermission(user, 'leads.read');
   const page = parsePage(raw, LEAD_SORT, 'created_at');
@@ -178,6 +316,9 @@ export async function listLeads(raw: Record<string, unknown> = {}, user: AuthUse
   if (access.kind === 'none') return pageResult([], 0, page);
   const af = crmAccessSql(access, 'l.assigned_user_id', 1);
   const clauses = [af.sql];
+  if (raw.includeArchived !== '1' && raw.includeArchived !== true) {
+    clauses.push('l.archived_at is null');
+  }
   const params: unknown[] = [...af.params];
   let i = af.next;
   if (raw.status) {
@@ -261,7 +402,7 @@ export async function listLeads(raw: Record<string, unknown> = {}, user: AuthUse
             l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
-            l.preliminary_project_id::text, l.created_at::text
+            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text
      from public.leads l
      where ${where}
      order by l.${sort} ${page.dir}
@@ -281,7 +422,7 @@ export async function getLead(id: string, user: AuthUser = currentUser()) {
             l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
-            l.preliminary_project_id::text, l.created_at::text
+            l.preliminary_project_id::text, l.archived_at::text, l.created_at::text
      from public.leads l
      where (l.id::text = $1 or l.code = $1) and ${af.sql}`,
     [id, ...af.params]
@@ -486,6 +627,131 @@ export async function reopenLead(id: string, user: AuthUser = currentUser()) {
   return updateLeadStage(id, { status: 'new' }, user);
 }
 
+export async function updateLead(
+  id: string,
+  input: {
+    arLoc?: string;
+    enLoc?: string;
+    area?: number | string;
+    arFinish?: string;
+    enFinish?: string;
+    assignedUserId?: string | null;
+    campaignId?: string | null;
+    source?: string | null;
+    unitId?: string | null;
+    followUp?: string;
+    notes?: string;
+  },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'leads.update');
+  return withTransaction(async (client) => {
+    const lead = await client.query<{
+      id: string;
+      code: string;
+      status: string;
+      assigned_user_id: string | null;
+      customer_id: string | null;
+      archived_at: string | null;
+    }>(
+      `select id::text, code, status, assigned_user_id::text, customer_id::text, archived_at::text
+       from public.leads where id::text = $1 or code = $1 for update`,
+      [id]
+    );
+    const row = lead.rows[0];
+    if (!row) throw notFound('Lead', id);
+    await assertAssignedVisible(client, user, row.assigned_user_id);
+    if (row.archived_at) throw badRequest('Lead is archived');
+    const nextAssigned = input.assignedUserId === undefined ? row.assigned_user_id : input.assignedUserId;
+    if (nextAssigned) await assertAssignedVisible(client, user, nextAssigned);
+    const source =
+      input.source === undefined
+        ? undefined
+        : await resolveLookupCode(client, 'acquisition_source', input.source, input.source || undefined, input.source || undefined);
+    const finishing =
+      input.arFinish === undefined && input.enFinish === undefined
+        ? undefined
+        : await resolveLookupCode(
+            client,
+            'finishing_condition',
+            input.arFinish || input.enFinish,
+            input.arFinish || undefined,
+            input.enFinish || undefined
+          );
+    await client.query(
+      `update public.leads set
+         ar_loc = coalesce($2, ar_loc),
+         en_loc = coalesce($3, en_loc),
+         area = coalesce($4::numeric, area),
+         ar_finish = coalesce($5, ar_finish),
+         en_finish = coalesce($6, en_finish),
+         assigned_user_id = case when $7 then $8::uuid else assigned_user_id end,
+         campaign_id = case when $9 then $10::uuid else campaign_id end,
+         source = coalesce($11, source),
+         unit_id = case when $12 then $13::uuid else unit_id end,
+         follow_up = coalesce($14::date, follow_up),
+         updated_at = now()
+       where id = $1::bigint`,
+      [
+        row.id,
+        input.arLoc?.trim() ?? null,
+        input.enLoc?.trim() ?? null,
+        input.area == null || input.area === '' ? null : String(input.area),
+        finishing || input.arFinish?.trim() || null,
+        input.enFinish?.trim() ?? finishing ?? null,
+        input.assignedUserId !== undefined,
+        nextAssigned,
+        input.campaignId !== undefined,
+        input.campaignId,
+        source ?? null,
+        input.unitId !== undefined,
+        input.unitId,
+        input.followUp || null,
+      ]
+    );
+    if (input.notes && row.customer_id) {
+      await client.query(
+        `insert into public.customer_interactions (customer_id, lead_code, actor_user_id, channel, notes)
+         values ($1::uuid,$2,$3,'note',$4)`,
+        [row.customer_id, row.code, user.id, input.notes]
+      );
+    }
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'leads.update',
+      module: 'leads',
+      entityType: 'leads',
+      entityId: row.id,
+    });
+    return row.code;
+  }).then((code) => getLead(code, user));
+}
+
+export async function archiveLead(id: string, user: AuthUser = currentUser()): Promise<{ ok: true }> {
+  assertPermission(user, 'leads.archive');
+  await withTransaction(async (client) => {
+    const lead = await client.query<{ id: string; assigned_user_id: string | null; archived_at: string | null }>(
+      `select id::text, assigned_user_id::text, archived_at::text
+       from public.leads where id::text = $1 or code = $1 for update`,
+      [id]
+    );
+    const row = lead.rows[0];
+    if (!row) throw notFound('Lead', id);
+    await assertAssignedVisible(client, user, row.assigned_user_id);
+    if (!row.archived_at) {
+      await client.query(`update public.leads set archived_at = now(), updated_at = now() where id = $1::bigint`, [row.id]);
+    }
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'leads.archive',
+      module: 'leads',
+      entityType: 'leads',
+      entityId: row.id,
+    });
+  });
+  return { ok: true };
+}
+
 export async function scheduleFollowUp(
   id: string,
   input: { date: string; note: string },
@@ -601,6 +867,61 @@ export async function cancelFollowUp(followUpId: string, reason: string, user: A
   }).then((code) => getLead(code, user));
 }
 
+export async function rescheduleFollowUp(
+  followUpId: string,
+  input: { date: string; note?: string },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'leads.follow_up');
+  return withTransaction(async (client) => {
+    const row = await client.query<{
+      id: string;
+      lead_id: string;
+      status: string;
+      follow_date: string;
+      assigned_user_id: string | null;
+      lead_code: string;
+    }>(
+      `select f.id::text, f.lead_id::text, f.status, f.follow_date::text, l.assigned_user_id::text, l.code as lead_code
+       from public.lead_follow_ups f
+       join public.leads l on l.id = f.lead_id
+       where f.id::text = $1 or f.code = $1 for update of f`,
+      [followUpId]
+    );
+    const item = row.rows[0];
+    if (!item) throw notFound('Follow-up', followUpId);
+    await assertAssignedVisible(client, user, item.assigned_user_id);
+    if (item.status !== 'scheduled') throw badRequest('Only scheduled follow-ups can be rescheduled');
+    const note = input.note?.trim() || null;
+    await client.query(
+      `update public.lead_follow_ups set
+         follow_date = $2::date,
+         ar_note = coalesce($3, ar_note),
+         en_note = coalesce($3, en_note)
+       where id = $1::bigint`,
+      [item.id, input.date, note]
+    );
+    await client.query(`update public.leads set follow_up = $2::date, updated_at = now() where id = $1::bigint`, [
+      item.lead_id,
+      input.date,
+    ]);
+    await client.query(
+      `insert into public.lead_follow_up_events (follow_up_id, lead_id, actor_user_id, event_type, old_status, new_status, old_scheduled_for, new_scheduled_for, notes)
+       values ($1::bigint,$2::bigint,$3,'rescheduled',$4,'scheduled',$5,$6,$7)`,
+      [item.id, item.lead_id, user.id, item.status, item.follow_date, input.date, note]
+    );
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'leads.follow_up',
+      module: 'leads',
+      entityType: 'lead_follow_ups',
+      entityId: item.id,
+      redactedChanges: { rescheduledTo: input.date },
+    });
+    return item.lead_code;
+  }).then((code) => getLead(code, user));
+}
+
 export async function listFollowUps(raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
   assertPermission(user, 'leads.follow_up');
   const page = parsePage(raw, ['follow_date', 'created_at'], 'follow_date');
@@ -699,12 +1020,54 @@ export async function listInteractions(customerId: string, user: AuthUser = curr
   return rows.rows;
 }
 
+export async function listAssignees(raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
+  assertPermission(user, 'leads.update');
+  const access = resolveCrmAccess(user);
+  if (access.kind === 'none') return { items: [] as Array<{ id: string; arName: string; enName: string }> };
+  const page = parsePage(raw, ['en_name', 'ar_name'], 'en_name');
+  const clauses = [`u.is_active = true`, `u.login_enabled = true`];
+  const params: unknown[] = [];
+  let i = 1;
+  if (access.kind === 'filter') {
+    const parts: string[] = [];
+    if (access.assignedUserIds.length) {
+      parts.push(`u.id = $${i}::uuid`);
+      params.push(access.assignedUserIds[0]);
+      i += 1;
+    }
+    if (access.departmentIds.length) {
+      parts.push(`u.department_id = any($${i}::uuid[])`);
+      params.push(access.departmentIds);
+      i += 1;
+    }
+    clauses.push(parts.length ? `(${parts.join(' or ')})` : 'false');
+  }
+  if (page.q) {
+    clauses.push(`(u.ar_name ilike $${i} or u.en_name ilike $${i} or u.username ilike $${i})`);
+    params.push(`%${page.q}%`);
+    i += 1;
+  }
+  const sort = ['en_name', 'ar_name'].includes(page.sort) ? page.sort : 'en_name';
+  const rows = await query<{ id: string; ar_name: string; en_name: string }>(
+    `select u.id::text, u.ar_name, u.en_name
+     from public.users u
+     where ${clauses.join(' and ')}
+     order by u.${sort} ${page.dir}
+     limit $${i} offset $${i + 1}`,
+    [...params, page.limit, page.offset]
+  );
+  return {
+    items: rows.rows.map((row) => ({ id: row.id, arName: row.ar_name, enName: row.en_name })),
+  };
+}
+
 export async function initializeProject(
   leadId: string,
-  input: { pmAr?: string; pmEn?: string } = {},
+  input: { managerUserId: string },
   user: AuthUser = currentUser()
 ) {
   assertPermission(user, 'projects.create');
+  if (!input.managerUserId) throw badRequest('managerUserId is required');
   return withTransaction(async (client) => {
     const lead = await client.query<{
       id: string;
@@ -736,6 +1099,7 @@ export async function initializeProject(
       const existing = await client.query(`select * from public.projects where id = $1::bigint`, [existingId]);
       return { project: existing.rows[0], reused: true };
     }
+    const manager = await loadActiveUser(client, input.managerUserId);
     const code = await nextCode(client, 'projects');
     const inserted = await client.query(
       `insert into public.projects (
@@ -750,12 +1114,12 @@ export async function initializeProject(
         `${row.en_loc} — ${row.en_finish}`,
         row.ar_name,
         row.en_name,
-        input.pmAr || user.arName,
-        input.pmEn || user.enName,
+        manager.ar_name,
+        manager.en_name,
         row.unit_id,
         row.id,
         row.customer_id,
-        user.id,
+        manager.id,
       ]
     );
     await client.query(`update public.leads set preliminary_project_id = $2::bigint, updated_at = now() where id = $1::bigint`, [

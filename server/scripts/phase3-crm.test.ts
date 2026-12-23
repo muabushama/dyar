@@ -286,7 +286,7 @@ try {
   const init = await fetch(`${base}/api/crm/leads/${leadBody.code}/initialize-project`, {
     method: 'POST',
     headers: auth(rootToken),
-    body: JSON.stringify({}),
+    body: JSON.stringify({ managerUserId: rootUser.rows[0].id }),
   });
   assert.equal(init.status, 201);
   const initBody = await json(init);
@@ -300,18 +300,19 @@ try {
   );
   assert.equal(customerAfterInit.rows[0]?.status, 'potential');
   assert.equal(customerAfterInit.rows[0]?.first_converted_at, null);
-  const projectRow = await query<{ commercial_status: string; contract: string | null }>(
-    `select commercial_status, contract::text as contract from public.projects where code = $1`,
+  const projectRow = await query<{ commercial_status: string; contract: string | null; manager_user_id: string | null }>(
+    `select commercial_status, contract::text as contract, manager_user_id::text as manager_user_id from public.projects where code = $1`,
     [projectCode]
   );
   assert.equal(projectRow.rows[0]?.commercial_status, 'preliminary');
   assert.equal(projectRow.rows[0]?.contract, null);
+  assert.equal(projectRow.rows[0]?.manager_user_id, rootUser.rows[0].id);
   record('preliminary-project-not-conversion');
 
   const initAgain = await fetch(`${base}/api/crm/leads/${leadBody.code}/initialize-project`, {
     method: 'POST',
     headers: auth(rootToken),
-    body: JSON.stringify({}),
+    body: JSON.stringify({ managerUserId: rootUser.rows[0].id }),
   });
   assert.equal(initAgain.status, 201);
   const initAgainBody = await json(initAgain);

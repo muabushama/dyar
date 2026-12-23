@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { badRequest } from '../errors.js';
+import { badRequest, gone } from '../errors.js';
+import { markDeprecated } from '../http/deprecation.js';
 import { asyncRoute, requirePermission } from '../middleware/auth.js';
 import * as accounts from '../services/accounts.js';
 import * as backup from '../services/backup.js';
@@ -41,7 +42,7 @@ const followUpSchema = z.object({
 });
 
 const convertSchema = z.object({
-  pmKey: z.string().min(1),
+  managerUserId: z.string().uuid(),
 });
 
 const projectSchema = z.object({
@@ -51,12 +52,13 @@ const projectSchema = z.object({
   enClient: z.string().min(1),
   arPm: z.string().min(1),
   enPm: z.string().min(1),
-  contract: z.union([z.string(), z.number()]),
-  cost: z.union([z.string(), z.number()]),
-  profit: z.union([z.string(), z.number()]).optional(),
+  contract: z.union([z.string(), z.number()]).optional(),
+  cost: z.union([z.string(), z.number()]).optional(),
+  profit: z.union([z.string(), z.number()]).optional().nullable(),
   completion: z.number().min(0).max(100).optional(),
   status: z.enum(['onTrack', 'delayed', 'atRisk']),
-  deadline: z.string().min(1),
+  deadline: z.string().min(1).optional().nullable(),
+  managerUserId: z.string().uuid().optional().nullable(),
 });
 
 const checklistSchema = z.object({
@@ -204,7 +206,24 @@ router.post(
   '/leads',
   requirePermission('leads.create'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads');
     res.status(201).json(await erp.addLead(parse(leadSchema, req.body)));
+  })
+);
+
+router.put(
+  '/leads/:id',
+  requirePermission('leads.update'),
+  asyncRoute(async () => {
+    throw gone('Use PATCH /api/crm/leads/:id', { successor: '/api/crm/leads/:id' });
+  })
+);
+
+router.delete(
+  '/leads/:id',
+  requirePermission('leads.archive'),
+  asyncRoute(async () => {
+    throw gone('Use POST /api/crm/leads/:id/archive', { successor: '/api/crm/leads/:id/archive' });
   })
 );
 
@@ -221,6 +240,7 @@ router.post(
   '/leads/:id/follow-ups',
   requirePermission('leads.follow_up'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads/:id/follow-ups');
     const body = parse(followUpSchema, req.body);
     res.status(201).json(await erp.addLeadFollowUp(routeId(req), body.note));
   })
@@ -228,10 +248,14 @@ router.post(
 
 router.post(
   '/leads/:id/convert',
-  requirePermission('leads.convert'),
+  requirePermission('projects.create'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads/:id/initialize-project');
+    if (req.body && typeof req.body === 'object' && 'pmKey' in req.body && req.body.pmKey != null) {
+      throw badRequest('pmKey is removed. Pass managerUserId of an active user.');
+    }
     const body = parse(convertSchema, req.body);
-    res.json(await erp.convertLeadToProject(routeId(req), body.pmKey));
+    res.json(await erp.convertLeadToProject(routeId(req), body.managerUserId));
   })
 );
 
@@ -239,6 +263,10 @@ router.post(
   '/projects',
   requirePermission('projects.create'),
   asyncRoute(async (req, res) => {
+    const raw = (req.body || {}) as Record<string, unknown>;
+    if (raw.commercialStatus === 'contracted' || raw.commercial_status === 'contracted') {
+      throw badRequest('POST /api/projects creates a preliminary project. Confirm a contract with POST /api/crm/leads/:id/confirm-contract');
+    }
     res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
   })
 );

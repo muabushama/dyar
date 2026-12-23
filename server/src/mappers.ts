@@ -15,11 +15,12 @@ import type {
   TaskItem,
 } from './types.js';
 
-function moneyField(value: unknown): string {
+function moneyField(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
   try {
     return moneyFromInput(value);
   } catch {
-    return '0';
+    return null;
   }
 }
 

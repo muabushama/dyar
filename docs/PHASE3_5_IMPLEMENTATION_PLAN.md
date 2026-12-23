@@ -22,7 +22,7 @@ DYAR already authenticates, authorizes, and stores CRM/project/QC/HR/field data.
 | Milestone | Owner | Status |
 | --- | --- | --- |
 | 1. Branch, plan, login IP, design-system primitives | this PR | in progress |
-| 2. CRM API gaps (lead PATCH and related) | later worker | queued |
+| 2. CRM API gaps (lead PATCH and related) | this PR | in progress |
 | 3. CRM / project screens on the design system | later worker | queued |
 | 4. HR / QC / field screens + workflow UX | later worker | queued |
 | 5. Performance (fetch, cache, drop dump growth) | later worker | queued |
@@ -119,3 +119,26 @@ Each later PR: HTTP status **and** DB assertions; unauthorized project/warehouse
 - `docs/PHASE3_5_IMPLEMENTATION_PLAN.md`
 
 CRM/project/HR/QC/field screen files stay for later workers. They should **consume** `components/ui`, not fork it.
+
+## Milestone 2 — API-gap status
+
+Landed on this branch (no UI rebuild). CRM screens should call:
+
+| Action | Call |
+| --- | --- |
+| Edit lead (not stage) | `PATCH /api/crm/leads/:id` |
+| Archive lead | `POST /api/crm/leads/:id/archive` |
+| Update unit | `PATCH /api/crm/units/:id` |
+| Archive unit | `POST /api/crm/units/:id/archive` |
+| Archive campaign | `POST /api/crm/campaigns/:id/archive` |
+| Reschedule follow-up | `POST /api/crm/follow-ups/:id/reschedule` `{ date, note? }` |
+| Assignee / manager picker | `GET /api/crm/users/assignees` (`leads.update`, names only) |
+| Preliminary project | `POST /api/crm/leads/:id/initialize-project` `{ managerUserId }` |
+| Confirm contract | `POST /api/crm/leads/:id/confirm-contract` |
+| Direct project create | `POST /api/projects` → **preliminary**, profit ignored/null |
+
+`GET /api/state` leads (and nested follow-ups) are CRM-scoped; empty CRM scope returns no leads. Do not grow state. Prefer paginated `/api/crm/leads`.
+
+Leftover `/api/leads` (except drawing-requests) is deprecated in favor of `/api/crm/leads`. `PUT`/`DELETE /api/leads/:id` → 410.
+
+Migration `009_crm_phase35_gaps` (`leads.archived_at`, `leads.archive`). Apply with `npm run migrate --prefix server`. Not applied from this environment (no runtime credentials present).

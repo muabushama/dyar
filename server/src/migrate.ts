@@ -115,7 +115,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ceo: [
     'overview.read', 'erp.state.read', 'customers.read', 'customers.create', 'customers.update',
     'customers.convert', 'customers.export', 'customers.merge', 'customers.archive',
-    'leads.read', 'leads.create', 'leads.update',
+    'leads.read', 'leads.create', 'leads.update', 'leads.archive',
     'leads.convert', 'leads.follow_up', 'leads.export', 'interactions.read', 'interactions.create',
     'crm.analytics.read', 'crm.lookups.manage', 'projects.read', 'projects.create', 'projects.update',
     'projects.approve', 'technical_office.read', 'technical_office.manage', 'drawings.review',
@@ -132,7 +132,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ],
   sales_mgr: [
     'overview.read', 'erp.state.read', 'customers.read', 'customers.create', 'customers.update',
-    'customers.convert', 'customers.merge', 'leads.read', 'leads.create', 'leads.update', 'leads.follow_up',
+    'customers.convert', 'customers.merge', 'leads.read', 'leads.create', 'leads.update', 'leads.archive', 'leads.follow_up',
     'leads.convert', 'leads.export', 'interactions.read', 'interactions.create',
     'crm.analytics.read', 'crm.lookups.manage', 'advertising.read', 'advertising.manage',
     'projects.create', 'projects.read', 'tasks.update', 'reports.read',

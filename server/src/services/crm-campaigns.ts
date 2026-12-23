@@ -236,6 +236,30 @@ export async function updateCampaign(
   }).then(() => getCampaign(id, user));
 }
 
+export async function archiveCampaign(id: string, user: AuthUser = currentUser()): Promise<{ ok: true }> {
+  assertPermission(user, 'advertising.manage');
+  await withTransaction(async (client) => {
+    const current = await client.query<{ id: string; owner_user_id: string | null; archived_at: string | null }>(
+      `select id::text, owner_user_id::text, archived_at::text from public.ad_campaigns where id::text = $1 or code = $1 for update`,
+      [id]
+    );
+    const row = current.rows[0];
+    if (!row) throw notFound('Campaign', id);
+    await assertAssignedVisible(client, user, row.owner_user_id);
+    if (!row.archived_at) {
+      await client.query(`update public.ad_campaigns set archived_at = now(), updated_at = now() where id = $1::uuid`, [row.id]);
+    }
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'advertising.archive',
+      module: 'advertising',
+      entityType: 'ad_campaigns',
+      entityId: row.id,
+    });
+  });
+  return { ok: true };
+}
+
 export async function exportCampaignsCsv(raw: Record<string, unknown>, user: AuthUser = currentUser()) {
   assertPermission(user, 'advertising.read');
   const canFinance = hasPermission(user, 'advertising.financials.read');

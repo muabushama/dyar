@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { currentUser } from '../auth/context.js';
+import { badRequest } from '../errors.js';
 import { asyncRoute } from '../middleware/auth.js';
 import * as analytics from '../services/crm-analytics.js';
 import * as campaigns from '../services/crm-campaigns.js';
@@ -136,6 +137,35 @@ router.post(
     res.status(201).json(await leads.createUnit(body));
   })
 );
+router.patch(
+  '/units/:id',
+  asyncRoute(async (req, res) => {
+    const body = z
+      .object({
+        address: z.string().min(1).optional(),
+        areaName: z.string().nullable().optional(),
+        unitType: z.string().min(1).optional(),
+        areaM2: z.union([z.string(), z.number()]).nullable().optional(),
+        finishingStatus: z.string().nullable().optional(),
+        requestedWork: z.string().nullable().optional(),
+        surveyNotes: z.string().nullable().optional(),
+      })
+      .parse(req.body || {});
+    res.json(await leads.updateUnit(String(req.params.id), body));
+  })
+);
+router.post(
+  '/units/:id/archive',
+  asyncRoute(async (req, res) => {
+    res.json(await leads.archiveUnit(String(req.params.id)));
+  })
+);
+router.get(
+  '/users/assignees',
+  asyncRoute(async (req, res) => {
+    res.json(await leads.listAssignees(q(req)));
+  })
+);
 
 router.get(
   '/leads',
@@ -180,6 +210,37 @@ router.post(
     res.status(201).json(await leads.createLead(body));
   })
 );
+router.patch(
+  '/leads/:id',
+  asyncRoute(async (req, res) => {
+    const raw = (req.body || {}) as Record<string, unknown>;
+    if (raw.status !== undefined || raw.lostReason !== undefined) {
+      throw badRequest('Use POST /api/crm/leads/:id/stage to change lead status');
+    }
+    const body = z
+      .object({
+        arLoc: z.string().min(1).optional(),
+        enLoc: z.string().min(1).optional(),
+        area: z.union([z.string(), z.number()]).optional(),
+        arFinish: z.string().min(1).optional(),
+        enFinish: z.string().min(1).optional(),
+        assignedUserId: z.string().uuid().nullable().optional(),
+        campaignId: z.string().uuid().nullable().optional(),
+        source: z.string().nullable().optional(),
+        unitId: z.string().uuid().nullable().optional(),
+        followUp: z.string().optional(),
+        notes: z.string().optional(),
+      })
+      .parse(raw);
+    res.json(await leads.updateLead(String(req.params.id), body));
+  })
+);
+router.post(
+  '/leads/:id/archive',
+  asyncRoute(async (req, res) => {
+    res.json(await leads.archiveLead(String(req.params.id)));
+  })
+);
 router.post(
   '/leads/:id/stage',
   asyncRoute(async (req, res) => {
@@ -203,7 +264,8 @@ router.post(
 router.post(
   '/leads/:id/initialize-project',
   asyncRoute(async (req, res) => {
-    res.status(201).json(await leads.initializeProject(String(req.params.id), req.body || {}));
+    const body = z.object({ managerUserId: z.string().uuid() }).parse(req.body || {});
+    res.status(201).json(await leads.initializeProject(String(req.params.id), body));
   })
 );
 router.post(
@@ -237,6 +299,13 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = z.object({ reason: z.string().min(1) }).parse(req.body);
     res.json(await leads.cancelFollowUp(String(req.params.id), body.reason));
+  })
+);
+router.post(
+  '/follow-ups/:id/reschedule',
+  asyncRoute(async (req, res) => {
+    const body = z.object({ date: z.string().min(1), note: z.string().optional() }).parse(req.body || {});
+    res.json(await leads.rescheduleFollowUp(String(req.params.id), body));
   })
 );
 
@@ -302,6 +371,12 @@ router.patch(
   '/campaigns/:id',
   asyncRoute(async (req, res) => {
     res.json(await campaigns.updateCampaign(String(req.params.id), req.body || {}));
+  })
+);
+router.post(
+  '/campaigns/:id/archive',
+  asyncRoute(async (req, res) => {
+    res.json(await campaigns.archiveCampaign(String(req.params.id)));
   })
 );
 

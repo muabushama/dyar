@@ -77,12 +77,13 @@ export interface NewProjectInput {
   enClient: string;
   arPm: string;
   enPm: string;
-  contract: string | number;
-  cost: string | number;
+  contract?: string | number | null;
+  cost?: string | number | null;
   profit?: string | number | null;
   completion?: number;
   status: ProjectStatus;
-  deadline: string;
+  deadline?: string | null;
+  managerUserId?: string | null;
 }
 
 export type IRStatus = 'pending' | 'approved' | 'comments' | 'rejected';
