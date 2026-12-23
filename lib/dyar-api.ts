@@ -13,11 +13,13 @@ export function setMemorySessionToken(token: string | null): void {
 export class DyarApiError extends Error {
   status: number;
   code: string;
+  details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -46,10 +48,12 @@ export async function dyarRequest<T>(path: string, init: RequestInit = {}): Prom
   } & T;
 
   if (!response.ok) {
+    const { error: _error, code: _code, ...details } = body as Record<string, unknown>;
     throw new DyarApiError(
       response.status,
       body.code || 'API_ERROR',
-      body.error || `API request failed (${response.status})`
+      body.error || `API request failed (${response.status})`,
+      details
     );
   }
 

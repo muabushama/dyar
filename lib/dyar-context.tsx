@@ -41,7 +41,7 @@ interface DyarContextValue {
   addLead: (lead: Omit<Lead, 'id'>) => void;
   sendDrawingRequest: (leadId: string, types: string[]) => void;
   addLeadFollowUp: (leadId: string, note: string) => void;
-  convertLeadToProject: (leadId: string, pmKey: string) => void;
+  convertLeadToProject: (leadId: string, managerUserId: string) => void;
   addProject: (project: NewProjectInput) => void;
   updateIRChecklist: (irId: string, index: number, val: CheckVal) => void;
   decideIR: (irId: string, decision: IRStatus, snagReason?: string, reinspectionDate?: string) => void;
@@ -394,12 +394,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const convertLeadToProject = useCallback(
-    (leadId: string, pmKey: string) => {
+    (leadId: string, managerUserId: string) => {
       void runMutation(
-        dyarFetch(`/api/leads/${encodeURIComponent(leadId)}/convert`, {
+        dyarRequest(`/api/crm/leads/${encodeURIComponent(leadId)}/initialize-project`, {
           method: 'POST',
-          body: JSON.stringify({ pmKey }),
-        }),
+          body: JSON.stringify({ managerUserId }),
+        }).then(() => dyarFetch('/api/state')),
         lang === 'ar'
           ? 'تم إنشاء مشروع تمهيدي دون تحويل العميل'
           : 'Preliminary project created without converting the customer'
@@ -410,9 +410,13 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
 
   const addProject = useCallback(
     (project: NewProjectInput) => {
+      const { profit: _profit, ...rest } = project;
       void runMutation(
-        dyarFetch('/api/projects', { method: 'POST', body: JSON.stringify(project) }),
-        lang === 'ar' ? 'تم إنشاء المشروع وإضافته لكل أقسام النظام' : 'Project created across the system'
+        dyarFetch('/api/projects', {
+          method: 'POST',
+          body: JSON.stringify({ ...rest, profit: null }),
+        }),
+        lang === 'ar' ? 'تم إنشاء مشروع تمهيدي' : 'Preliminary project created'
       );
     },
     [lang, runMutation]
