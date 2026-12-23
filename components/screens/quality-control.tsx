@@ -17,10 +17,10 @@ export function QualityControlScreen() {
   } = useDyar();
 
   const [search, setSearch] = useState('');
-  const [selectedIrId, setSelectedIrId] = useState<string>(state.irs[0]?.id || 'IR-2026-0842');
+  const [selectedIrId, setSelectedIrId] = useState<string>(state.irs[0]?.id || '');
   const [showSnagBox, setShowSnagBox] = useState(false);
   const [snagReason, setSnagReason] = useState('');
-  const [snagDate, setSnagDate] = useState('2026-12-12');
+  const [snagDate, setSnagDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const checklistLabels =
     lang === 'ar'
@@ -84,27 +84,27 @@ export function QualityControlScreen() {
   const kpis = [
     {
       label: lang === 'ar' ? 'إجمالي الطلبات' : 'Total IRs',
-      val: fmtNum(137 + state.irs.length),
+      val: fmtNum(state.irs.length),
     },
     {
       label: lang === 'ar' ? 'قيد الانتظار' : 'Pending',
-      val: fmtNum(12 + state.irs.filter((i) => i.status === 'pending').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'pending').length),
     },
     {
       label: lang === 'ar' ? 'معتمد' : 'Approved',
-      val: fmtNum(107 + state.irs.filter((i) => i.status === 'approved').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'approved').length),
     },
     {
       label: lang === 'ar' ? 'معتمد بملاحظات' : 'With Comments',
-      val: fmtNum(11 + state.irs.filter((i) => i.status === 'comments').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'comments').length),
     },
     {
       label: lang === 'ar' ? 'مرفوض' : 'Rejected',
-      val: fmtNum(7 + state.irs.filter((i) => i.status === 'rejected').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'rejected').length),
     },
     {
       label: lang === 'ar' ? 'إعادة استلام' : 'Re-inspections',
-      val: fmtNum(8),
+      val: fmtNum(state.irs.filter((i) => Boolean(i.reinspectionDate)).length),
     },
   ];
 

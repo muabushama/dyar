@@ -9,6 +9,7 @@ import {
 } from '../auth/authorize.js';
 import { crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import { requireUnrestrictedResources } from '../auth/delegation.js';
+import { writeAudit } from '../auth/audit.js';
 import { currentUser } from '../auth/context.js';
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
@@ -287,10 +288,61 @@ function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
   };
 }
 
-export async function decideApproval(code: string): Promise<DyarErpState> {
-  const result = await query('delete from public.approvals where code = $1', [code]);
-  if (!result.rowCount) {
+export type ApprovalAction = 'approve' | 'modify' | 'reject' | 'info';
+
+export interface ProjectRefInput {
+  projectId?: string;
+  arProj?: string;
+  enProj?: string;
+}
+
+async function resolveScopedProject(user: AuthUser, input: ProjectRefInput): Promise<ProjectRow> {
+  const access = await resolveProjectAccess(user);
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  const projectId = input.projectId?.trim() || '';
+  const arProj = input.arProj?.trim() || '';
+  const enProj = input.enProj?.trim() || '';
+  if (!projectId && !arProj && !enProj) {
+    throw badRequest('projectId is required');
+  }
+  const row = await query<ProjectRow>(
+    `select * from public.projects
+     where ($1 <> '' and (code = $1 or uid::text = $1 or id::text = $1))
+        or ($2 <> '' and ar_name = $2)
+        or ($3 <> '' and en_name = $3)
+     limit 1`,
+    [projectId, arProj, enProj]
+  );
+  const project = row.rows[0];
+  if (!project) {
+    if (projectId) throw notFound('Project', projectId);
+    throw forbidden('Forbidden');
+  }
+  if (access.kind === 'ids') {
+    assertResourceAccess(user, {
+      projectId: String(project.uid || project.id),
+      assignedProjectIds: access.ids,
+    });
+  }
+  return project;
+}
+
+export async function decideApproval(code: string, action: ApprovalAction): Promise<DyarErpState> {
+  const user = currentUser();
+  const existing = await query<{ code: string }>('select code from public.approvals where code = $1', [code]);
+  if (!existing.rowCount) {
     throw notFound('Approval', code);
+  }
+  await writeAudit({
+    actorUserId: user.id,
+    action: `approvals.${action}`,
+    module: 'approvals',
+    entityType: 'approval',
+    entityId: code,
+    redactedChanges: { action },
+  });
+  if (action !== 'info') {
+    await query('delete from public.approvals where code = $1', [code]);
   }
   return getState();
 }
@@ -498,10 +550,10 @@ export async function approvePayroll(staffCode: string): Promise<DyarErpState> {
 export async function assignTask(
   empCode: string,
   title: string,
-  arProj: string,
-  enProj: string
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const user = currentUser();
+  const scoped = await resolveScopedProject(user, project);
   await withTransaction(async (client) => {
     const staff = await client.query<{ id: string }>(
       'select id from public.staff where code = $1',
@@ -516,7 +568,7 @@ export async function assignTask(
       `insert into public.tasks (
         code, ar_title, en_title, emp_code, staff_id, ar_proj, en_proj, deadline, status
       ) values ($1,$2,$3,$4,$5,$6,$7,$8,'inProgress')`,
-      [code, title, title, empCode, staffRow.id, arProj, enProj, '2026-12-14']
+      [code, title, title, empCode, staffRow.id, scoped.ar_name, scoped.en_name, todayISO()]
     );
   });
   return getState();
@@ -534,20 +586,20 @@ export async function completeTask(taskCode: string): Promise<DyarErpState> {
 export async function submitFieldIR(
   workItem: string,
   drawingRef: string,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const user = currentUser();
+  const scoped = await resolveScopedProject(user, project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'irs');
     await client.query(
       `insert into public.inspection_requests (
         code, ar_proj, en_proj, ar_item, en_item, ar_eng, en_eng, status, signed_scan, drawing_ref, checklist
       ) values (
-        $1, $4, $5, $2, $2, 'م. أحمد سليم', 'Eng. Ahmed Selim',
+        $1, $4, $5, $2, $2, $6, $7,
         'pending', false, $3, '["pass","pass","pass","pass","pass","pass","pass"]'::jsonb
       )`,
-      [code, workItem, drawingRef, arProj, enProj]
+      [code, workItem, drawingRef, scoped.ar_name, scoped.en_name, user.arName, user.enName]
     );
   });
   return getState();
@@ -557,17 +609,16 @@ export async function submitDailyReport(
   workers: number,
   weather: string,
   activities: string,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const scoped = await resolveScopedProject(currentUser(), project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'daily_reports');
     await client.query(
       `insert into public.daily_site_reports (
         code, ar_proj, en_proj, workers, weather, activities, report_date
       ) values ($1, $6, $7, $2, $3, $4, $5)`,
-      [code, workers, weather, activities, todayISO(), arProj, enProj]
+      [code, workers, weather, activities, todayISO(), scoped.ar_name, scoped.en_name]
     );
   });
   return getState();
@@ -587,17 +638,16 @@ export async function resolveSnag(snagCode: string): Promise<DyarErpState> {
 export async function submitMaterialRequest(
   material: string,
   qty: number,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const scoped = await resolveScopedProject(currentUser(), project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'material_requests');
     await client.query(
       `insert into public.material_requests (
         code, ar_proj, en_proj, material, qty, request_date, status
       ) values ($1, $5, $6, $2, $3, $4, 'pending')`,
-      [code, material, qty, todayISO(), arProj, enProj]
+      [code, material, qty, todayISO(), scoped.ar_name, scoped.en_name]
     );
   });
   return getState();

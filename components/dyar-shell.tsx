@@ -48,9 +48,6 @@ export function DyarShell({
     toast,
     fmtNum,
     markAllNotificationsRead,
-    accounts,
-    activeAccount,
-    setActiveAccountId,
     session,
     logout,
     hasPermission,
@@ -78,41 +75,57 @@ export function DyarShell({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const sessionRoleCodes = useMemo(
+    () => new Set((session?.roles || []).map((item) => item.code)),
+    [session]
+  );
+
   const visibleModules = useMemo(() => {
-    const base = activeAccount?.modules?.length
-      ? NAV_MODULES.filter((m) => activeAccount.modules.includes(m.id) || m.id === 'admin')
-      : NAV_MODULES.filter((m) => m.roles.includes('all') || m.roles.includes(role) || m.id === 'admin');
-    return base.filter((m) => {
+    return NAV_MODULES.filter((m) => {
       if (m.id === 'admin') {
         return hasPermission('users.read') || hasPermission('roles.manage') || hasPermission('audit.read');
       }
       if (m.id === 'accounting') return hasPermission('accounting.read') || hasPermission('finance.reports.read');
-      return true;
+      if (m.id === 'settings') {
+        return (
+          hasPermission('backups.export') ||
+          hasPermission('backups.restore') ||
+          hasPermission('users.read') ||
+          Boolean(session?.isRoot)
+        );
+      }
+      if (session?.isRoot) return true;
+      return m.roles.includes('all') || m.roles.some((item) => item !== 'all' && sessionRoleCodes.has(item));
     });
-  }, [activeAccount, role, hasPermission]);
+  }, [hasPermission, session, sessionRoleCodes]);
 
   const moduleAllowed = visibleModules.some((m) => m.id === activeModule);
   if (!moduleAllowed && activeModule !== 'overview') {
     setActiveModule('overview');
   }
 
-  const activeRole = ROLES.find((r) => r.id === (activeAccount?.role || role)) || ROLES[0];
-  const roleLabel = lang === 'ar' ? activeRole.ar : activeRole.en;
-  const roleScope = lang === 'ar' ? activeRole.scopeAr : activeRole.scopeEn;
-  const userInitials = activeAccount
+  const sessionRole = session?.roles[0];
+  const catalogRole = ROLES.find((r) => r.id === role) || ROLES[0];
+  const roleLabel = sessionRole
     ? lang === 'ar'
-      ? activeAccount.initialsAr
-      : activeAccount.initialsEn
+      ? sessionRole.arName
+      : sessionRole.enName
     : lang === 'ar'
-      ? activeRole.initialsAr
-      : activeRole.initialsEn;
-  const userName = activeAccount
+      ? catalogRole.ar
+      : catalogRole.en;
+  const roleScope = lang === 'ar' ? catalogRole.scopeAr : catalogRole.scopeEn;
+  const userName = session
     ? lang === 'ar'
-      ? activeAccount.arName
-      : activeAccount.enName
-    : lang === 'ar'
-      ? 'م. محمد فوزي'
-      : 'Eng. Mohamed Fawzy';
+      ? session.arName
+      : session.enName
+    : '';
+  const userInitials = userName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
 
   const searchResults = useMemo<SearchResultItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -366,7 +379,7 @@ export function DyarShell({
             <div className="hidden md:flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 max-w-56">
               <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
               <span className="text-label-md font-label text-on-surface truncate">
-                {session ? (lang === 'ar' ? session.arName : session.enName) : (activeAccount ? (lang === 'ar' ? activeAccount.arName : activeAccount.enName) : '')}
+                {userName}
               </span>
               <button
                 type="button"
@@ -375,23 +388,6 @@ export function DyarShell({
               >
                 {lang === 'ar' ? 'خروج' : 'Logout'}
               </button>
-              <select
-                value={activeAccount?.id || ''}
-                onChange={(e) => setActiveAccountId(e.target.value)}
-                aria-label={lang === 'ar' ? 'تفضيل العرض فقط' : 'Display preference only'}
-                className="hidden"
-              >
-                {accounts
-                  .filter((account) => account.isActive)
-                  .map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {lang === 'ar' ? account.arName : account.enName} —{' '}
-                      {lang === 'ar'
-                        ? ROLES.find((r) => r.id === account.role)?.ar
-                        : ROLES.find((r) => r.id === account.role)?.en}
-                    </option>
-                  ))}
-              </select>
             </div>
 
             {/* Quick Create */}

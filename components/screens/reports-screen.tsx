@@ -1,11 +1,27 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Printer, Search } from 'lucide-react';
+import { dyarRequest } from '@/lib/dyar-api';
 import { useDyar } from '@/lib/dyar-context';
 import { staffNet } from '@/lib/money';
-import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
+import { NAV_MODULES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
+import { later } from './crm/crm-ui';
+import { unavailableLabel } from './gated';
+
+interface ReportUser {
+  id: string;
+  username: string;
+  ar_name: string;
+  en_name: string;
+  email: string | null;
+  phone?: string | null;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+  roles: Array<{ id: string; code: string; arName: string; enName: string }>;
+}
 
 type ReportTab =
   | 'timeline'
@@ -73,7 +89,7 @@ export function ReportsScreen() {
   const {
     lang,
     state,
-    accounts,
+    hasPermission,
     fmtNum,
     fmtCurrency,
     fmtDate,
@@ -86,45 +102,55 @@ export function ReportsScreen() {
   const [toDate, setToDate] = useState('');
   const [query, setQuery] = useState('');
 
-  const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
-  const stamp = (iso?: string) => (iso ? fmtDateTime(iso) : '—');
-  const dateOnly = (iso?: string) => (iso ? fmtDate(iso) : '—');
+  const canReadUsers = hasPermission('users.read');
+  const [remoteUsers, setRemoteUsers] = useState<ReportUser[]>([]);
+  const [usersError, setUsersError] = useState<string | null>(null);
 
-  const moduleName = (id: ModuleId) => {
-    const found = NAV_MODULES.find((item) => item.id === id);
-    return found ? (lang === 'ar' ? found.ar : found.en) : id;
-  };
-
-  const roleName = (role: string) => {
-    const found = ROLES.find((item) => item.id === role);
-    return found ? (lang === 'ar' ? found.ar : found.en) : role;
-  };
-
-  const leadStatus = (status: string) =>
-    ({
-      new: t('عميل جديد', 'New'),
-      visit: t('معاينة مجدولة', 'Visit'),
-      drawings: t('تجهيز الرسومات', 'Drawings'),
-      negotiation: t('تفاوض', 'Negotiation'),
-      contracted: t('تم التعاقد', 'Contracted'),
-    }[status] || status);
-
-  const irStatus = (status: string) =>
-    ({
-      pending: t('قيد الانتظار', 'Pending'),
-      approved: t('معتمد', 'Approved'),
-      comments: t('معتمد بملاحظات', 'With comments'),
-      rejected: t('مرفوض', 'Rejected'),
-    }[status] || status);
-
-  const projectStatus = (status: string) =>
-    ({
-      onTrack: t('ضمن الجدول', 'On track'),
-      delayed: t('متأخر', 'Delayed'),
-      atRisk: t('معرّض للخطر', 'At risk'),
-    }[status] || status);
+  useEffect(() => {
+    if (!canReadUsers) return;
+    return later(() => {
+      void dyarRequest<ReportUser[]>('/api/admin/users')
+        .then((rows) => {
+          setRemoteUsers(rows);
+          setUsersError(null);
+        })
+        .catch((error: Error) => {
+          setRemoteUsers([]);
+          setUsersError(error.message);
+        });
+    });
+  }, [canReadUsers]);
 
   const reports = useMemo(() => {
+    const users = canReadUsers ? remoteUsers : [];
+    const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+    const stamp = (iso?: string) => (iso ? fmtDateTime(iso) : '—');
+    const dateOnly = (iso?: string) => (iso ? fmtDate(iso) : '—');
+    const moduleName = (id: ModuleId) => {
+      const found = NAV_MODULES.find((item) => item.id === id);
+      return found ? (lang === 'ar' ? found.ar : found.en) : id;
+    };
+    const leadStatus = (status: string) =>
+      ({
+        new: t('عميل جديد', 'New'),
+        visit: t('معاينة مجدولة', 'Visit'),
+        drawings: t('تجهيز الرسومات', 'Drawings'),
+        negotiation: t('تفاوض', 'Negotiation'),
+        contracted: t('تم التعاقد', 'Contracted'),
+      }[status] || status);
+    const irStatus = (status: string) =>
+      ({
+        pending: t('قيد الانتظار', 'Pending'),
+        approved: t('معتمد', 'Approved'),
+        comments: t('معتمد بملاحظات', 'With comments'),
+        rejected: t('مرفوض', 'Rejected'),
+      }[status] || status);
+    const projectStatus = (status: string) =>
+      ({
+        onTrack: t('ضمن الجدول', 'On track'),
+        delayed: t('متأخر', 'Delayed'),
+        atRisk: t('معرّض للخطر', 'At risk'),
+      }[status] || status);
     const match = (text: string) => {
       const q = query.trim().toLowerCase();
       return !q || text.toLowerCase().includes(q);
@@ -291,15 +317,15 @@ export function ReportsScreen() {
         lang === 'ar' ? item.timeAr : item.timeEn
       );
     });
-    accounts.forEach((item) => {
+    (users || []).forEach((item) => {
       pushEvent(
         `acc-${item.id}`,
-        item.createdAt,
+        item.created_at,
         t('الحسابات', 'Accounts'),
         t('حساب مستخدم', 'User account'),
         item.id,
-        lang === 'ar' ? item.arName : item.enName,
-        `${item.username} · ${roleName(item.role)}`
+        lang === 'ar' ? item.ar_name : item.en_name,
+        `${item.username} · ${(item.roles || []).map((role) => (lang === 'ar' ? role.arName : role.enName)).join(' · ')}`
       );
     });
     timelineRows.sort((a, b) => (b.sortAt || '').localeCompare(a.sortAt || ''));
@@ -616,25 +642,25 @@ export function ReportsScreen() {
       { key: 'role', ar: 'الدور', en: 'Role' },
       { key: 'email', ar: 'البريد', en: 'Email' },
       { key: 'phone', ar: 'الهاتف', en: 'Phone' },
-      { key: 'modules', ar: 'عدد الصلاحيات', en: 'Modules' },
+      { key: 'modules', ar: 'عدد الأدوار', en: 'Roles' },
       { key: 'status', ar: 'الحالة', en: 'Status' },
     ];
-    const accountRows: ReportRow[] = accounts
-      .filter((item) => inRange(item.createdAt, fromDate, toDate))
-      .filter((item) => match(`${item.id} ${item.username} ${item.arName} ${item.enName}`))
+    const accountRows: ReportRow[] = (users || [])
+      .filter((item) => inRange(item.created_at, fromDate, toDate))
+      .filter((item) => match(`${item.id} ${item.username} ${item.ar_name} ${item.en_name}`))
       .map((item) => ({
         id: item.id,
         values: {
           code: item.id,
           user: item.username,
-          name: lang === 'ar' ? item.arName : item.enName,
-          role: roleName(item.role),
+          name: lang === 'ar' ? item.ar_name : item.en_name,
+          role: (item.roles || []).map((role) => (lang === 'ar' ? role.arName : role.enName)).join(' · ') || '—',
           email: item.email || '—',
           phone: item.phone || '—',
-          modules: fmtNum(item.modules.length),
-          status: item.isActive ? t('نشط', 'Active') : t('موقوف', 'Inactive'),
-          created: stamp(item.createdAt),
-          updated: stamp(item.updatedAt),
+          modules: fmtNum((item.roles || []).length),
+          status: item.is_active ? t('نشط', 'Active') : t('موقوف', 'Inactive'),
+          created: stamp(item.created_at),
+          updated: stamp(item.updated_at),
         },
       }));
 
@@ -650,24 +676,9 @@ export function ReportsScreen() {
       tasks: { cols: taskCols, rows: taskRows },
       accounts: { cols: accountCols, rows: accountRows },
     };
-  }, [
-    accounts,
-    dateOnly,
-    fmtCurrency,
-    fmtNum,
-    fromDate,
-    irStatus,
-    lang,
-    leadStatus,
-    moduleName,
-    projectStatus,
-    query,
-    roleName,
-    stamp,
-    state,
-    t,
-    toDate,
-  ]);
+  }, [canReadUsers, fmtCurrency, fmtDate, fmtDateTime, fmtNum, fromDate, lang, query, remoteUsers, state, toDate]);
+
+  const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
   const active = reports[tab];
   const totals = {
@@ -842,7 +853,11 @@ export function ReportsScreen() {
               {active.rows.length === 0 ? (
                 <tr>
                   <td colSpan={active.cols.length} className="px-3 py-8 text-center text-body-sm text-on-surface-variant">
-                    {t('لا توجد سجلات في هذا النطاق', 'No records in this range')}
+                    {tab === 'accounts' && !canReadUsers
+                      ? unavailableLabel(lang)
+                      : tab === 'accounts' && usersError
+                        ? usersError
+                        : t('لا توجد سجلات في هذا النطاق', 'No records in this range')}
                   </td>
                 </tr>
               ) : (

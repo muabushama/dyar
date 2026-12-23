@@ -5,7 +5,6 @@ import { INITIAL_STATE, ROLES } from './dyar-data';
 import { moneyFormat } from './money';
 import { API_URL, DyarApiError, dyarFetch, dyarRequest, setMemorySessionToken } from './dyar-api';
 import {
-  AppAccount,
   AuthSessionUser,
   CheckVal,
   DyarBackup,
@@ -48,37 +47,14 @@ interface DyarContextValue {
   toggleIRSignedScan: (irId: string) => void;
   toggleAttendance: (staffId: string) => void;
   approvePayroll: (staffId: string) => void;
-  assignTask: (empId: string, title: string, arProj: string, enProj: string) => void;
+  assignTask: (empId: string, title: string, projectId: string) => void;
   completeTask: (taskId: string) => void;
-  submitFieldIR: (workItem: string, drawingRef: string, arProj?: string, enProj?: string) => void;
-  submitDailyReport: (
-    workers: number,
-    weather: string,
-    activities: string,
-    arProj?: string,
-    enProj?: string
-  ) => void;
+  submitFieldIR: (workItem: string, drawingRef: string, projectId: string) => void;
+  submitDailyReport: (workers: number, weather: string, activities: string, projectId: string) => void;
   resolveSnag: (snagId: string) => void;
-  submitMaterialRequest: (material: string, qty: number, arProj?: string, enProj?: string) => void;
+  submitMaterialRequest: (material: string, qty: number, projectId: string) => void;
   markAllNotificationsRead: () => void;
   resetDemoData: () => void;
-  accounts: AppAccount[];
-  activeAccount: AppAccount | null;
-  setActiveAccountId: (id: string) => void;
-  createAccount: (input: {
-    username: string;
-    password: string;
-    arName: string;
-    enName: string;
-    email?: string;
-    phone?: string;
-    role: RoleId;
-    modules: ModuleId[];
-    initialsAr?: string;
-    initialsEn?: string;
-  }) => void;
-  updateAccount: (id: string, input: Record<string, unknown>) => void;
-  deleteAccount: (id: string) => void;
   exportBackup: () => Promise<DyarBackup>;
   importBackup: (backup: DyarBackup) => void;
   wipeOperationalData: () => void;
@@ -90,7 +66,6 @@ interface DyarContextValue {
 
 const STORAGE_KEY_LANG = 'dyar_lang';
 const STORAGE_KEY_ROLE = 'dyar_role';
-const STORAGE_KEY_ACCOUNT = 'dyar_account';
 
 function readStoredLang(): Lang {
   if (typeof window === 'undefined') return 'ar';
@@ -114,15 +89,6 @@ function readStoredRole(): RoleId {
   return 'ceo';
 }
 
-function readStoredAccount(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return localStorage.getItem(STORAGE_KEY_ACCOUNT);
-  } catch {
-    return null;
-  }
-}
-
 const DyarContext = createContext<DyarContextValue | null>(null);
 
 export function DyarProvider({ children }: { children: React.ReactNode }) {
@@ -134,8 +100,6 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [apiLoading, setApiLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
-  const [accounts, setAccounts] = useState<AppAccount[]>([]);
-  const [activeAccountId, setActiveAccountIdState] = useState<string | null>(readStoredAccount);
   const [session, setSession] = useState<AuthSessionUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
@@ -148,6 +112,10 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me');
         setSession(me.user);
         setAuthChecked(true);
+        const code = me.user.roles[0]?.code;
+        if (code && ROLES.some((item) => item.id === code)) {
+          setRoleState(code as RoleId);
+        }
       } catch (error) {
         setSession(null);
         setAuthChecked(true);
@@ -159,36 +127,6 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       }
       const next = await dyarFetch('/api/state');
       setState(next);
-      try {
-        const nextAccounts = await dyarRequest<AppAccount[]>('/api/accounts');
-        setAccounts(nextAccounts);
-        setActiveAccountIdState((current) => {
-          const saved =
-            current || (typeof window !== 'undefined' ? localStorage.getItem(STORAGE_KEY_ACCOUNT) : null);
-          const chosen =
-            saved && nextAccounts.some((account) => account.id === saved && account.isActive)
-              ? saved
-              : nextAccounts.find(
-                  (account) => account.isActive && (account.role === 'ceo' || account.role === 'superadmin')
-                )?.id ||
-                nextAccounts.find((account) => account.isActive)?.id ||
-                null;
-          if (chosen) {
-            try {
-              localStorage.setItem(STORAGE_KEY_ACCOUNT, chosen);
-            } catch {
-              // Ignore storage failures
-            }
-            const account = nextAccounts.find((item) => item.id === chosen);
-            if (account) {
-              setRoleState(account.role);
-            }
-          }
-          return chosen;
-        });
-      } catch {
-        setAccounts([]);
-      }
     } catch {
       setApiError(
         lang === 'ar'
@@ -345,10 +283,19 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const decideApproval = useCallback(
-    (id: string) => {
+    (id: string, action: 'approve' | 'modify' | 'reject' | 'info') => {
       void runMutation(
-        dyarFetch(`/api/approvals/${encodeURIComponent(id)}/decide`, { method: 'POST' }),
-        lang === 'ar' ? `تم تسجيل القرار بنجاح: ${id}` : `Executive decision recorded: ${id}`
+        dyarFetch(`/api/approvals/${encodeURIComponent(id)}/decide`, {
+          method: 'POST',
+          body: JSON.stringify({ action }),
+        }),
+        lang === 'ar'
+          ? action === 'info'
+            ? `تم طلب معلومات إضافية: ${id}`
+            : `تم تسجيل القرار (${action}) بنجاح: ${id}`
+          : action === 'info'
+            ? `More information requested: ${id}`
+            : `Executive decision (${action}) recorded: ${id}`
       );
     },
     [lang, runMutation]
@@ -476,11 +423,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const assignTask = useCallback(
-    (empId: string, title: string, arProj: string, enProj: string) => {
+    (empId: string, title: string, projectId: string) => {
       void runMutation(
         dyarFetch('/api/tasks', {
           method: 'POST',
-          body: JSON.stringify({ empId, title, arProj, enProj }),
+          body: JSON.stringify({ empId, title, projectId }),
         }),
         lang === 'ar' ? 'تم إسناد المهمة الجديدة بنجاح' : 'New task assigned successfully'
       );
@@ -499,11 +446,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitFieldIR = useCallback(
-    (workItem: string, drawingRef: string, arProj?: string, enProj?: string) => {
+    (workItem: string, drawingRef: string, projectId: string) => {
       void runMutation(
         dyarFetch('/api/irs', {
           method: 'POST',
-          body: JSON.stringify({ workItem, drawingRef, arProj, enProj }),
+          body: JSON.stringify({ workItem, drawingRef, projectId }),
         }),
         lang === 'ar' ? 'تم إرسال طلب الاستلام لمهندس الجودة' : 'IR submitted to QC Engineer'
       );
@@ -512,11 +459,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitDailyReport = useCallback(
-    (workers: number, weather: string, activities: string, arProj?: string, enProj?: string) => {
+    (workers: number, weather: string, activities: string, projectId: string) => {
       void runMutation(
         dyarFetch('/api/daily-reports', {
           method: 'POST',
-          body: JSON.stringify({ workers, weather, activities, arProj, enProj }),
+          body: JSON.stringify({ workers, weather, activities, projectId }),
         }),
         lang === 'ar' ? 'تم إرسال التقرير اليومي' : 'Daily Site Report submitted'
       );
@@ -535,11 +482,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitMaterialRequest = useCallback(
-    (material: string, qty: number, arProj?: string, enProj?: string) => {
+    (material: string, qty: number, projectId: string) => {
       void runMutation(
         dyarFetch('/api/material-requests', {
           method: 'POST',
-          body: JSON.stringify({ material, qty, arProj, enProj }),
+          body: JSON.stringify({ material, qty, projectId }),
         }),
         lang === 'ar'
           ? 'تم إرسال طلب الخامات للمكتب الفني'
@@ -560,77 +507,6 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     );
   }, [lang, runMutation]);
 
-  const activeAccount = accounts.find((account) => account.id === activeAccountId) || null;
-
-  const setActiveAccountId = useCallback(
-    (id: string) => {
-      const account = accounts.find((item) => item.id === id);
-      setActiveAccountIdState(id);
-      try {
-        localStorage.setItem(STORAGE_KEY_ACCOUNT, id);
-      } catch {
-        // Ignore storage failures
-      }
-      if (account) {
-        setRole(account.role);
-      }
-    },
-    [accounts, setRole]
-  );
-
-  const createAccount = useCallback(
-    (input: {
-      username: string;
-      password: string;
-      arName: string;
-      enName: string;
-      email?: string;
-      phone?: string;
-      role: RoleId;
-      modules: ModuleId[];
-      initialsAr?: string;
-      initialsEn?: string;
-    }) => {
-      void dyarRequest<AppAccount[]>('/api/accounts', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      })
-        .then((next) => {
-          setAccounts(next);
-          showToast(lang === 'ar' ? 'تم إنشاء الحساب بنجاح' : 'Account created successfully');
-        })
-        .catch(failToast);
-    },
-    [failToast, lang, showToast]
-  );
-
-  const updateAccount = useCallback(
-    (id: string, input: Record<string, unknown>) => {
-      void dyarRequest<AppAccount[]>(`/api/accounts/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(input),
-      })
-        .then((next) => {
-          setAccounts(next);
-          showToast(lang === 'ar' ? 'تم تحديث الحساب' : 'Account updated');
-        })
-        .catch(failToast);
-    },
-    [failToast, lang, showToast]
-  );
-
-  const deleteAccount = useCallback(
-    (id: string) => {
-      void dyarRequest<AppAccount[]>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' })
-        .then((next) => {
-          setAccounts(next);
-          showToast(lang === 'ar' ? 'تم حذف الحساب' : 'Account deleted');
-        })
-        .catch(failToast);
-    },
-    [failToast, lang, showToast]
-  );
-
   const exportBackup = useCallback(async () => {
     return dyarRequest<DyarBackup>('/api/backup');
   }, []);
@@ -641,10 +517,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         body: JSON.stringify(backup),
       })
-        .then(async (next) => {
+        .then((next) => {
           setState(next);
-          const nextAccounts = await dyarRequest<AppAccount[]>('/api/accounts');
-          setAccounts(nextAccounts);
           showToast(lang === 'ar' ? 'تم استيراد النسخة الاحتياطية' : 'Backup imported successfully');
         })
         .catch(failToast);
@@ -684,7 +558,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const hasPermission = useCallback(
-    (code: string) => Boolean(session?.permissions.includes(code)),
+    (code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)),
     [session]
   );
 
@@ -728,12 +602,6 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         submitMaterialRequest,
         markAllNotificationsRead,
         resetDemoData,
-        accounts,
-        activeAccount,
-        setActiveAccountId,
-        createAccount,
-        updateAccount,
-        deleteAccount,
         exportBackup,
         importBackup,
         wipeOperationalData,

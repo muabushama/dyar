@@ -72,33 +72,42 @@ const decideIrSchema = z.object({
   reinspectionDate: z.string().optional(),
 });
 
-const taskSchema = z.object({
-  empId: z.string().min(1),
-  title: z.string().min(1),
-  arProj: z.string().min(1),
-  enProj: z.string().min(1),
+const approvalDecideSchema = z.object({
+  action: z.enum(['approve', 'modify', 'reject', 'info']),
 });
 
-const fieldIrSchema = z.object({
-  workItem: z.string().min(1),
-  drawingRef: z.string().min(1),
+const projectRefFields = {
+  projectId: z.string().min(1).optional(),
   arProj: z.string().min(1).optional(),
   enProj: z.string().min(1).optional(),
+};
+
+function withProjectRef<T extends z.ZodRawShape>(shape: T) {
+  return z.object({ ...shape, ...projectRefFields }).refine(
+    (body) => Boolean(body.projectId) || (Boolean(body.arProj) && Boolean(body.enProj)),
+    { message: 'projectId is required' }
+  );
+}
+
+const taskSchema = withProjectRef({
+  empId: z.string().min(1),
+  title: z.string().min(1),
 });
 
-const dailySchema = z.object({
+const fieldIrSchema = withProjectRef({
+  workItem: z.string().min(1),
+  drawingRef: z.string().min(1),
+});
+
+const dailySchema = withProjectRef({
   workers: z.number().int().nonnegative(),
   weather: z.string().min(1),
   activities: z.string().min(1),
-  arProj: z.string().min(1).optional(),
-  enProj: z.string().min(1).optional(),
 });
 
-const materialSchema = z.object({
+const materialSchema = withProjectRef({
   material: z.string().min(1),
   qty: z.number().positive(),
-  arProj: z.string().min(1).optional(),
-  enProj: z.string().min(1).optional(),
 });
 
 const moduleEnum = z.enum([
@@ -198,7 +207,8 @@ router.post(
   '/approvals/:id/decide',
   requirePermission('approvals.decide'),
   asyncRoute(async (req, res) => {
-    res.json(await erp.decideApproval(routeId(req)));
+    const body = parse(approvalDecideSchema, req.body ?? {});
+    res.json(await erp.decideApproval(routeId(req), body.action));
   })
 );
 
@@ -303,7 +313,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(fieldIrSchema, req.body);
     res.status(201).json(
-      await erp.submitFieldIR(body.workItem, body.drawingRef, body.arProj, body.enProj)
+      await erp.submitFieldIR(body.workItem, body.drawingRef, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );
@@ -329,7 +343,13 @@ router.post(
   requirePermission('tasks.assign'),
   asyncRoute(async (req, res) => {
     const body = parse(taskSchema, req.body);
-    res.status(201).json(await erp.assignTask(body.empId, body.title, body.arProj, body.enProj));
+    res.status(201).json(
+      await erp.assignTask(body.empId, body.title, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
+    );
   })
 );
 
@@ -347,7 +367,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(dailySchema, req.body);
     res.status(201).json(
-      await erp.submitDailyReport(body.workers, body.weather, body.activities, body.arProj, body.enProj)
+      await erp.submitDailyReport(body.workers, body.weather, body.activities, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );
@@ -366,7 +390,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(materialSchema, req.body);
     res.status(201).json(
-      await erp.submitMaterialRequest(body.material, body.qty, body.arProj, body.enProj)
+      await erp.submitMaterialRequest(body.material, body.qty, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );
