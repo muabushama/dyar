@@ -304,7 +304,16 @@ try {
   const stateOutBody = await json(stateOut);
   const outLeads = (stateOutBody.leads as Array<{ id: string }>) || [];
   assert.equal(outLeads.some((item) => item.id === lead.code), false);
+  assert.equal(((stateOutBody.drawingRequests as unknown[]) || []).length, 0);
   record('state-leads-unscoped-denied');
+
+  const outProjects = await fetch(`${base}/api/projects`, { headers: auth(outToken) });
+  assert.ok(outProjects.status === 200 || outProjects.status === 403);
+  if (outProjects.status === 200) {
+    const outProjectsBody = await json(outProjects);
+    assert.equal(((outProjectsBody.items as unknown[]) || []).length, 0);
+  }
+  record('projects-empty-scope-denied');
 
   const stateRoot = await fetch(`${base}/api/state`, { headers: auth(rootToken) });
   assert.equal(stateRoot.status, 200);

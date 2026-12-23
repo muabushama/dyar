@@ -62,7 +62,7 @@ export function HrEngineersScreen({
 
   const payrollVisible = state.staff.some((s) => s.basic != null && s.basic !== '');
   const totalNet = payrollVisible
-    ? state.staff.reduce((acc, s) => moneyAdd(acc, staffNet(s)), '0')
+    ? state.staff.reduce((acc, s) => moneyAdd(acc, staffNet(s) ?? '0'), '0')
     : null;
   const avgKpi = state.staff.length
     ? Math.round(
@@ -361,7 +361,7 @@ export function HrEngineersScreen({
                         {fmtCurrency(s.deduct)}
                       </td>
                       <td className="px-4 py-3.5 font-headline text-title-md text-primary tabular-nums whitespace-nowrap">
-                        {fmtCurrency(net)}
+                        {net == null ? unavailableLabel(lang) : fmtCurrency(net)}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         {s.payStatus === 'paid' ? (

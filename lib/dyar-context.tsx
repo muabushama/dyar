@@ -143,8 +143,12 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       }
       setApiError(
         langRef.current === 'ar'
-          ? `تعذر الاتصال بخادم ديار على ${API_URL}. شغّل الـ API ثم أعد المحاولة.`
-          : `Cannot reach the DYAR API at ${API_URL}. Start the API server and retry.`
+          ? API_URL
+            ? `تعذر الاتصال بخادم ديار على ${API_URL}. شغّل الـ API ثم أعد المحاولة.`
+            : 'تعذر الاتصال بخادم ديار. شغّل الـ API ثم أعد المحاولة.'
+          : API_URL
+            ? `Cannot reach the DYAR API at ${API_URL}. Start the API server and retry.`
+            : 'Cannot reach the DYAR API. Start the API server and retry.'
       );
     } finally {
       setApiLoading(false);

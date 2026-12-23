@@ -109,7 +109,14 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
        order by f.id desc limit $${leadLimitIdx}`,
       [...leadParams, limit]
     ),
-    query<DrawingRow>('select * from public.drawing_requests order by id desc limit $1', [limit]),
+    query<DrawingRow>(
+      `select d.*, l.code as lead_code
+       from public.drawing_requests d
+       join public.leads l on l.id = d.lead_id
+       where ${leadWhere}
+       order by d.id desc limit $${leadLimitIdx}`,
+      [...leadParams, limit]
+    ),
     query<ApprovalRow>('select * from public.approvals order by id desc limit $1', [limit]),
     query<IrRow>(`select * from public.inspection_requests where ${relatedWhere} order by id desc limit ${relatedLimit}`, relatedParams),
     query<StaffRow>(
@@ -140,7 +147,7 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
     followUps: followUps.rows,
     drawings: drawings.rows,
     approvals:
-      access.kind !== 'none' && (hasPermission(user, 'approvals.decide') || hasPermission(user, 'overview.read'))
+      access.kind === 'all' && (hasPermission(user, 'approvals.decide') || hasPermission(user, 'overview.read'))
         ? approvals.rows
         : [],
     irs: irs.rows,
@@ -175,7 +182,11 @@ export async function listProjectsPage(
     `select * from public.projects p where ${pf.sql}${searchSql} order by p.${sort} ${page.dir} limit $${limitIdx} offset $${offsetIdx}`,
     [...params, page.limit, page.offset]
   );
-  return pageResult(rows.rows, Number(total.rows[0]?.n || 0), page);
+  return pageResult(
+    rows.rows.map((row) => redactProjectFinancials(row, user)),
+    Number(total.rows[0]?.n || 0),
+    page
+  );
 }
 
 export async function getProjectByCode(code: string, user: AuthUser = currentUser()): Promise<ProjectRow> {
@@ -190,7 +201,7 @@ export async function getProjectByCode(code: string, user: AuthUser = currentUse
     projectId: matched || String(project.uid || project.id),
     assignedProjectIds: access.kind === 'ids' ? access.ids : [],
   });
-  return project;
+  return redactProjectFinancials(project, user);
 }
 
 export async function getWarehouseById(id: string, user: AuthUser = currentUser()) {
@@ -251,7 +262,13 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
      where ${pf.sql}`,
     pf.params
   );
-  const leads = await query<{ n: string }>(`select count(*)::text as n from public.leads`);
+  const canReadLeads = hasPermission(user, 'leads.read');
+  const crmAccess = resolveCrmAccess(user);
+  const leadAf = crmAccessSql(crmAccess, 'l.assigned_user_id', 1);
+  const leads = await query<{ n: string }>(
+    `select count(*)::text as n from public.leads l where ${canReadLeads ? `${leadAf.sql} and l.archived_at is null` : 'false'}`,
+    canReadLeads ? leadAf.params : []
+  );
   return {
     projectCount: Number(projects.rows[0]?.n || 0),
     leadCount: Number(leads.rows[0]?.n || 0),
@@ -261,18 +278,26 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
   };
 }
 
-function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
+export function redactProjectFinancials<T extends { contract?: unknown; cost?: unknown; profit?: unknown }>(
+  row: T,
+  user: AuthUser
+): T {
   const costs = hasPermission(user, 'finance.costs.read');
   const profits = hasPermission(user, 'finance.profits.read');
+  return {
+    ...row,
+    contract: costs ? row.contract ?? null : null,
+    cost: costs ? row.cost ?? null : null,
+    profit: profits ? row.profit ?? null : null,
+  };
+}
+
+function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
+  const costs = hasPermission(user, 'finance.costs.read');
   const payroll = hasPermission(user, 'hr.payroll.approve');
   return {
     ...state,
-    projects: state.projects.map((project) => ({
-      ...project,
-      contract: costs ? project.contract : null,
-      cost: costs ? project.cost : null,
-      profit: profits ? project.profit : null,
-    })),
+    projects: state.projects.map((project) => redactProjectFinancials(project, user)),
     approvals: state.approvals.map((item) => ({
       ...item,
       amount: costs ? item.amount : null,

@@ -60,6 +60,7 @@ export function assertCrmAccess(user: AuthUser, assignedUserId: string | null | 
   if (access.kind === 'all') return;
   if (access.kind === 'none') throw forbidden('Forbidden');
   if (assignedUserId && access.assignedUserIds.includes(assignedUserId)) return;
+  // Department-only visibility needs a user-row lookup — fail closed here.
   throw forbidden('Forbidden');
 }
 

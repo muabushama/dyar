@@ -41,9 +41,9 @@ export interface ProjectRow {
   en_client: string;
   ar_pm: string;
   en_pm: string;
-  contract: string | number;
-  cost: string | number;
-  profit: string | number;
+  contract: string | number | null;
+  cost: string | number | null;
+  profit: string | number | null;
   completion: number;
   status: ProjectItem['status'];
   deadline: string;
@@ -86,6 +86,7 @@ export interface DrawingRow {
   id: string;
   code: string;
   lead_id: string;
+  lead_code?: string;
   ar_client: string;
   en_client: string;
   ar_loc: string;
@@ -438,7 +439,7 @@ export function assembleState(input: {
     projects: input.projects.map(mapProject),
     leads: input.leads.map((lead) => mapLead(lead, followUpsByLead.get(lead.id) ?? [])),
     drawingRequests: input.drawings.map((row) =>
-      mapDrawing(row, leadCodeById.get(row.lead_id) ?? '')
+      mapDrawing(row, row.lead_code || leadCodeById.get(row.lead_id) || '')
     ),
     irs: input.irs.map(mapIr),
     staff: input.staff.map(mapStaff),

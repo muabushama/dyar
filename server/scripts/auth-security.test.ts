@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import type { Request, Response } from 'express';
 import { redact } from '../src/auth/audit.js';
 import { canAccessResource, resolveEffectivePermissions } from '../src/auth/authorize.js';
+import { resolveCrmAccess } from '../src/auth/crm-access.js';
 import { looksLikeDemoPassword } from '../src/auth/password.js';
 import { requireCsrf } from '../src/middleware/csrf.js';
 import type { AuthUser } from '../src/auth/types.js';
+import { redactProjectFinancials } from '../src/services/erp.js';
 import { moneyAdd, moneyFromInput, moneyMul, moneySub } from '../src/money.js';
 import { AUTHORIZED_PROJECT_REF, RETIRED_PROJECT_REF, describeDatabaseUrl } from '../src/project.js';
 
@@ -92,6 +94,36 @@ function testEmptyScopesDenyResourceAccess() {
   assert.equal(canAccessResource(selected, { projectId: 'p2' }), false);
 }
 
+function testEmptyCrmScopesDeny() {
+  const empty = sampleUser([]);
+  assert.equal(resolveCrmAccess(empty).kind, 'none');
+  const all = sampleUser([{ id: '1', scopeType: 'all_resources', resourceId: null }]);
+  assert.equal(resolveCrmAccess(all).kind, 'all');
+  const own = sampleUser([{ id: '1', scopeType: 'own_assigned', resourceId: null }]);
+  const ownAccess = resolveCrmAccess(own);
+  assert.equal(ownAccess.kind, 'filter');
+  if (ownAccess.kind === 'filter') {
+    assert.deepEqual(ownAccess.assignedUserIds, [own.id]);
+  }
+}
+
+function testProjectFinancialRedaction() {
+  const row = { contract: '100.00', cost: '40.00', profit: '60.00' };
+  const none = sampleUser([]);
+  const hidden = redactProjectFinancials(row, none);
+  assert.equal(hidden.contract, null);
+  assert.equal(hidden.cost, null);
+  assert.equal(hidden.profit, null);
+  const costsOnly = {
+    ...sampleUser([{ id: '1', scopeType: 'all_resources', resourceId: null }]),
+    effectivePermissions: ['projects.read', 'finance.costs.read'],
+  };
+  const costs = redactProjectFinancials(row, costsOnly);
+  assert.equal(costs.contract, '100.00');
+  assert.equal(costs.cost, '40.00');
+  assert.equal(costs.profit, null);
+}
+
 function invokeCsrf(headers: Record<string, string>, method = 'POST'): unknown {
   let captured: unknown = undefined;
   const req = {
@@ -119,6 +151,8 @@ testRedaction();
 testMoneyPrecision();
 testProjectRefStrict();
 testEmptyScopesDenyResourceAccess();
+testEmptyCrmScopesDeny();
+testProjectFinancialRedaction();
 testCsrfCookieMutations();
 console.log(
   JSON.stringify({
@@ -130,6 +164,8 @@ console.log(
       'money-precision',
       'project-ref-strict',
       'empty-scopes-deny',
+      'empty-crm-scopes-deny',
+      'project-financial-redaction',
       'csrf-cookie-mutations',
     ],
   })
