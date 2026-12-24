@@ -1,19 +1,37 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Cluster, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
-import { getCrmAnalytics, getCrmOverview } from '@/lib/crm-api';
+import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
+import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
 import type { Lang } from '@/lib/dyar-types';
-import { ChartSkeleton, MetricCard, MetricSkeleton, PageIntro, channelLabel, later, stageLabel, tFor } from './crm-ui';
+import {
+  ChartSkeleton,
+  CrmIcon,
+  LifecycleBadge,
+  MetricCard,
+  MetricSkeleton,
+  PageIntro,
+  STAGE_DOT,
+  SectionHeader,
+  channelIcon,
+  channelLabel,
+  formatPercent,
+  later,
+  lookupLabel,
+  stageLabel,
+  tFor,
+} from './crm-ui';
 
 export function OverviewPanel({
   lang,
   can,
+  lookups,
   onOpenTab,
   onOpenCustomer,
 }: {
   lang: Lang;
   can: (code: string) => boolean;
+  lookups: CrmLookup[];
   onOpenTab: (tab: 'customers' | 'leads' | 'calendar' | 'campaigns') => void;
   onOpenCustomer: (id: string) => void;
 }) {
@@ -48,14 +66,23 @@ export function OverviewPanel({
   const todayFollowUps = (data?.todayFollowUps || []) as Array<Record<string, unknown>>;
   const overdueFollowUps = (data?.overdueFollowUps || []) as Array<Record<string, unknown>>;
   const upcoming = (data?.upcomingAppointments || []) as Array<Record<string, unknown>>;
-  const campaigns = (data?.activeCampaigns || []) as Array<Record<string, unknown>>;
+  const campaigns = ((data?.activeCampaigns || []) as Array<Record<string, unknown>>).filter((item) => item.status === 'active');
   const activity = (data?.recentActivity || []) as Array<Record<string, unknown>>;
-  const pipelineTotal = Object.values(pipeline).reduce((sum, value) => sum + Number(value || 0), 0);
-  const conversion =
-    analytics?.leadConversionRate == null ? null : `${Math.round(Number(analytics.leadConversionRate) * 1000) / 10}%`;
+  const unique = Number(analytics?.uniqueCustomers || 0);
+  const actual = Number(analytics?.actualCustomers || 0);
+  const customerRate = unique ? actual / unique : null;
+  const opportunityRate = analytics?.leadConversionRate == null ? null : Number(analytics.leadConversionRate);
+  const funnelSteps = ['new', 'visit', 'drawings', 'negotiation', 'contracted']
+    .filter((status) => pipeline[status] != null || status === 'new')
+    .map((status) => ({
+      id: status,
+      label: stageLabel(status, lang, true),
+      value: Number(pipeline[status] || 0),
+      color: { new: '#175CD3', visit: '#B54708', drawings: '#C8102E', negotiation: '#C8102E', contracted: '#067647' }[status],
+    }));
 
   return (
-    <Stack className="crm-enter">
+    <Stack gap="lg" className="crm-enter">
       <PageIntro
         title={t('نظرة عامة على المبيعات', 'Sales overview')}
         description={t(
@@ -65,22 +92,26 @@ export function OverviewPanel({
         actions={
           <Cluster>
             {can('customers.create') ? (
-              <Button size="sm" onClick={() => onOpenTab('customers')}>
+              <Button onClick={() => onOpenTab('customers')}>
+                <CrmIcon name="person_add" />
                 {t('إضافة عميل جديد', 'Add new customer')}
               </Button>
             ) : null}
             {can('leads.create') ? (
-              <Button size="sm" variant="outline" onClick={() => onOpenTab('leads')}>
+              <Button variant="outline" onClick={() => onOpenTab('leads')}>
+                <CrmIcon name="trending_up" />
                 {t('إضافة فرصة بيع', 'Add sales opportunity')}
               </Button>
             ) : null}
             {can('leads.follow_up') ? (
-              <Button size="sm" variant="outline" onClick={() => onOpenTab('calendar')}>
+              <Button variant="outline" onClick={() => onOpenTab('calendar')}>
+                <CrmIcon name="event_available" />
                 {t('جدولة متابعة', 'Schedule follow-up')}
               </Button>
             ) : null}
             {can('advertising.manage') ? (
-              <Button size="sm" variant="outline" onClick={() => onOpenTab('campaigns')}>
+              <Button variant="outline" onClick={() => onOpenTab('campaigns')}>
+                <CrmIcon name="campaign" />
                 {t('إنشاء حملة إعلانية', 'Create advertising campaign')}
               </Button>
             ) : null}
@@ -103,92 +134,149 @@ export function OverviewPanel({
         <ErrorState message={error} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')} />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <MetricCard
               label={t('إجمالي العملاء', 'Total customers')}
+              icon="groups"
+              iconTone="neutral"
               value={analytics?.uniqueCustomers == null ? '—' : String(analytics.uniqueCustomers)}
-              hint={analytics ? undefined : can('crm.analytics.read') ? t('غير متاح حالياً', 'Currently unavailable') : t('يتطلب صلاحية التحليلات', 'Requires analytics permission')}
+              hint={analytics ? t('مدى الحياة في النطاق', 'Lifetime in scope') : t('يتطلب صلاحية التحليلات', 'Requires analytics permission')}
             />
             <MetricCard
               label={t('العملاء المحتملون', 'Potential customers')}
+              icon="person_search"
+              iconTone="info"
               value={analytics?.potentialCustomers == null ? '—' : String(analytics.potentialCustomers)}
             />
             <MetricCard
               label={t('العملاء الفعليون', 'Actual customers')}
-              value={analytics?.actualCustomers == null ? '—' : String(analytics.actualCustomers)}
+              icon="verified_user"
+              iconTone="success"
               tone="success"
+              value={analytics?.actualCustomers == null ? '—' : String(analytics.actualCustomers)}
             />
-            <MetricCard label={t('معدل التحويل', 'Conversion rate')} value={conversion ?? '—'} />
+            <MetricCard
+              label={t('معدل تحويل العملاء', 'Customer conversion rate')}
+              icon="percent"
+              iconTone="neutral"
+              value={formatPercent(customerRate)}
+              subvalue={
+                opportunityRate == null
+                  ? undefined
+                  : `${t('تحويل الفرص', 'Opportunity conversion')} ${formatPercent(opportunityRate)}`
+              }
+            />
             <MetricCard
               label={t('فرص المبيعات الجديدة', 'New sales opportunities')}
-              value={String(newOpportunities.length)}
-              hint={`${pipeline.visit ?? 0} ${t('معاينة', 'visits')}`}
+              icon="work_outline"
+              iconTone="warning"
+              value={String(pipeline.new || newOpportunities.length || 0)}
+              subvalue={`${pipeline.visit || 0} ${t('معاينة', 'visits')}`}
             />
             <MetricCard
               label={t('المتابعات المتأخرة', 'Overdue follow-ups')}
-              value={String(overdueFollowUps.length)}
+              icon="schedule"
+              iconTone="danger"
               tone="danger"
-              hint={overdueFollowUps.length ? t('يتطلب إجراء', 'Needs action') : undefined}
+              value={String(overdueFollowUps.length)}
+              subvalue={overdueFollowUps.length ? t('يتطلب إجراء', 'Needs action') : undefined}
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-12">
-            <Surface className="lg:col-span-7">
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه اكتساب العملاء', 'Customer acquisition trend')}</h3>
-              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
-                {t('العملاء المسجلون خلال الفترة الحالية.', 'Customers registered during the current period.')}
-              </p>
-              <div className="mt-4">
-                {analytics ? (
-                  <LineChart
-                    empty={t('لا بيانات اتجاه متاحة', 'No trend data available')}
-                    points={((analytics.acquisitionTrend as Array<{ bucket: string; count: number }>) || []).map((item) => ({
-                      label: item.bucket,
-                      value: item.count,
-                    }))}
-                  />
-                ) : (
-                  <EmptyState message={t('اتجاه الاكتساب غير متاح بدون صلاحية التحليلات.', 'Acquisition trend is unavailable without analytics permission.')} />
+            <Surface className="lg:col-span-7" padding="lg">
+              <SectionHeader
+                title={t('اتجاه اكتساب العملاء', 'Customer acquisition trend')}
+                description={t(
+                  'العملاء المسجلون خلال الفترة الحالية. لا تُعرض سلسلة العملاء الفعليين لأن التحليلات لا توفّر سلسلة زمنية منفصلة.',
+                  'Customers registered in the current period. An actual-customer series is omitted because analytics does not provide a separate time series.'
                 )}
-              </div>
-            </Surface>
-            <Surface className="lg:col-span-5">
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('مسار التحويل البيعي', 'Sales conversion path')}</h3>
-              <div className="mt-4">
-                <FunnelChart
-                  empty={t('لا بيانات مسار', 'No pipeline data')}
-                  steps={Object.entries(pipeline).map(([status, count]) => ({
-                    label: stageLabel(status, lang),
-                    value: Number(count || 0),
+                action={
+                  <span className="inline-flex items-center gap-2 font-label text-label-sm text-on-surface-variant">
+                    <span className="h-2 w-2 rounded-full bg-primary" />
+                    {t('عملاء جدد', 'New customers')}
+                  </span>
+                }
+              />
+              {analytics ? (
+                <LineChart
+                  empty={t('لا بيانات اتجاه متاحة', 'No trend data available')}
+                  points={((analytics.acquisitionTrend as Array<{ bucket: string; count: number }>) || []).map((item) => ({
+                    label: item.bucket.slice(0, 7),
+                    value: item.count,
                   }))}
                 />
-              </div>
+              ) : (
+                <EmptyState message={t('اتجاه الاكتساب غير متاح بدون صلاحية التحليلات.', 'Acquisition trend is unavailable without analytics permission.')} />
+              )}
+            </Surface>
+            <Surface className="lg:col-span-5" padding="lg">
+              <SectionHeader
+                title={t('مسار التحويل البيعي', 'Sales conversion path')}
+                description={t('من الطلب الجديد إلى التعاقد، بنسبة كل مرحلة من المرحلة الأولى.', 'From new request to contract, as a percent of the first stage.')}
+              />
+              <FunnelChart empty={t('لا بيانات مسار', 'No pipeline data')} steps={funnelSteps} />
             </Surface>
           </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Surface>
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('ملخص فرص المبيعات', 'Sales opportunity summary')}</h3>
-              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
-                {t('إجمالي الفرص في النطاق', 'Opportunities in scope')}: <span className="tabular-nums" dir="ltr">{pipelineTotal}</span>
-              </p>
-              <Stack gap="sm" className="mt-3">
-                {newOpportunities.length ? (
-                  newOpportunities.map((item) => (
-                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('leads')}>
-                      {String(item.code)} · {String(item.customer_name || (lang === 'ar' ? item.ar_name : item.en_name))} · {stageLabel(String(item.status || 'new'), lang)}
-                    </button>
-                  ))
-                ) : (
-                  <EmptyState message={t('لا فرص جديدة', 'No new opportunities')} />
-                )}
-              </Stack>
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Surface className="lg:col-span-4" padding="lg">
+              <SectionHeader
+                title={t('ملخص فرص المبيعات', 'Sales opportunity summary')}
+                action={
+                  <button type="button" className="font-label text-label-sm text-primary hover:underline" onClick={() => onOpenTab('leads')}>
+                    {t('عرض المسار', 'View pipeline')}
+                  </button>
+                }
+              />
+              <div className="divide-y divide-outline-variant">
+                {['new', 'visit', 'drawings', 'negotiation', 'contracted'].map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    className="flex w-full items-center justify-between gap-2 py-3 text-start"
+                    onClick={() => onOpenTab('leads')}
+                  >
+                    <span className="flex items-center gap-2 font-body text-body-md">
+                      <span className={`h-2 w-2 rounded-full ${STAGE_DOT[status] || 'bg-outline'}`} />
+                      {stageLabel(status, lang, true)}
+                    </span>
+                    <span className="font-label text-label-md tabular-nums" dir="ltr">
+                      {pipeline[status] || 0} {t('فرصة', 'opps')}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </Surface>
-            <Surface>
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('متابعات ومواعيد اليوم', 'Today follow-ups and appointments')}</h3>
-              <Stack gap="sm" className="mt-3">
+            <Surface className="lg:col-span-4" padding="lg">
+              <SectionHeader
+                title={t('متابعات ومواعيد اليوم', 'Today follow-ups and appointments')}
+                action={
+                  <button type="button" className="font-label text-label-sm text-primary hover:underline" onClick={() => onOpenTab('calendar')}>
+                    {t('عرض الكل', 'View all')}
+                  </button>
+                }
+              />
+              <div className="flex flex-col gap-2">
                 {todayFollowUps.length ? (
                   todayFollowUps.map((item) => (
-                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('calendar')}>
-                      {String(item.follow_time || '').slice(0, 5) || String(item.follow_date).slice(0, 10)} · {String(item.customer_name || item.lead_code)}
+                    <button
+                      key={String(item.id)}
+                      type="button"
+                      className="flex items-start justify-between gap-3 rounded-md border border-outline-variant bg-surface-subtle p-3 text-start"
+                      onClick={() => onOpenTab('calendar')}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-label text-label-md">{String(item.customer_name || item.lead_code)}</p>
+                        <p className="mt-1 font-caption text-[12px] text-on-surface-variant">
+                          {t('المسؤول', 'Owner')}: {String((lang === 'ar' ? item.assigned_ar : item.assigned_en) || '—')}
+                        </p>
+                        <p className="mt-1 inline-flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
+                          <CrmIcon name={channelIcon(String(item.channel || ''))} className="text-[16px]" />
+                          {channelLabel(String(item.channel || ''), lang)} · {String(item.lead_code || '')}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-info-container px-2 py-0.5 font-mono text-[12px] text-on-info-container tabular-nums" dir="ltr">
+                        {String(item.follow_time || '').slice(0, 5) || t('اليوم', 'Today')}
+                      </span>
                     </button>
                   ))
                 ) : (
@@ -199,51 +287,124 @@ export function OverviewPanel({
                     {t('مواعيد قادمة', 'Upcoming')}: {upcoming.length}
                   </p>
                 ) : null}
-              </Stack>
+              </div>
             </Surface>
-            <Surface>
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('الحملات الإعلانية النشطة', 'Active advertising campaigns')}</h3>
-              <Stack gap="sm" className="mt-3">
+            <Surface className="lg:col-span-4" padding="lg">
+              <SectionHeader
+                title={t('الحملات الإعلانية النشطة', 'Active advertising campaigns')}
+                action={
+                  <button type="button" className="font-label text-label-sm text-primary hover:underline" onClick={() => onOpenTab('campaigns')}>
+                    {t('عرض الكل', 'View all')}
+                  </button>
+                }
+              />
+              <div className="flex flex-col gap-2">
                 {campaigns.length ? (
                   campaigns.map((item) => (
-                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('campaigns')}>
-                      {String(item.name)} · {String(item.platform || t('بدون منصة', 'No platform'))}
+                    <button
+                      key={String(item.id)}
+                      type="button"
+                      className="flex items-center justify-between gap-2 rounded-md border border-outline-variant p-3 text-start"
+                      onClick={() => onOpenTab('campaigns')}
+                    >
+                      <div>
+                        <p className="font-label text-label-md">{String(item.name)}</p>
+                        <p className="font-body text-body-sm text-on-surface-variant">
+                          {lookupLabel(lookups, 'campaign_platform', String(item.platform || ''), lang)}
+                          {item.customer_count != null ? ` • ${item.customer_count} ${t('عميل', 'customers')}` : ''}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-success-container px-2 py-0.5 font-label text-label-sm text-on-success-container">
+                        {t('نشطة', 'Active')}
+                      </span>
                     </button>
                   ))
                 ) : (
                   <EmptyState message={t('لا حملات نشطة', 'No active campaigns')} />
                 )}
-              </Stack>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('أحدث العملاء المسجلين', 'Recently registered customers')}</h3>
-              <Stack gap="sm" className="mt-3">
-                {recentCustomers.length ? (
-                  recentCustomers.map((item) => (
-                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenCustomer(String(item.id))}>
-                      {String(item.code)} · {String(item.full_name)}
-                    </button>
-                  ))
-                ) : (
-                  <EmptyState message={t('لا عملاء حديثون', 'No recent customers')} />
-                )}
-              </Stack>
+              </div>
             </Surface>
           </div>
-          <Surface>
-            <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('سجل النشاط الحديث', 'Recent activity')}</h3>
-            <Stack gap="sm" className="mt-3">
-              {activity.length ? (
-                activity.map((item) => (
-                  <p key={String(item.id)} className="font-body text-body-sm">
-                    {String(item.customer_name || '')} · {channelLabel(String(item.channel || ''), lang)} · {String(item.notes || '')}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا نشاط حديث', 'No recent activity')} />
-              )}
-            </Stack>
-          </Surface>
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Surface className="lg:col-span-8" padding="sm">
+              <div className="px-4 pt-4">
+                <SectionHeader
+                  title={t('أحدث العملاء المسجلين', 'Recently registered customers')}
+                  action={
+                    <button type="button" className="font-label text-label-sm text-primary hover:underline" onClick={() => onOpenTab('customers')}>
+                      {t('عرض كل العملاء', 'View all customers')}
+                    </button>
+                  }
+                />
+              </div>
+              <DataTable
+                empty={t('لا عملاء حديثون', 'No recent customers')}
+                rowKey={(row) => String(row.id)}
+                rows={recentCustomers}
+                columns={[
+                  {
+                    key: 'full_name',
+                    header: t('العميل والكود', 'Customer and code'),
+                    render: (row) => (
+                      <button type="button" className="text-start" onClick={() => onOpenCustomer(String(row.id))}>
+                        <span className="block font-medium">{String(row.full_name)}</span>
+                        <span className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">{String(row.code)}</span>
+                      </button>
+                    ),
+                  },
+                  { key: 'phone', header: t('رقم الهاتف', 'Phone'), numeric: true },
+                  {
+                    key: 'status',
+                    header: t('الحالة', 'Status'),
+                    render: (row) => <LifecycleBadge status={String(row.status)} lang={lang} />,
+                  },
+                  {
+                    key: 'source',
+                    header: t('مصدر الوصول', 'Acquisition source'),
+                    render: (row) => lookupLabel(lookups, 'acquisition_source', row.source ? String(row.source) : null, lang),
+                  },
+                  {
+                    key: 'assigned',
+                    header: t('المسؤول', 'Owner'),
+                    render: (row) => String((lang === 'ar' ? row.assigned_ar : row.assigned_en) || '—'),
+                  },
+                  {
+                    key: 'created_at',
+                    header: t('تاريخ التسجيل', 'Registered'),
+                    render: (row) => String(row.created_at || '').slice(0, 10),
+                  },
+                ]}
+              />
+            </Surface>
+            <Surface className="lg:col-span-4" padding="lg">
+              <SectionHeader title={t('سجل النشاط الحديث', 'Recent activity')} />
+              <div className="flex flex-col gap-3">
+                {activity.length ? (
+                  activity.map((item) => (
+                    <div key={String(item.id)} className="flex gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
+                        <CrmIcon name={channelIcon(String(item.channel || ''))} className="text-[16px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-label text-label-md">{String(item.customer_name || '')}</p>
+                          <span className="font-caption text-[12px] text-on-surface-variant tabular-nums" dir="ltr">
+                            {String(item.occurred_at || '').slice(0, 10)}
+                          </span>
+                        </div>
+                        <p className="font-caption text-[12px] text-on-surface-variant">
+                          {channelLabel(String(item.channel || ''), lang)}
+                        </p>
+                        {item.notes ? <p className="mt-1 font-body text-body-sm text-on-surface">{String(item.notes)}</p> : null}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا نشاط حديث', 'No recent activity')} />
+                )}
+              </div>
+            </Surface>
+          </div>
         </>
       )}
     </Stack>

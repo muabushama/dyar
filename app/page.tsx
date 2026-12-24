@@ -112,12 +112,12 @@ function DyarWorkspace() {
 
   return (
     <DyarShell onQuickAction={handleQuickAction}>
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false}>
         <motion.div
           key={activeModule}
-          initial={{ opacity: 0, y: 6 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
         >
           {renderModule()}

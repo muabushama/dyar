@@ -10,6 +10,7 @@ export interface ComboboxOption {
   value: string;
   label: string;
   hint?: string;
+  badge?: string;
   disabled?: boolean;
 }
 
@@ -119,7 +120,13 @@ export function ComboboxField({
             aria-controls={listId}
             aria-invalid={shown ? true : undefined}
             aria-describedby={describedBy}
-            className={cn(controlClass(Boolean(shown)), 'flex items-center justify-between gap-2 text-start')}
+            className={cn(
+              controlClass(Boolean(shown)),
+              'flex items-center justify-between gap-2 text-start',
+              open && !shown ? 'border-2 border-primary' : '',
+              shown ? 'border-2 border-danger' : '',
+              disabled ? 'opacity-60' : ''
+            )}
             onClick={() => setOpen((current) => !current)}
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
@@ -131,17 +138,29 @@ export function ComboboxField({
             <span className={selected ? 'text-on-surface' : 'text-on-surface-variant'}>
               {selected ? selected.label : placeholder || ''}
             </span>
-            <span aria-hidden="true" className="text-on-surface-variant">
-              ▾
+            <span className="flex items-center gap-1">
+              {shown ? (
+                <span className="material-symbols-outlined text-[18px] text-danger" aria-hidden="true">
+                  error
+                </span>
+              ) : null}
+              <span className={`material-symbols-outlined text-[18px] ${open ? 'text-primary' : 'text-on-surface-variant'}`} aria-hidden="true">
+                {open ? 'expand_less' : 'expand_more'}
+              </span>
             </span>
           </button>
           {open && typeof document !== 'undefined'
             ? createPortal(
                 <div
                   ref={listRef}
-                  className="crm-workspace fixed z-[80] rounded-md border border-outline-variant bg-surface shadow-lg"
-                  style={{ top: box.top, left: box.left, width: box.width }}
+                  dir={typeof document === 'undefined' ? 'rtl' : document.documentElement.getAttribute('dir') === 'ltr' ? 'ltr' : 'rtl'}
+                  className="crm-workspace fixed z-[80] overflow-hidden rounded-md border border-outline-variant bg-surface shadow-md"
+                  style={{ top: box.top, left: box.left, width: Math.max(box.width, 240) }}
                 >
+                  <div className="relative bg-surface-subtle">
+                    <span className="material-symbols-outlined pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-[16px] text-on-surface-variant" aria-hidden="true">
+                      search
+                    </span>
                   <input
                     value={query}
                     onChange={(event) => {
@@ -164,15 +183,25 @@ export function ComboboxField({
                       }
                     }}
                     placeholder={searchPlaceholder}
-                    className={cn(controlClass(false), 'rounded-b-none border-0 border-b')}
+                    className={cn(controlClass(false), 'h-8 min-h-8 rounded-none border-0 border-b bg-surface-subtle pe-10')}
                     autoFocus
                   />
+                  </div>
                   <ul id={listId} role="listbox" className="max-h-56 overflow-auto py-1">
                     {loading ? (
-                      <li className="px-3 py-2 font-body text-body-sm text-on-surface-variant">{emptyText || searchPlaceholder}</li>
+                      <li className="flex items-center gap-2 px-3 py-3 font-body text-body-sm text-on-surface-variant">
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-outline-variant border-t-primary" />
+                        {emptyText || searchPlaceholder}
+                      </li>
                     ) : null}
                     {!loading && !filtered.length ? (
-                      <li className="px-3 py-2 font-body text-body-sm text-on-surface-variant">{emptyText}</li>
+                      <li className="flex flex-col items-center gap-1 px-3 py-6 text-center">
+                        <span className="material-symbols-outlined text-[28px] text-on-surface-variant" aria-hidden="true">
+                          search_off
+                        </span>
+                        <span className="font-label text-label-md text-on-surface">{emptyText}</span>
+                        <span className="font-caption text-[12px] text-on-surface-variant">{searchPlaceholder}</span>
+                      </li>
                     ) : null}
                     {filtered.map((item, index) => (
                       <li key={item.value}>
@@ -182,15 +211,30 @@ export function ComboboxField({
                           aria-selected={item.value === value}
                           disabled={item.disabled}
                           className={cn(
-                            'flex w-full flex-col items-start px-3 py-2 text-start hover:bg-surface-container',
-                            item.value === value || index === active ? 'bg-surface-container' : ''
+                            'flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-surface-subtle',
+                            item.disabled ? 'opacity-50' : '',
+                            item.value === value ? 'bg-primary-container/40' : index === active ? 'bg-surface-subtle' : ''
                           )}
                           onMouseEnter={() => setActive(index)}
                           onClick={() => choose(item.value)}
                         >
-                          <span className="font-body text-body-sm text-on-surface">{item.label}</span>
-                          {item.hint ? (
-                            <span className="font-body text-body-sm text-on-surface-variant">{item.hint}</span>
+                          <span className="flex min-w-0 flex-col items-start">
+                            <span className="flex items-center gap-2">
+                              <span className="font-label text-label-md text-on-surface">{item.label}</span>
+                              {item.badge ? (
+                                <span className="rounded-full bg-success-container px-2 py-0.5 font-label text-[11px] text-on-success-container">
+                                  {item.badge}
+                                </span>
+                              ) : null}
+                            </span>
+                            {item.hint ? (
+                              <span className="font-mono text-mono-sm text-on-surface-variant">{item.hint}</span>
+                            ) : null}
+                          </span>
+                          {item.value === value ? (
+                            <span className="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">
+                              check
+                            </span>
                           ) : null}
                         </button>
                       </li>

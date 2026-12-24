@@ -13,8 +13,6 @@ import {
   FieldErrorsProvider,
   PhoneField,
   Stack,
-  StatusBadge,
-  Surface,
   TextAreaField,
   TextField,
   validateForm,
@@ -37,10 +35,13 @@ import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
   AssigneeField,
+  ClassificationPill,
+  CrmIcon,
+  FilterChip,
   FormSection,
+  LifecycleBadge,
   PageIntro,
   confirmDiscard,
-  customerLifecycleLabel,
   later,
   ListState,
   Pager,
@@ -86,6 +87,8 @@ export function CustomersPanel({
   can,
   lookups,
   assignees,
+  assigneesLoading,
+  assigneesError,
   onToast,
   onOpenProfile,
   onQuery,
@@ -95,6 +98,8 @@ export function CustomersPanel({
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
+  assigneesLoading?: boolean;
+  assigneesError?: string | null;
   onToast: (msg: string) => void;
   onOpenProfile: (id: string) => void;
   onQuery?: (value: string) => void;
@@ -225,6 +230,7 @@ export function CustomersPanel({
                   );
                 }}
               >
+                <CrmIcon name="download" />
                 {t('تصدير البيانات', 'Export data')}
               </Button>
             ) : null}
@@ -236,26 +242,80 @@ export function CustomersPanel({
                   setOpen(true);
                 }}
               >
+                <CrmIcon name="person_add" />
                 {t('إضافة عميل جديد', 'Add new customer')}
               </Button>
             ) : null}
           </Cluster>
         }
       />
-      <Surface>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TextField
-            value={q}
-            onChange={(event) => onQuery?.(event.target.value)}
-            placeholder={t('ابحث باسم العميل، الكود، أو رقم الهاتف', 'Search by name, code, or phone')}
-            aria-label={t('بحث', 'Search')}
-          />
-          <Button size="sm" variant={filtersOpen ? 'primary' : 'outline'} onClick={() => setFiltersOpen((current) => !current)}>
-            {t('تصفية متقدمة', 'Advanced filters')}
-          </Button>
+      <div className="crm-toolbar">
+        <div className="crm-toolbar-row">
+          <div className="crm-search">
+            <CrmIcon name="search" />
+            <TextField
+              value={q}
+              onChange={(event) => onQuery?.(event.target.value)}
+              placeholder={t('ابحث باسم العميل، الكود، أو رقم الهاتف', 'Search by name, code, or phone')}
+              aria-label={t('بحث', 'Search')}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {filters.status ? (
+              <FilterChip
+                label={`${t('الحالة', 'Status')}: ${filters.status === 'potential' ? t('محتمل', 'Potential') : filters.status === 'actual' ? t('فعلي', 'Actual') : t('غير محوّل', 'Not converted')}`}
+                active
+                onClear={() => { setFilters({ ...filters, status: '' }); setOffset(0); }}
+              />
+            ) : null}
+            {filters.source ? (
+              <FilterChip
+                label={`${t('المصدر', 'Source')}: ${lookupLabel(lookups, 'acquisition_source', filters.source, lang)}`}
+                active
+                onClear={() => { setFilters({ ...filters, source: '' }); setOffset(0); }}
+              />
+            ) : null}
+            {filters.customerType ? (
+              <FilterChip
+                label={`${t('التصنيف', 'Type')}: ${lookupLabel(lookups, 'customer_classification', filters.customerType, lang)}`}
+                active
+                onClear={() => { setFilters({ ...filters, customerType: '' }); setOffset(0); }}
+              />
+            ) : null}
+            {filters.campaignId ? (
+              <FilterChip
+                label={`${t('الحملة', 'Campaign')}: ${campaigns.find((item) => item.id === filters.campaignId)?.name || ''}`}
+                active
+                onClear={() => { setFilters({ ...filters, campaignId: '' }); setOffset(0); }}
+              />
+            ) : null}
+            {filters.assignedUserId ? (
+              <FilterChip
+                label={`${t('المسؤول', 'Owner')}: ${(lang === 'ar' ? assignees.find((item) => item.id === filters.assignedUserId)?.arName : assignees.find((item) => item.id === filters.assignedUserId)?.enName) || ''}`}
+                active
+                onClear={() => { setFilters({ ...filters, assignedUserId: '' }); setOffset(0); }}
+              />
+            ) : null}
+            <FilterChip label={t('الكل', 'All')} active={!filters.status} onClick={() => { setFilters({ ...filters, status: '' }); setOffset(0); }} />
+            <FilterChip label={t('محتمل', 'Potential')} active={filters.status === 'potential'} onClick={() => { setFilters({ ...filters, status: 'potential' }); setOffset(0); }} />
+            <FilterChip label={t('فعلي', 'Actual')} active={filters.status === 'actual'} onClick={() => { setFilters({ ...filters, status: 'actual' }); setOffset(0); }} />
+            <Button
+              size="sm"
+              variant={filtersOpen ? 'primary' : 'outline'}
+              className={filtersOpen || [filters.customerType, filters.source, filters.campaignId, filters.assignedUserId].some(Boolean) ? 'border-primary bg-primary-container text-on-primary-container' : ''}
+              onClick={() => setFiltersOpen((current) => !current)}
+            >
+              <CrmIcon name="tune" />
+              {t('تصفية متقدمة', 'Advanced filters')}
+              {(() => {
+                const n = [filters.customerType, filters.source, filters.campaignId, filters.assignedUserId, filters.status].filter(Boolean).length;
+                return n ? ` (${n})` : '';
+              })()}
+            </Button>
+          </div>
         </div>
         {filtersOpen ? (
-      <Cluster className="mt-4">
+      <div className="grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 sm:grid-cols-2 lg:grid-cols-4">
         <ComboboxField
           label={t('دورة الحياة', 'Lifecycle')}
           value={filters.status}
@@ -313,6 +373,8 @@ export function CustomersPanel({
           name="filterAssignedUserId"
           label={t('موظف المبيعات المسؤول', 'Assigned sales employee')}
           value={filters.assignedUserId}
+          loading={assigneesLoading}
+          error={assigneesError}
           onChange={(value) => {
             setFilters({ ...filters, assignedUserId: value });
             setOffset(0);
@@ -338,9 +400,9 @@ export function CustomersPanel({
           searchPlaceholder={t('بحث', 'Search')}
           emptyText={t('لا نتائج', 'No matches')}
         />
-      </Cluster>
+      </div>
         ) : null}
-      </Surface>
+      </div>
       <ListState
         loading={loading}
         error={error}
@@ -371,31 +433,40 @@ export function CustomersPanel({
               ),
             },
             { key: 'phone', header: t('رقم الهاتف', 'Phone'), numeric: true },
-            { key: 'customerType', header: t('التصنيف', 'Classification'), render: (row) => lookupLabel(lookups, 'customer_classification', row.customerType, lang) },
+            {
+              key: 'customerType',
+              header: t('التصنيف', 'Classification'),
+              render: (row) => (
+                <ClassificationPill emphasis={Boolean(row.customerType && /vip|investor|مستثمر/i.test(row.customerType))}>
+                  {lookupLabel(lookups, 'customer_classification', row.customerType, lang)}
+                </ClassificationPill>
+              ),
+            },
             {
               key: 'status',
               header: t('الحالة', 'Status'),
-              render: (row) => (
-                <StatusBadge tone={row.status === 'actual' ? 'success' : 'neutral'}>
-                  {customerLifecycleLabel(row.status, lang)}
-                </StatusBadge>
-              ),
+              render: (row) => <LifecycleBadge status={row.status} lang={lang} />,
             },
             {
               key: 'source',
               header: t('مصدر الوصول والحملة', 'Source and campaign'),
-              render: (row) => `${lookupLabel(lookups, 'acquisition_source', row.source, lang)}${row.campaignName ? ` · ${row.campaignName}` : ''}`,
+              render: (row) => (
+                <span className="flex flex-col">
+                  <span>{lookupLabel(lookups, 'acquisition_source', row.source, lang)}</span>
+                  {row.campaignName ? <span className="font-body text-body-sm text-on-surface-variant">{row.campaignName}</span> : null}
+                </span>
+              ),
             },
             {
               key: 'assigned',
-              header: t('موظف المبيعات', 'Sales employee'),
+              header: t('المسؤول', 'Owner'),
               render: (row) => (lang === 'ar' ? row.assignedArName : row.assignedEnName) || '—',
             },
-            { key: 'createdAt', header: t('التسجيل', 'Registered'), render: (row) => row.createdAt.slice(0, 10) },
             {
               key: 'related',
               header: t('الوحدات / الفرص', 'Units / opportunities'),
-              render: (row) => `${row.unitCount ?? 0} / ${row.leadCount ?? 0}`,
+              render: (row) =>
+                `${row.unitCount ?? 0} ${t('وحدة', 'units')} • ${row.leadCount ?? 0} ${t('فرص', 'opps')}`,
             },
             { key: 'latestFollowUp', header: t('آخر متابعة', 'Latest follow-up'), render: (row) => row.latestFollowUp || '—' },
             {
@@ -452,23 +523,29 @@ export function CustomersPanel({
         open={open}
         onClose={closeForm}
         wide
+        icon={<CrmIcon name="person_add" />}
         title={editing ? t('تعديل العميل', 'Edit customer') : t('إضافة عميل جديد', 'Add new customer')}
         description={t('التصنيف ودورة الحياة حقلان منفصلان. الحملة مطلوبة فقط عند اختيار مصدر إعلاني.', 'Classification and lifecycle are separate. A campaign is required only for advertising sources.')}
         closeLabel={t('إغلاق', 'Close')}
+        footerHint={t('سيتم إنشاء سجل العميل وربطه بالحملة المحددة مباشرة عند اختيار مصدر إعلاني.', 'The customer record is created and linked to the selected campaign when an advertising source is chosen.')}
         footer={
           <>
             <Button variant="outline" onClick={closeForm}>
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button disabled={busy} onClick={() => void submit()}>
-              {busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')}
+              <CrmIcon name="check" />
+              {busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ العميل', 'Save customer')}
             </Button>
           </>
         }
       >
         <FieldErrorsProvider errors={errors}>
-          <div className="flex flex-col gap-5">
-            <FormSection title={t('أولاً: بيانات العميل', '1. Customer information')}>
+          <div className="flex flex-col gap-6">
+            <FormSection
+              title={t('أولاً: بيانات العميل', '1. Customer information')}
+              meta={t('الحقول المميزة بـ * مطلوبة', 'Fields marked * are required')}
+            >
           <div className="grid gap-4 md:grid-cols-2">
             <TextField name="fullName" required label={t('الاسم الكامل', 'Full name')} value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} />
             <PhoneField name="phone" required label={t('رقم الهاتف الأساسي', 'Primary phone')} value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} />
@@ -487,7 +564,10 @@ export function CustomersPanel({
             />
           </div>
             </FormSection>
-            <FormSection title={t('ثانياً: مصدر الوصول', '2. Acquisition source')}>
+            <FormSection
+              title={t('ثانياً: مصدر الوصول', '2. Acquisition source')}
+              meta={form.source === 'campaign' ? t('الحملة إلزامية', 'Campaign required') : undefined}
+            >
           <div className="grid gap-4 md:grid-cols-2">
             <ComboboxField
               name="source"
@@ -501,7 +581,10 @@ export function CustomersPanel({
               emptyText={t('لا نتائج', 'No matches')}
             />
             {form.source === 'campaign' ? (
-              <div className="md:col-span-2">
+              <div className="md:col-span-2 rounded-md border-2 border-primary bg-surface-subtle p-4">
+                <p className="mb-2 font-caption text-[12px] text-on-surface-variant">
+                  {t('حقل إلزامي عند اختيار مصدر إعلاني', 'Required when an advertising source is selected')}
+                </p>
                 <ComboboxField
                   name="campaignId"
                   required
@@ -510,8 +593,9 @@ export function CustomersPanel({
                   onChange={(value) => setForm({ ...form, campaignId: value })}
                   options={campaigns.map((item) => ({
                     value: item.id,
-                    label: `${item.name} · ${item.platform || t('بدون منصة', 'No platform')}`,
-                    hint: `${campaignStatusLabel(item.status, lang)}${item.starts_on ? ` · ${item.starts_on}` : ''}${item.ends_on ? ` → ${item.ends_on}` : ''}`,
+                    label: item.name,
+                    badge: campaignStatusLabel(item.status, lang),
+                    hint: `${lookupLabel(lookups, 'campaign_platform', item.platform, lang)}${item.starts_on ? ` · ${item.starts_on}` : ''}${item.ends_on ? ` → ${item.ends_on}` : ''}`,
                   }))}
                   placeholder={t('ابحث باسم الحملة أو المنصة', 'Search by campaign name or platform')}
                   searchPlaceholder={t('بحث', 'Search')}
@@ -536,6 +620,8 @@ export function CustomersPanel({
                 value={form.assignedUserId}
                 onChange={(value) => setForm({ ...form, assignedUserId: value })}
                 assignees={assignees}
+                loading={assigneesLoading}
+                error={assigneesError}
                 lang={lang}
               />
             ) : null}

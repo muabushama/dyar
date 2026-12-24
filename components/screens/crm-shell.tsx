@@ -34,10 +34,16 @@ import { LeadsPanel } from './crm/leads-panel';
 import { OverviewPanel } from './crm/overview-panel';
 import { UnitsPanel } from './crm/units-panel';
 import {
+  ClassificationPill,
+  CrmIcon,
+  FinishingBadge,
+  LifecycleBadge,
+  channelIcon,
   channelLabel,
   channelOptions,
   customerLifecycleLabel,
   followUpStateLabel,
+  formatArea,
   later,
   lookupLabel,
   stageLabel,
@@ -54,6 +60,8 @@ export function CrmShell() {
   const [q, setQ] = useState('');
   const [lookups, setLookups] = useState<CrmLookup[]>([]);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
+  const [assigneesLoading, setAssigneesLoading] = useState(false);
+  const [assigneesError, setAssigneesError] = useState<string | null>(null);
   const [managers, setManagers] = useState<CrmAssignee[]>([]);
   const [campaignManagers, setCampaignManagers] = useState<CrmAssignee[]>([]);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -88,9 +96,15 @@ export function CrmShell() {
     () =>
       later(() => {
         if (canAssign) {
+          setAssigneesLoading(true);
+          setAssigneesError(null);
           void listAssignees('', 'sales')
             .then((data) => setAssignees(data.items))
-            .catch(() => setAssignees([]));
+            .catch((err: unknown) => {
+              setAssignees([]);
+              setAssigneesError(err instanceof Error ? err.message : 'assignees');
+            })
+            .finally(() => setAssigneesLoading(false));
         }
         if (can('projects.create') || can('leads.update')) {
           void listAssignees('', 'project_manager')
@@ -134,22 +148,9 @@ export function CrmShell() {
   }
 
   return (
-    <Page className="crm-workspace crm-enter">
+    <Page className="crm-workspace crm-page crm-enter">
       {tab !== 'profile' ? (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <Stack gap="sm">
-              <h1 className="font-headline text-[24px] font-bold leading-8 text-on-surface">
-                {t('المبيعات وإدارة العملاء', 'Sales and customer management')}
-              </h1>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                {t(
-                  'إدارة العملاء وفرص المبيعات والمتابعات والحملات من مكان واحد.',
-                  'Manage customers, sales opportunities, follow-ups, and campaigns in one place.'
-                )}
-              </p>
-            </Stack>
-          </div>
           <div className="crm-tabs" role="tablist">
             {tabs
               .filter((item) => item.show)
@@ -176,6 +177,7 @@ export function CrmShell() {
         <OverviewPanel
           lang={lang}
           can={can}
+          lookups={lookups}
           onOpenTab={(next) => setTab(next)}
           onOpenCustomer={(id) => void openProfile(id)}
         />
@@ -188,6 +190,8 @@ export function CrmShell() {
           can={can}
           lookups={lookups}
           assignees={canAssign ? assignees : []}
+          assigneesLoading={canAssign ? assigneesLoading : false}
+          assigneesError={canAssign ? assigneesError : null}
           onToast={showToast}
           onOpenProfile={(id) => void openProfile(id)}
           onQuery={setQ}
@@ -201,6 +205,8 @@ export function CrmShell() {
           can={can}
           lookups={lookups}
           assignees={canAssign ? assignees : []}
+          assigneesLoading={canAssign ? assigneesLoading : false}
+          assigneesError={canAssign ? assigneesError : null}
           managers={managers}
           onToast={showToast}
           onProjectsChanged={retryApi}
@@ -247,26 +253,45 @@ export function CrmShell() {
 
       {tab === 'profile' && !profileLoading && profile && (
         <Stack className="crm-enter">
-          <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
-            <button type="button" className="text-primary" onClick={() => setTab('customers')}>
-              {t('العملاء', 'Customers')}
-            </button>
-            <span>/</span>
-            <span>{profile.customer.fullName}</span>
-          </div>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-headline text-[24px] font-bold leading-8 text-on-surface">{profile.customer.fullName}</h2>
-              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
-                <span className="tabular-nums" dir="ltr">
-                  {profile.customer.code}
-                </span>
-                {' · '}
-                {customerLifecycleLabel(profile.customer.status, lang)}
-                {' · '}
-                {lookupLabel(lookups, 'customer_classification', profile.customer.customerType, lang)}
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 font-body text-body-sm text-on-surface-variant">
+            <div className="flex items-center gap-2">
+              <button type="button" className="inline-flex items-center gap-1 text-primary" onClick={() => setTab('customers')}>
+                <CrmIcon name="arrow_forward" className="text-[16px]" />
+                {t('العملاء', 'Customers')}
+              </button>
+              <span>/</span>
+              <span>{profile.customer.fullName}</span>
             </div>
+            <span className="font-caption text-[12px] tabular-nums" dir="ltr">
+              {profile.customer.createdAt?.slice(0, 10)}
+            </span>
+          </div>
+          <Surface padding="lg">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 items-start gap-4">
+                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary-container font-headline text-[18px] font-bold text-on-primary-container">
+                  {profile.customer.fullName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-headline text-[24px] font-bold leading-8 text-on-surface">{profile.customer.fullName}</h2>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">{profile.customer.code}</span>
+                    <LifecycleBadge status={profile.customer.status} lang={lang} />
+                    <ClassificationPill>
+                      {lookupLabel(lookups, 'customer_classification', profile.customer.customerType, lang)}
+                    </ClassificationPill>
+                  </div>
+                  <p className="mt-2 inline-flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
+                    <CrmIcon name="badge" className="text-[16px]" />
+                    {(lang === 'ar' ? profile.customer.assignedArName : profile.customer.assignedEnName) || '—'}
+                  </p>
+                  <p className="mt-1 inline-flex items-center gap-1 font-body text-body-sm text-on-surface-variant">
+                    <CrmIcon name="campaign" className="text-[16px]" />
+                    {lookupLabel(lookups, 'acquisition_source', profile.customer.source, lang)}
+                    {profile.customer.campaignName ? ` · ${profile.customer.campaignName}` : ''}
+                  </p>
+                </div>
+              </div>
             <Cluster>
               <Button size="sm" variant="outline" onClick={() => setTab('customers')}>
                 {t('العودة للعملاء', 'Back to customers')}
@@ -307,23 +332,30 @@ export function CrmShell() {
                 </Button>
               ) : null}
             </Cluster>
-          </div>
+            </div>
+          </Surface>
           <div className="grid gap-4 lg:grid-cols-12">
             <div className="flex flex-col gap-4 lg:col-span-4">
               <Surface>
                 <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
                   {t('بيانات التواصل', 'Contact information')}
                 </h3>
-                <p className="mt-3 font-body text-body-sm tabular-nums" dir="ltr">
-                  {profile.customer.phone}
-                </p>
-                <p className="font-body text-body-sm">{profile.customer.email || '—'}</p>
-                {(profile.customer.extraPhones || []).map((item) => (
-                  <p key={item.id} className="font-body text-body-sm tabular-nums" dir="ltr">
-                    {item.phone}
-                  </p>
-                ))}
-                <p className="mt-2 font-body text-body-sm">{profile.customer.notes || '—'}</p>
+                <div className="mt-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-sm text-on-surface-variant">{t('الهاتف', 'Phone')}</span>
+                    <span className="font-body text-body-sm tabular-nums" dir="ltr">{profile.customer.phone}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-sm text-on-surface-variant">{t('البريد', 'Email')}</span>
+                    <span className="font-body text-body-sm">{profile.customer.email || '—'}</span>
+                  </div>
+                  {(profile.customer.extraPhones || []).map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-2">
+                      <span className="font-label text-label-sm text-on-surface-variant">{item.label || t('هاتف إضافي', 'Extra phone')}</span>
+                      <span className="font-body text-body-sm tabular-nums" dir="ltr">{item.phone}</span>
+                    </div>
+                  ))}
+                </div>
               </Surface>
               <Surface>
                 <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
@@ -332,56 +364,81 @@ export function CrmShell() {
                 <p className="mt-3 font-body text-body-sm">
                   {t('المصدر', 'Source')}: {lookupLabel(lookups, 'acquisition_source', profile.customer.source, lang)}
                 </p>
-                <p className="font-body text-body-sm">
-                  {t('الحملة', 'Campaign')}: {profile.customer.campaignName || '—'}
-                </p>
-                <p className="font-body text-body-sm">
-                  {t('موظف المبيعات', 'Sales employee')}:{' '}
-                  {(lang === 'ar' ? profile.customer.assignedArName : profile.customer.assignedEnName) || '—'}
-                </p>
+                {profile.customer.campaignName ? (
+                  <div className="mt-3 rounded-md border border-outline-variant bg-surface-subtle p-3">
+                    <p className="font-label text-label-md">{profile.customer.campaignName}</p>
+                    <p className="font-caption text-[12px] text-on-surface-variant">{profile.customer.campaignCode || t('حملة إعلانية', 'Advertising campaign')}</p>
+                  </div>
+                ) : (
+                  <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا حملة مرتبطة', 'No linked campaign')}</p>
+                )}
               </Surface>
-            </div>
-            <div className="flex flex-col gap-4 lg:col-span-8">
               <Surface>
                 <h3 className="font-headline text-[15px] font-semibold">{t('المتابعات والمواعيد', 'Follow-ups and appointments')}</h3>
                 {profile.followUps.length ? (
-                  profile.followUps.map((item) => (
-                    <p key={item.id} className="mt-2 font-body text-body-sm">
-                      {item.follow_date.slice(0, 10)} · {item.lead_code} · {followUpStateLabel(item.state || item.status, lang)}
-                    </p>
-                  ))
+                  <div className="mt-2 divide-y divide-outline-variant">
+                  {profile.followUps.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-2 py-2">
+                      <span className="inline-flex items-center gap-2 font-body text-body-sm">
+                        <CrmIcon name={channelIcon(item.channel)} className="text-[16px]" />
+                        {item.follow_date.slice(0, 10)} · {item.lead_code}
+                      </span>
+                      <span className="rounded-full bg-surface-container px-2 py-0.5 font-label text-label-sm">
+                        {followUpStateLabel(item.state || item.status, lang)}
+                      </span>
+                    </div>
+                  ))}
+                  </div>
                 ) : (
                   <EmptyState message={t('لا متابعات', 'No follow-ups')} />
                 )}
               </Surface>
+            </div>
+            <div className="flex flex-col gap-4 lg:col-span-8">
               <Surface>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-headline text-[15px] font-semibold">
-                    {t('الوحدات العقارية المرتبطة', 'Related property units')} ({profile.units.length})
-                  </h3>
-                </div>
+                <h3 className="font-headline text-[15px] font-semibold">
+                  {t('الوحدات العقارية المرتبطة', 'Related property units')} ({profile.units.length})
+                </h3>
                 {profile.units.length ? (
-                  profile.units.map((unit) => (
-                    <p key={unit.id} className="mt-2 font-body text-body-sm">
-                      {lookupLabel(lookups, 'unit_type', unit.unit_type, lang)} — {unit.address}
-                    </p>
-                  ))
+                  <div className="mt-2 overflow-hidden rounded-md border border-outline-variant">
+                    {profile.units.map((unit) => (
+                      <div key={unit.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant px-4 py-3 first:border-t-0 hover:bg-surface-subtle">
+                        <div>
+                          <p className="font-label text-label-md">{unit.address}</p>
+                          <p className="font-body text-body-sm text-on-surface-variant">
+                            {lookupLabel(lookups, 'unit_type', unit.unit_type, lang)} · {formatArea(unit.area_m2, lang)}
+                          </p>
+                        </div>
+                        <FinishingBadge
+                          code={unit.finishing_status}
+                          label={lookupLabel(lookups, 'finishing_condition', unit.finishing_status, lang)}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <EmptyState message={t('لا وحدات', 'No units')} />
                 )}
               </Surface>
+              <div className="grid gap-4 md:grid-cols-2">
               <Surface>
                 <h3 className="font-headline text-[15px] font-semibold">
                   {t('فرص المبيعات', 'Sales opportunities')} ({profile.leads.length})
                 </h3>
                 {profile.leads.length ? (
-                  profile.leads.map((lead) => (
-                    <p key={lead.id} className="mt-2 font-body text-body-sm">
-                      {lead.code} · {stageLabel(lead.status, lang)}
-                      {lead.preliminary_project_code ? ` · ${lead.preliminary_project_code}` : ''}
-                      {lead.converted_project_code ? ` · ${lead.converted_project_code}` : ''}
-                    </p>
-                  ))
+                  <div className="mt-2 overflow-hidden rounded-md border border-outline-variant">
+                    {profile.leads.map((lead) => (
+                      <div key={lead.id} className="border-t border-outline-variant px-3 py-2 first:border-t-0">
+                        <p className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">{lead.code}</p>
+                        <p className="font-body text-body-sm">{stageLabel(lead.status, lang, true)}</p>
+                        {lead.preliminary_project_code || lead.converted_project_code ? (
+                          <p className="font-caption text-[12px] text-on-surface-variant">
+                            {lead.converted_project_code || lead.preliminary_project_code}
+                          </p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <EmptyState message={t('لا فرص بيع', 'No sales opportunities')} />
                 )}
@@ -393,22 +450,31 @@ export function CrmShell() {
                 {profile.projects.length ? (
                   profile.projects.map((project) => (
                     <p key={String(project.id)} className="mt-2 font-body text-body-sm">
-                      {String(project.code)} · {lang === 'ar' ? String(project.ar_name) : String(project.en_name)}
+                      <span className="font-mono text-mono-sm" dir="ltr">{String(project.code)}</span>
+                      {' · '}
+                      {lang === 'ar' ? String(project.ar_name) : String(project.en_name)}
                     </p>
                   ))
                 ) : (
                   <EmptyState message={t('لا مشاريع', 'No projects')} />
                 )}
               </Surface>
+              </div>
               <Surface>
                 <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
                   {t('سجل التفاعلات والنشاط', 'Interaction and activity history')}
                 </h3>
                 {profile.interactions.length ? (
                   profile.interactions.map((item) => (
-                    <p key={String(item.id)} className="mt-2 font-body text-body-sm">
-                      {channelLabel(String(item.channel || ''), lang)} · {String(item.notes || '')}
-                    </p>
+                    <div key={String(item.id)} className="mt-3 flex gap-3">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
+                        <CrmIcon name={channelIcon(String(item.channel || ''))} className="text-[16px]" />
+                      </span>
+                      <div>
+                        <p className="font-label text-label-sm">{channelLabel(String(item.channel || ''), lang)}</p>
+                        <p className="font-body text-body-sm">{String(item.notes || '')}</p>
+                      </div>
+                    </div>
                   ))
                 ) : (
                   <EmptyState message={t('لا تفاعلات', 'No interactions')} />

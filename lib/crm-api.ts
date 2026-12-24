@@ -90,12 +90,17 @@ export interface CrmFollowUp {
   customer_id?: string | null;
   customer_name?: string | null;
   customer_code?: string | null;
+  assigned_ar?: string | null;
+  assigned_en?: string | null;
 }
 
 export interface CrmUnit {
   id: string;
   customer_id: string;
   customer_code?: string;
+  customer_name?: string;
+  lead_count?: string | number;
+  project_count?: string | number;
   address: string;
   area_name: string | null;
   unit_type: string;

@@ -24,8 +24,16 @@ export function ActionMenu({
 
   return (
     <div ref={rootRef} className="relative">
-      <Button size="sm" variant="outline" onClick={() => setOpen((current) => !current)}>
-        {label}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-8 w-8 min-h-8 px-0"
+        aria-label={label}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+          more_vert
+        </span>
       </Button>
       {open ? (
         <div

@@ -2,12 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActionMenu,
-  ActionMenuItem,
   Button,
   Cluster,
   ComboboxField,
-  DataTable,
   DatePickerField,
   Drawer,
   MonthPickerField,
@@ -30,7 +27,21 @@ import {
   type CrmLead,
 } from '@/lib/crm-api';
 import type { Lang } from '@/lib/dyar-types';
-import { MetricCard, MetricSkeleton, PageIntro, channelLabel, channelOptions, followUpStateLabel, later, ListState, Pager, tFor } from './crm-ui';
+import {
+  CrmIcon,
+  MetricCard,
+  MetricSkeleton,
+  PageIntro,
+  ViewToggle,
+  channelIcon,
+  channelLabel,
+  channelOptions,
+  followUpStateLabel,
+  later,
+  ListState,
+  Pager,
+  tFor,
+} from './crm-ui';
 
 type View = 'agenda' | 'calendar';
 type Bucket = '' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'cancelled';
@@ -171,19 +182,24 @@ export function FollowUpsPanel({
       <PageIntro
         title={t('المتابعات والمواعيد', 'Follow-ups and appointments')}
         description={t(
-          'تابع مواعيد اليوم والمتأخرة والقادمة، مع إمكانية إعادة الجدولة أو الإكمال أو الإلغاء.',
-          'Track today, overdue, and upcoming appointments, then reschedule, complete, or cancel them.'
+          'جدولة وإدارة المكالمات، المعاينات الميدانية، واجتماعات المكتب لفريق المبيعات.',
+          'Schedule and manage calls, site visits, and office meetings for the sales team.'
         )}
         actions={
           <Cluster>
-            <Button size="sm" variant={view === 'agenda' ? 'primary' : 'outline'} onClick={() => setView('agenda')}>
-              {t('القائمة', 'Agenda')}
-            </Button>
-            <Button size="sm" variant={view === 'calendar' ? 'primary' : 'outline'} onClick={() => setView('calendar')}>
-              {t('التقويم', 'Calendar')}
-            </Button>
+            <ViewToggle
+              value={view}
+              onChange={(id) => setView(id as View)}
+              options={[
+                { id: 'agenda', label: t('جدول الأعمال', 'Agenda'), icon: 'view_agenda' },
+                { id: 'calendar', label: t('التقويم', 'Calendar'), icon: 'calendar_month' },
+              ]}
+            />
             {can('leads.follow_up') ? (
-              <Button onClick={() => setCreateOpen(true)}>{t('جدولة متابعة', 'Schedule follow-up')}</Button>
+              <Button onClick={() => setCreateOpen(true)}>
+                <CrmIcon name="event_available" />
+                {t('جدولة متابعة جديدة', 'Schedule new follow-up')}
+              </Button>
             ) : null}
           </Cluster>
         }
@@ -192,140 +208,206 @@ export function FollowUpsPanel({
         <MetricSkeleton count={4} />
       ) : (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard label={t('مواعيد اليوم', 'Today appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) === new Date().toISOString().slice(0, 10)).length)} />
-        <MetricCard label={t('المواعيد القادمة', 'Upcoming appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) > new Date().toISOString().slice(0, 10) && row.status === 'scheduled').length)} />
-        <MetricCard label={t('المتأخرة', 'Overdue')} value={String(calendarRows.filter((row) => row.state === 'overdue').length)} tone="danger" />
-        <MetricCard label={t('المكتملة', 'Completed')} value={String(calendarRows.filter((row) => row.status === 'completed').length)} tone="success" />
+        <MetricCard icon="today" iconTone="info" label={t('مواعيد اليوم', 'Today appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) === new Date().toISOString().slice(0, 10)).length)} />
+        <MetricCard icon="upcoming" label={t('المواعيد القادمة', 'Upcoming appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) > new Date().toISOString().slice(0, 10) && row.status === 'scheduled').length)} />
+        <MetricCard icon="notification_important" iconTone="danger" label={t('المتابعات المتأخرة', 'Overdue follow-ups')} value={String(calendarRows.filter((row) => row.state === 'overdue').length)} tone="danger" />
+        <MetricCard icon="task_alt" iconTone="success" label={t('المتابعات المكتملة', 'Completed follow-ups')} value={String(calendarRows.filter((row) => row.status === 'completed').length)} tone="success" />
       </div>
       )}
-      <Cluster>
-        {(
-          [
-            ['today', t('اليوم', 'Today')],
-            ['upcoming', t('قادمة', 'Upcoming')],
-            ['overdue', t('متأخرة', 'Overdue')],
-            ['completed', t('مكتملة', 'Completed')],
-            ['cancelled', t('ملغاة', 'Cancelled')],
-            ['', t('الكل', 'All')],
-          ] as Array<[Bucket, string]>
-        ).map(([id, label]) => (
-          <Button
-            key={id || 'all'}
-            size="sm"
-            variant={bucket === id ? 'primary' : 'outline'}
-            onClick={() => {
-              setBucket(id);
-              setOffset(0);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </Cluster>
-
-      {view === 'calendar' ? (
-        <Stack>
-          <MonthPickerField lang={lang} label={t('الشهر', 'Month')} value={month} onChange={setMonth} />
-          {loading && !calendarRows.length ? (
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
-              {Array.from({ length: 14 }, (_, index) => (
-                <Surface key={index} padding="sm">
-                  <div className="h-16" />
-                </Surface>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`${view === 'calendar' ? 'hidden lg:flex' : 'flex'} lg:col-span-7 flex-col overflow-hidden rounded-md border border-outline-variant bg-surface`}>
+            <div className="crm-tabs px-4" role="tablist">
+              {(
+                [
+                  ['today', t('اليوم', 'Today')],
+                  ['upcoming', t('القادمة', 'Upcoming')],
+                  ['overdue', t('المتأخرة', 'Overdue')],
+                  ['completed', t('المكتملة', 'Completed')],
+                  ['cancelled', t('الملغاة', 'Cancelled')],
+                  ['', t('الكل', 'All')],
+                ] as Array<[Bucket, string]>
+              ).map(([id, label]) => (
+                <button
+                  key={id || 'all'}
+                  type="button"
+                  role="tab"
+                  className="crm-tab"
+                  aria-selected={bucket === id}
+                  onClick={() => {
+                    setBucket(id);
+                    setOffset(0);
+                  }}
+                >
+                  {label}
+                  {id === 'today' || id === 'upcoming' || id === 'overdue' || id === 'completed' || id === 'cancelled'
+                    ? ` (${
+                        id === 'today'
+                          ? calendarRows.filter((row) => row.follow_date.slice(0, 10) === new Date().toISOString().slice(0, 10)).length
+                          : id === 'upcoming'
+                            ? calendarRows.filter((row) => row.follow_date.slice(0, 10) > new Date().toISOString().slice(0, 10) && row.status === 'scheduled').length
+                            : id === 'overdue'
+                              ? calendarRows.filter((row) => row.state === 'overdue').length
+                              : calendarRows.filter((row) => row.status === id).length
+                      })`
+                    : ''}
+                </button>
               ))}
             </div>
-          ) : (
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
-            {days.map((day) => (
-              <Surface key={day.iso} padding="sm" className="min-h-24">
-                <p className="font-label text-label-sm text-on-surface-variant tabular-nums" dir="ltr">{day.iso.slice(8)}</p>
-                {day.items.map((item) => (
-                  <p key={item.id} className="mt-1 rounded bg-primary-container px-1.5 py-1 font-body text-body-sm text-on-primary-container">
-                    {item.customer_name || item.lead_code}
-                    {item.follow_time ? ` · ${item.follow_time.slice(0, 5)}` : ''}
-                  </p>
-                ))}
-              </Surface>
+            <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا متابعات', 'No follow-ups')}>
+              <div className="divide-y divide-outline-variant">
+                {rows.map((row) => {
+                  const overdue = row.state === 'overdue';
+                  const timeLabel = row.follow_time ? row.follow_time.slice(0, 5) : '';
+                  return (
+                    <article key={row.id} className={`flex flex-col gap-3 p-5 ${overdue ? 'bg-danger-container/20' : 'hover:bg-surface-subtle'}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-headline text-[15px] font-semibold text-on-surface">{row.customer_name || row.lead_code}</span>
+                            <span className={`rounded-full px-2 py-0.5 font-label text-label-sm ${overdue ? 'bg-danger-container text-on-danger-container' : 'bg-info-container text-on-info-container'}`}>
+                              {overdue ? followUpStateLabel(row.state, lang) : `${row.follow_date.slice(0, 10)}${timeLabel ? ` ${timeLabel}` : ''}`}
+                            </span>
+                          </div>
+                          <span className="font-body text-body-sm text-on-surface-variant">
+                            {t('فرصة', 'Opportunity')}: {row.lead_code}
+                            {(lang === 'ar' ? row.ar_note || row.en_note : row.en_note || row.ar_note) ? ` — ${lang === 'ar' ? row.ar_note || row.en_note : row.en_note || row.ar_note}` : ''}
+                          </span>
+                          <span className="font-caption text-[12px] text-on-surface-variant">
+                            {t('المسؤول', 'Owner')}: {(lang === 'ar' ? row.assigned_ar : row.assigned_en) || '—'}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded bg-surface-container px-2 py-1 font-label text-label-sm text-on-surface-variant">
+                          <CrmIcon name={channelIcon(row.channel)} className="text-[16px]" />
+                          {channelLabel(row.channel, lang)}
+                        </span>
+                      </div>
+                      {row.status === 'scheduled' && can('leads.follow_up') ? (
+                        <div className="flex flex-wrap items-center gap-2 border-t border-outline-variant pt-3">
+                          <Button
+                            size="sm"
+                            onClick={() =>
+                              void completeFollowUp(row.id)
+                                .then(() => {
+                                  onToast(t('تم إكمال المتابعة', 'Follow-up completed'));
+                                  void load();
+                                })
+                                .catch((err: Error) => onToast(err.message))
+                            }
+                          >
+                            {t('إكمال المتابعة', 'Complete follow-up')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setTarget(row);
+                              setDate(row.follow_date?.slice(0, 10) || '');
+                              setNote('');
+                            }}
+                          >
+                            {t('إعادة الجدولة', 'Reschedule')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void cancelFollowUp(row.id, t('إلغاء من شاشة المتابعات', 'Cancelled from follow-ups'))
+                                .then(() => {
+                                  onToast(t('تم إلغاء المتابعة', 'Follow-up cancelled'));
+                                  void load();
+                                })
+                                .catch((err: Error) => onToast(err.message))
+                            }
+                          >
+                            {t('إلغاء المتابعة', 'Cancel follow-up')}
+                          </Button>
+                        </div>
+                      ) : (
+                        <StatusBadge tone={row.state === 'completed' ? 'success' : row.state === 'overdue' ? 'danger' : 'neutral'}>
+                          {followUpStateLabel(row.state, lang)}
+                        </StatusBadge>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </ListState>
+            <div className="border-t border-outline-variant p-3">
+              <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+            </div>
+          </div>
+        <Surface className={`${view === 'agenda' ? 'hidden lg:block' : ''} lg:col-span-5`}>
+          <header className="mb-4 flex items-center justify-between gap-2">
+            <h3 className="font-headline text-[18px] font-semibold text-on-surface">
+              {new Date(`${month}-01T00:00:00`).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'long', year: 'numeric' })}
+            </h3>
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 w-8 min-h-8 px-0"
+                aria-label={t('الشهر السابق', 'Previous month')}
+                onClick={() => {
+                  const next = new Date(`${month}-01T00:00:00`);
+                  next.setMonth(next.getMonth() - 1);
+                  setMonth(next.toISOString().slice(0, 7));
+                }}
+              >
+                <CrmIcon name={lang === 'ar' ? 'chevron_right' : 'chevron_left'} />
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setMonth(new Date().toISOString().slice(0, 7))}>
+                {t('اليوم', 'Today')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 w-8 min-h-8 px-0"
+                aria-label={t('الشهر التالي', 'Next month')}
+                onClick={() => {
+                  const next = new Date(`${month}-01T00:00:00`);
+                  next.setMonth(next.getMonth() + 1);
+                  setMonth(next.toISOString().slice(0, 7));
+                }}
+              >
+                <CrmIcon name={lang === 'ar' ? 'chevron_left' : 'chevron_right'} />
+              </Button>
+            </div>
+          </header>
+          <MonthPickerField lang={lang} label={t('الشهر', 'Month')} value={month} onChange={setMonth} />
+          <div className="mb-2 mt-3 grid grid-cols-7 gap-1 text-center font-label text-label-sm text-on-surface-variant">
+            {(lang === 'ar' ? ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'] : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']).map((day) => (
+              <span key={day}>{day}</span>
             ))}
           </div>
-          )}
-        </Stack>
-      ) : (
-        <>
-          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا متابعات', 'No follow-ups')}>
-            <DataTable
-              empty={t('لا متابعات', 'No follow-ups')}
-              rowKey={(row) => row.id}
-              rows={rows}
-              columns={[
-                { key: 'follow_date', header: t('التاريخ', 'Date'), render: (row) => row.follow_date.slice(0, 10) },
-                { key: 'follow_time', header: t('الوقت', 'Time'), render: (row) => row.follow_time?.slice(0, 5) || '—' },
-                { key: 'customer_name', header: t('العميل', 'Customer'), render: (row) => row.customer_name || '—' },
-                { key: 'lead_code', header: t('فرصة البيع', 'Opportunity') },
-                { key: 'channel', header: t('طريقة التواصل', 'Method'), render: (row) => channelLabel(row.channel, lang) },
-                {
-                  key: 'state',
-                  header: t('الحالة', 'State'),
-                  render: (row) => (
-                    <StatusBadge tone={row.state === 'overdue' ? 'danger' : row.state === 'completed' ? 'success' : 'neutral'}>
-                      {followUpStateLabel(row.state, lang)}
-                    </StatusBadge>
-                  ),
-                },
-                {
-                  key: 'note',
-                  header: t('ملاحظة', 'Note'),
-                  render: (row) => String(lang === 'ar' ? row.ar_note || row.en_note || '' : row.en_note || row.ar_note || ''),
-                },
-                {
-                  key: 'actions',
-                  header: t('إجراءات', 'Actions'),
-                  render: (row) =>
-                    row.status === 'scheduled' && can('leads.follow_up') ? (
-                      <ActionMenu label={t('إجراءات', 'Actions')}>
-                        <ActionMenuItem
-                          onClick={() =>
-                            void completeFollowUp(row.id)
-                              .then(() => {
-                                onToast(t('تم إكمال المتابعة', 'Follow-up completed'));
-                                void load();
-                              })
-                              .catch((err: Error) => onToast(err.message))
-                          }
-                        >
-                          {t('إكمال المتابعة', 'Complete follow-up')}
-                        </ActionMenuItem>
-                        <ActionMenuItem
-                          onClick={() => {
-                            setTarget(row);
-                            setDate(row.follow_date?.slice(0, 10) || '');
-                            setNote('');
-                          }}
-                        >
-                          {t('إعادة جدولة المتابعة', 'Reschedule follow-up')}
-                        </ActionMenuItem>
-                        <ActionMenuItem
-                          danger
-                          onClick={() =>
-                            void cancelFollowUp(row.id, t('إلغاء من شاشة المتابعات', 'Cancelled from follow-ups'))
-                              .then(() => {
-                                onToast(t('تم إلغاء المتابعة', 'Follow-up cancelled'));
-                                void load();
-                              })
-                              .catch((err: Error) => onToast(err.message))
-                          }
-                        >
-                          {t('إلغاء المتابعة', 'Cancel follow-up')}
-                        </ActionMenuItem>
-                      </ActionMenu>
-                    ) : null,
-                },
-              ]}
-            />
-          </ListState>
-          <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
-        </>
-      )}
+          <div className="grid grid-cols-7 gap-1 text-center font-body text-body-sm tabular-nums">
+            {(() => {
+              const start = new Date(`${month}-01T00:00:00`);
+              const leading = (start.getDay() + 1) % 7;
+              const cells = [
+                ...Array.from({ length: leading }, (_, index) => ({ iso: `pad-${index}`, items: [] as typeof days[number]['items'], muted: true, label: '' })),
+                ...days.map((day) => ({ ...day, muted: false, label: day.iso.slice(8) })),
+              ];
+              return cells.map((day) => {
+                const hasOverdue = day.items.some((item) => item.state === 'overdue');
+                const hasScheduled = day.items.some((item) => item.status === 'scheduled');
+                return (
+                  <div
+                    key={day.iso}
+                    className={`flex min-h-12 flex-col items-center gap-1 rounded border py-2 ${
+                      day.muted ? 'border-transparent text-on-surface-variant/40' : 'border-outline-variant'
+                    }`}
+                  >
+                    <span>{day.label}</span>
+                    {day.items.length ? (
+                      <span className={`h-2 w-2 rounded-full ${hasOverdue ? 'bg-danger' : hasScheduled ? 'bg-info' : 'bg-success'}`} />
+                    ) : null}
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        </Surface>
+      </div>
 
       <Drawer
         open={Boolean(target)}
@@ -351,6 +433,7 @@ export function FollowUpsPanel({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         wide
+        icon={<CrmIcon name="event_available" />}
         title={t('جدولة متابعة', 'Schedule follow-up')}
         closeLabel={t('إغلاق', 'Close')}
         footer={
