@@ -53,7 +53,10 @@ import {
   later,
   ListState,
   Pager,
+  assigneeName,
+  campaignStatusLabel,
   lookupCombobox,
+  lookupLabel,
   stageLabel,
   tFor,
   type Translate,
@@ -120,7 +123,6 @@ export function LeadsPanel({
   const [rows, setRows] = useState<CrmLead[]>([]);
   const [pipeline, setPipeline] = useState<CrmLead[]>([]);
   const [total, setTotal] = useState(0);
-  const [view, setView] = useState<'table' | 'pipeline'>('table');
   const [statusFilter, setStatusFilter] = useState('');
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
@@ -395,12 +397,6 @@ export function LeadsPanel({
         )}
         actions={
           <Cluster>
-            <Button size="sm" variant={view === 'table' ? 'primary' : 'outline'} onClick={() => setView('table')}>
-              {t('جدول', 'Table')}
-            </Button>
-            <Button size="sm" variant={view === 'pipeline' ? 'primary' : 'outline'} onClick={() => setView('pipeline')}>
-              {t('المسار', 'Pipeline')}
-            </Button>
             {can('leads.create') ? (
               <Button
                 onClick={() => {
@@ -427,9 +423,64 @@ export function LeadsPanel({
         emptyText={t('لا نتائج', 'No matches')}
       />
 
-      {view === 'pipeline' ? (
-        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {STAGE_OPTIONS.map((stage) => (
+      {kind === 'detail' && active ? (
+        <Surface>
+          <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+            <button type="button" className="text-primary" onClick={close}>
+              {t('فرص المبيعات', 'Sales opportunities')}
+            </button>
+            <span>/</span>
+            <span>{active.code}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-headline text-[24px] font-bold text-on-surface">
+                {lang === 'ar' ? active.ar_name : active.en_name}
+              </h2>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {active.code} · {stageLabel(active.status, lang)}
+              </p>
+            </div>
+            <Cluster>
+              <Button size="sm" variant="outline" onClick={close}>
+                {t('العودة', 'Back')}
+              </Button>
+              {can('leads.follow_up') ? <Button size="sm" onClick={() => void open(active, 'follow')}>{t('جدولة متابعة', 'Schedule follow-up')}</Button> : null}
+              {can('projects.create') && !active.preliminary_project_id && !active.converted_project_id ? (
+                <Button size="sm" variant="outline" onClick={() => void open(active, 'prelim')}>
+                  {t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
+                </Button>
+              ) : null}
+            </Cluster>
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <p className="font-body text-body-sm">{t('الموقع', 'Location')}: {lang === 'ar' ? active.ar_loc : active.en_loc}</p>
+            <p className="font-body text-body-sm">{t('المساحة', 'Area')}: {active.area} م²</p>
+            <p className="font-body text-body-sm">{t('الخدمة', 'Service')}: {lang === 'ar' ? active.ar_finish : active.en_finish}</p>
+            <p className="font-body text-body-sm">{t('المصدر', 'Source')}: {lookupLabel(lookups, 'acquisition_source', active.source, lang)}</p>
+            <p className="font-body text-body-sm">{t('المسؤول', 'Owner')}: {assigneeName(assignees, active.assigned_user_id, lang)}</p>
+            <p className="font-body text-body-sm">
+              {t('المشروع', 'Project')}: {active.converted_project_code || active.preliminary_project_code || '—'}
+            </p>
+          </div>
+          <h3 className="mt-4 font-headline text-[15px] font-semibold">{t('السجل', 'Timeline')}</h3>
+          {(detail?.history || []).length ? (
+            (detail?.history || []).map((item, index) => {
+              const row = item as Record<string, unknown>;
+              return (
+                <p key={index} className="mt-2 font-body text-body-sm">
+                  {stageLabel(String(row.old_status || ''), lang)} → {stageLabel(String(row.new_status || ''), lang)} · {String(row.changed_at || row.occurred_at || '').slice(0, 10)}
+                </p>
+              );
+            })
+          ) : (
+            <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا سجل بعد', 'No history yet')}</p>
+          )}
+        </Surface>
+      ) : (
+        <>
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
+          {STAGE_OPTIONS.filter((stage) => stage.value !== 'lost').map((stage) => (
             <Surface key={stage.value} padding="sm">
               <p className="font-label text-label-sm text-on-surface-variant">{lang === 'ar' ? stage.ar : stage.en}</p>
               <div className="mt-2 flex flex-col gap-2">
@@ -439,39 +490,43 @@ export function LeadsPanel({
                     <button
                       key={item.id}
                       type="button"
-                      className="rounded border border-outline-variant p-2 text-start"
+                      className="rounded-md border border-outline-variant p-3 text-start hover:bg-surface-subtle"
                       onClick={() => void open(item, 'detail')}
                     >
                       <p className="font-label text-label-sm">{item.code}</p>
                       <p className="font-body text-body-sm">{lang === 'ar' ? item.ar_name : item.en_name}</p>
+                      <p className="font-body text-body-sm text-on-surface-variant">{lang === 'ar' ? item.ar_loc : item.en_loc}</p>
                     </button>
                   ))}
               </div>
             </Surface>
           ))}
         </div>
-      ) : (
-        <>
-          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')}>
+          <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('سجل فرص المبيعات التفصيلي', 'Detailed sales opportunity log')}</h3>
+          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
             <DataTable
               empty={t('لا فرص بيع', 'No sales opportunities')}
               rowKey={(row) => row.id}
               rows={rows}
               columns={[
-                { key: 'code', header: t('الكود', 'Code') },
-                { key: 'name', header: t('العميل', 'Customer'), render: (row) => (lang === 'ar' ? row.ar_name : row.en_name) },
-                { key: 'unit', header: t('الوحدة', 'Unit'), render: (row) => row.unit_id || '—' },
+                { key: 'name', header: t('العميل', 'Customer'), render: (row) => (
+                  <button type="button" className="text-start" onClick={() => void open(row, 'detail')}>
+                    <span className="block">{lang === 'ar' ? row.ar_name : row.en_name}</span>
+                    <span className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">{row.code}</span>
+                  </button>
+                ) },
+                { key: 'unit', header: t('الوحدة العقارية', 'Property unit'), render: (row) => (lang === 'ar' ? row.ar_loc : row.en_loc) || '—' },
                 { key: 'service', header: t('الخدمة المطلوبة', 'Requested service'), render: (row) => (lang === 'ar' ? row.ar_finish : row.en_finish) },
                 {
                   key: 'status',
-                  header: t('المرحلة', 'Stage'),
+                  header: t('المرحلة الحالية', 'Current stage'),
                   render: (row) => <StatusBadge>{stageLabel(row.status, lang)}</StatusBadge>,
                 },
-                { key: 'source', header: t('المصدر / الحملة', 'Source / campaign'), render: (row) => row.source || '—' },
-                { key: 'follow', header: t('المتابعة التالية', 'Next follow-up'), render: (row) => row.follow_up?.slice(0, 10) || '—' },
+                { key: 'owner', header: t('المسؤول', 'Owner'), render: (row) => assigneeName(assignees, row.assigned_user_id, lang) },
+                { key: 'follow', header: t('المتابعة القادمة', 'Next follow-up'), render: (row) => row.follow_up?.slice(0, 10) || '—' },
                 {
                   key: 'project',
-                  header: t('المشروع', 'Project'),
+                  header: t('المشروع المرتبط', 'Related project'),
                   render: (row) => row.converted_project_code || row.preliminary_project_code || '—',
                 },
                 { key: 'actions', header: t('إجراءات', 'Actions'), render: actionsFor },
@@ -548,7 +603,7 @@ export function LeadsPanel({
                 label={t('الحملة الإعلانية', 'Advertising campaign')}
                 value={form.campaignId}
                 onChange={(value) => setForm({ ...form, campaignId: value })}
-                options={campaigns.map((item) => ({ value: item.id, label: `${item.name} · ${item.platform || ''}`, hint: item.status }))}
+                options={campaigns.map((item) => ({ value: item.id, label: `${item.name} · ${item.platform || ''}`, hint: campaignStatusLabel(item.status, lang) }))}
                 placeholder={t('ابحث عن الحملة', 'Search campaigns')}
                 searchPlaceholder={t('بحث', 'Search')}
                 emptyText={t('لا حملات', 'No campaigns')}
@@ -574,7 +629,7 @@ export function LeadsPanel({
       </Drawer>
 
       <Drawer
-        open={Boolean(kind && active)}
+        open={Boolean(kind && active && kind !== 'detail')}
         onClose={close}
         wide
         title={

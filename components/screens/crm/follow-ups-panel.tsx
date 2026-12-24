@@ -30,7 +30,7 @@ import {
   type CrmLead,
 } from '@/lib/crm-api';
 import type { Lang } from '@/lib/dyar-types';
-import { PageIntro, followUpStateLabel, later, ListState, Pager, tFor } from './crm-ui';
+import { MetricCard, MetricSkeleton, PageIntro, channelLabel, channelOptions, followUpStateLabel, later, ListState, Pager, tFor } from './crm-ui';
 
 type View = 'agenda' | 'calendar';
 type Bucket = '' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'cancelled';
@@ -188,6 +188,16 @@ export function FollowUpsPanel({
           </Cluster>
         }
       />
+      {loading && !calendarRows.length ? (
+        <MetricSkeleton count={4} />
+      ) : (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard label={t('مواعيد اليوم', 'Today appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) === new Date().toISOString().slice(0, 10)).length)} />
+        <MetricCard label={t('المواعيد القادمة', 'Upcoming appointments')} value={String(calendarRows.filter((row) => row.follow_date.slice(0, 10) > new Date().toISOString().slice(0, 10) && row.status === 'scheduled').length)} />
+        <MetricCard label={t('المتأخرة', 'Overdue')} value={String(calendarRows.filter((row) => row.state === 'overdue').length)} tone="danger" />
+        <MetricCard label={t('المكتملة', 'Completed')} value={String(calendarRows.filter((row) => row.status === 'completed').length)} tone="success" />
+      </div>
+      )}
       <Cluster>
         {(
           [
@@ -216,12 +226,21 @@ export function FollowUpsPanel({
       {view === 'calendar' ? (
         <Stack>
           <MonthPickerField lang={lang} label={t('الشهر', 'Month')} value={month} onChange={setMonth} />
+          {loading && !calendarRows.length ? (
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
+              {Array.from({ length: 14 }, (_, index) => (
+                <Surface key={index} padding="sm">
+                  <div className="h-16" />
+                </Surface>
+              ))}
+            </div>
+          ) : (
           <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
             {days.map((day) => (
-              <Surface key={day.iso} padding="sm">
-                <p className="font-label text-label-sm text-on-surface-variant">{day.iso.slice(8)}</p>
+              <Surface key={day.iso} padding="sm" className="min-h-24">
+                <p className="font-label text-label-sm text-on-surface-variant tabular-nums" dir="ltr">{day.iso.slice(8)}</p>
                 {day.items.map((item) => (
-                  <p key={item.id} className="font-body text-body-sm">
+                  <p key={item.id} className="mt-1 rounded bg-primary-container px-1.5 py-1 font-body text-body-sm text-on-primary-container">
                     {item.customer_name || item.lead_code}
                     {item.follow_time ? ` · ${item.follow_time.slice(0, 5)}` : ''}
                   </p>
@@ -229,6 +248,7 @@ export function FollowUpsPanel({
               </Surface>
             ))}
           </div>
+          )}
         </Stack>
       ) : (
         <>
@@ -242,7 +262,7 @@ export function FollowUpsPanel({
                 { key: 'follow_time', header: t('الوقت', 'Time'), render: (row) => row.follow_time?.slice(0, 5) || '—' },
                 { key: 'customer_name', header: t('العميل', 'Customer'), render: (row) => row.customer_name || '—' },
                 { key: 'lead_code', header: t('فرصة البيع', 'Opportunity') },
-                { key: 'channel', header: t('طريقة التواصل', 'Method'), render: (row) => row.channel || '—' },
+                { key: 'channel', header: t('طريقة التواصل', 'Method'), render: (row) => channelLabel(row.channel, lang) },
                 {
                   key: 'state',
                   header: t('الحالة', 'State'),
@@ -372,12 +392,7 @@ export function FollowUpsPanel({
             label={t('طريقة التواصل', 'Communication method')}
             value={form.channel}
             onChange={(value) => setForm({ ...form, channel: value })}
-            options={[
-              { value: 'call', label: t('مكالمة', 'Call') },
-              { value: 'visit', label: t('زيارة', 'Visit') },
-              { value: 'whatsapp', label: t('واتساب', 'WhatsApp') },
-              { value: 'email', label: t('بريد', 'Email') },
-            ]}
+            options={channelOptions(lang)}
             placeholder={t('اختر الطريقة', 'Select method')}
             searchPlaceholder={t('بحث', 'Search')}
             emptyText={t('لا نتائج', 'No matches')}

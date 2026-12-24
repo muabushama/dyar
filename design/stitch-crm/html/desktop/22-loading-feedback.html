@@ -1,0 +1,262 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حالات التحميل والتنبيهات — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex w-full">
+
+    <aside class="w-[260px] shrink-0 min-h-screen bg-sidebar text-on-sidebar border-l border-sidebar-border flex flex-col justify-between">
+      <div>
+        <div class="h-[64px] px-lg flex items-center gap-md border-b border-sidebar-border">
+          <div class="w-8 h-8 rounded bg-primary flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V8L12 3L20 8V20H14V13H10V20H4Z" fill="#FFFFFF"></path></svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-mono text-label-lg font-bold tracking-wide text-on-sidebar" dir="ltr">DYAR</span>
+            <span class="font-caption text-caption text-sidebar-muted">نظام إدارة الأعمال المتكامل</span>
+          </div>
+        </div>
+        <nav aria-label="القائمة الرئيسية للنظام" class="p-md flex flex-col gap-xs">
+          <a href="#" aria-current="page" class="flex items-center justify-between px-md py-sm rounded bg-sidebar-active text-on-sidebar border-r-2 border-primary"><div class="flex items-center gap-md"><span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: &#39;FILL&#39; 1;">storefront</span><span class="font-label text-label-md">المبيعات وإدارة العملاء</span></div><span class="w-2 h-2 rounded-full bg-primary"></span></a>
+        </nav>
+      </div>
+      <div class="p-md border-t border-sidebar-border">
+        <div class="px-md py-sm rounded bg-sidebar-hover flex items-center justify-between"><span class="font-caption text-caption text-sidebar-muted">الفرع الرئيسي — القاهرة</span><span class="w-2 h-2 rounded-full bg-success"></span></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-[64px] bg-surface border-b border-border px-xl flex items-center justify-between">
+        <h1 class="font-headline text-headline-md text-text-primary">حالات التحميل، الفراغ، الأخطاء، والصلاحيات</h1>
+        <span class="px-md py-xs rounded-full bg-info-container text-on-info-container font-label text-label-sm">Loading &amp; Feedback States</span>
+      </header>
+
+      <main class="p-xl flex flex-col gap-xl max-w-[1440px] w-full mx-auto">
+
+        <!-- 1. Success & Error Toasts -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-lg">
+          <div role="status" class="p-md rounded-md bg-success-container border border-success/30 flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px] text-success">check_circle</span>
+              <div class="flex flex-col"><span class="font-label text-label-md text-on-success-container font-semibold">تم حفظ بيانات العميل بنجاح</span><span class="font-body text-body-sm text-on-success-container">تم ربط العميل بالحملة الإعلانية وإسناده إلى سارة عبد الله.</span></div>
+            </div>
+            <button type="button" aria-label="إغلاق" class="text-on-success-container"><span class="material-symbols-outlined text-[18px]">close</span></button>
+          </div>
+
+          <div role="alert" class="p-md rounded-md bg-danger-container border border-danger/30 flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <span class="material-symbols-outlined text-[20px] text-danger">error</span>
+              <div class="flex flex-col"><span class="font-label text-label-md text-on-danger-container font-semibold">تعذر حفظ التعديلات</span><span class="font-body text-body-sm text-on-danger-container">يرجى اختيار الحملة الإعلانية عند تحديد مصدر الوصول &#34;حملة إعلانية&#34;.</span></div>
+            </div>
+            <button type="button" aria-label="إغلاق" class="text-on-danger-container"><span class="material-symbols-outlined text-[18px]">close</span></button>
+          </div>
+        </section>
+
+        <!-- 2. Dashboard Skeleton Loaders & Table Skeleton Loaders -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-lg">
+          <div class="lg:col-span-5 bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <span class="font-label text-label-sm text-text-secondary">هيكل تحميل لوحة المؤشرات (Dashboard Skeleton)</span>
+            <div class="grid grid-cols-2 gap-md">
+              <div class="p-md rounded border border-border flex flex-col gap-sm"><div class="h-3 w-24 rounded bg-surface-muted animate-pulse"></div><div class="h-6 w-16 rounded bg-surface-muted animate-pulse"></div></div>
+              <div class="p-md rounded border border-border flex flex-col gap-sm"><div class="h-3 w-24 rounded bg-surface-muted animate-pulse"></div><div class="h-6 w-16 rounded bg-surface-muted animate-pulse"></div></div>
+            </div>
+            <div class="h-32 w-full rounded bg-surface-muted animate-pulse"></div>
+          </div>
+
+          <div class="lg:col-span-7 bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <span class="font-label text-label-sm text-text-secondary">هيكل تحميل الجداول (Table Skeleton)</span>
+            <div class="flex flex-col gap-sm">
+              <div class="h-9 w-full rounded bg-surface-subtle border border-border"></div>
+              <div class="h-10 w-full rounded bg-surface-muted animate-pulse"></div>
+              <div class="h-10 w-full rounded bg-surface-muted animate-pulse"></div>
+              <div class="h-10 w-full rounded bg-surface-muted animate-pulse"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Form Saving State & Validation Message -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-lg">
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <span class="font-label text-label-sm text-text-secondary">حالة حفظ النموذج (Form Saving)</span>
+            <div class="flex flex-col gap-xs">
+              <label class="font-label text-label-sm text-text-secondary">الاسم الكامل</label>
+              <input type="text" disabled value="م. طارق حسام الدين" class="h-10 px-md rounded border border-border bg-surface-subtle text-text-secondary font-body text-body-sm">
+            </div>
+            <div class="flex justify-end gap-sm">
+              <button type="button" disabled class="px-lg h-10 rounded border border-border bg-surface-subtle text-text-secondary font-label text-label-md">إلغاء</button>
+              <button type="button" disabled class="px-lg h-10 rounded bg-primary/80 text-on-primary font-label text-label-md inline-flex items-center gap-xs">
+                <span class="w-4 h-4 rounded-full border-2 border-on-primary border-t-transparent animate-spin" aria-hidden="true"></span>
+                <span>جاري حفظ البيانات...</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <span class="font-label text-label-sm text-text-secondary">رسالة التحقق من الحقول (Validation Message)</span>
+            <div class="flex flex-col gap-xs">
+              <label class="font-label text-label-md text-text-primary">رقم الهاتف المصري <span class="text-primary">*</span></label>
+              <input type="tel" dir="ltr" value="010045" class="h-10 px-md rounded border-2 border-danger bg-surface text-text-primary font-mono text-body-sm text-left">
+              <span class="font-caption text-caption text-danger inline-flex items-center gap-xs"><span class="material-symbols-outlined text-[14px]">error</span> رقم الهاتف غير مكتمل — يرجى إدخال رقم هاتف مصري صحيح (11 رقماً).</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- 4. Empty List, No Search Results, API Error, Permission Denied -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-lg">
+          <!-- Empty List -->
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col items-center text-center gap-sm">
+            <span class="w-10 h-10 rounded-full bg-surface-muted text-text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">home_work</span></span>
+            <h2 class="font-headline text-headline-sm text-text-primary">لا توجد وحدات عقارية</h2>
+            <p class="font-body text-body-sm text-text-secondary">لم يتم تسجيل أي وحدات عقارية لهذا العميل حتى الآن.</p>
+            <button type="button" class="mt-xs px-md h-9 rounded bg-primary text-on-primary font-label text-label-sm">+ إضافة وحدة عقارية</button>
+          </article>
+
+          <!-- No Search Results -->
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col items-center text-center gap-sm">
+            <span class="w-10 h-10 rounded-full bg-surface-muted text-text-secondary flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">search_off</span></span>
+            <h2 class="font-headline text-headline-sm text-text-primary">لا توجد نتائج مطابقة</h2>
+            <p class="font-body text-body-sm text-text-secondary">لم يتم العثور على عملاء مطابقين لـ &#34;شركة الأفق&#34;.</p>
+            <button type="button" class="mt-xs px-md h-9 rounded border border-border-strong bg-surface text-text-primary font-label text-label-sm">إعادة ضبط البحث</button>
+          </article>
+
+          <!-- API Error State -->
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col items-center text-center gap-sm">
+            <span class="w-10 h-10 rounded-full bg-danger-container text-danger flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">cloud_off</span></span>
+            <h2 class="font-headline text-headline-sm text-text-primary">تعذر تحميل البيانات</h2>
+            <p class="font-body text-body-sm text-text-secondary">حدث خطأ أثناء الاتصال بالخادم. يرجى المحاولة مرة أخرى.</p>
+            <button type="button" class="mt-xs px-md h-9 rounded border border-border-strong bg-surface text-text-primary font-label text-label-sm">إعادة المحاولة</button>
+          </article>
+
+          <!-- Permission Denied State -->
+          <article class="bg-surface border border-border rounded-md p-lg flex flex-col items-center text-center gap-sm">
+            <span class="w-10 h-10 rounded-full bg-warning-container text-warning flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">lock</span></span>
+            <h2 class="font-headline text-headline-sm text-text-primary">صلاحية غير متوفرة</h2>
+            <p class="font-body text-body-sm text-text-secondary">البيانات المالية وميزانية الحملات متاحة فقط للمستخدمين المصرح لهم.</p>
+            <span class="px-md py-xs rounded-full bg-surface-subtle border border-border font-caption text-caption text-text-secondary">تواصل مع مدير النظام</span>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+
+</body></html>

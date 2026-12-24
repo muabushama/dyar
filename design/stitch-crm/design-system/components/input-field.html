@@ -1,0 +1,24 @@
+<!-- Text &amp; Error -->\n<div class="grid grid-cols-1 md:grid-cols-2 gap-xl">
+      <!-- COMPONENT: input-field-text -->
+      <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-xs">
+        <span class="font-label text-label-md text-text-primary" data-design-text-token="label-md">الاسم الكامل</span>
+        <input type="text" placeholder="مثال: م. طارق المنشاوي" aria-describedby="input-field-text-1-hint" class="w-full min-h-[40px] px-md py-sm rounded border border-border-strong bg-surface text-text-primary font-body text-body-md placeholder:text-text-muted focus:border-primary focus:ring-1 focus:ring-primary">
+        <span id="input-field-text-1-hint" class="font-body text-body-sm text-text-secondary" data-design-text-token="body-sm">أدخل اسم العميل كما هو مسجل في البطاقة أو التعاقد</span>
+      </label>
+
+      <!-- COMPONENT: input-field-error -->
+      <label data-component-id="input-field-error" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-xs">
+        <span class="font-label text-label-md text-text-primary" data-design-text-token="label-md">رقم الهاتف الأساسي</span>
+        <input type="tel" dir="ltr" value="01012" aria-invalid="true" aria-describedby="input-text-1-error" class="w-full min-h-[40px] px-md py-sm rounded border border-danger bg-surface text-text-primary font-mono text-mono-sm text-right focus:border-danger focus:ring-1 focus:ring-danger">
+        <span id="input-text-1-error" role="alert" class="font-body text-body-sm text-danger" data-design-text-token="body-sm">يرجى إدخال رقم هاتف مصري صحيح مكون من 11 رقماً</span>
+      </label>
+    </div>\n\n<!-- With Icon (search) -->\n<div class="max-w-md">
+      <!-- COMPONENT: input-field-icon -->
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-xs">
+        <span class="font-label text-label-md text-text-primary" data-design-text-token="label-md">بحث سريع</span>
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined text-[18px] text-text-muted absolute right-md pointer-events-none" aria-hidden="true">search</span>
+          <input type="search" placeholder="ابحث باسم العميل، الكود، أو رقم الهاتف..." class="w-full min-h-[40px] pr-2xl pl-md py-sm rounded border border-border-strong bg-surface text-text-primary font-body text-body-md placeholder:text-text-muted focus:border-primary focus:ring-1 focus:ring-primary">
+        </div>
+      </label>
+    </div>

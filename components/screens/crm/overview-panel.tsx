@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Cluster, ErrorState, Skeleton, Stack, Surface } from '@/components/ui';
-import { getCrmOverview } from '@/lib/crm-api';
+import { Button, Cluster, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
+import { getCrmAnalytics, getCrmOverview } from '@/lib/crm-api';
 import type { Lang } from '@/lib/dyar-types';
-import { PageIntro, later, stageLabel, tFor } from './crm-ui';
+import { ChartSkeleton, MetricCard, MetricSkeleton, PageIntro, channelLabel, later, stageLabel, tFor } from './crm-ui';
 
 export function OverviewPanel({
   lang,
@@ -19,20 +19,26 @@ export function OverviewPanel({
 }) {
   const t = tFor(lang);
   const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       setData(await getCrmOverview());
+      if (can('crm.analytics.read')) {
+        const today = new Date().toISOString().slice(0, 10);
+        setAnalytics(await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }));
+      } else {
+        setAnalytics(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [can, t]);
 
   useEffect(() => later(() => void load()), [load]);
 
@@ -44,14 +50,17 @@ export function OverviewPanel({
   const upcoming = (data?.upcomingAppointments || []) as Array<Record<string, unknown>>;
   const campaigns = (data?.activeCampaigns || []) as Array<Record<string, unknown>>;
   const activity = (data?.recentActivity || []) as Array<Record<string, unknown>>;
+  const pipelineTotal = Object.values(pipeline).reduce((sum, value) => sum + Number(value || 0), 0);
+  const conversion =
+    analytics?.leadConversionRate == null ? null : `${Math.round(Number(analytics.leadConversionRate) * 1000) / 10}%`;
 
   return (
-    <Stack>
+    <Stack className="crm-enter">
       <PageIntro
-        title={t('نظرة عامة', 'Overview')}
+        title={t('نظرة عامة على المبيعات', 'Sales overview')}
         description={t(
-          'ما يحتاج انتباه الفريق اليوم: عملاء جدد، فرص، متابعات، وحملات نشطة.',
-          'What the team needs to handle today: new customers, opportunities, follow-ups, and active campaigns.'
+          'ملخص الأداء التنفيذي، حركة اكتساب العملاء، ومتابعات فريق المبيعات اليومية.',
+          'Executive performance, customer acquisition, and daily sales follow-ups.'
         )}
         actions={
           <Cluster>
@@ -78,102 +87,161 @@ export function OverviewPanel({
           </Cluster>
         }
       />
-      {loading ? (
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <Surface key={index} padding="sm">
-              <Skeleton className="h-3 w-20 mb-2" />
-              <Skeleton className="h-7 w-12" />
-            </Surface>
-          ))}
-        </div>
-      ) : error ? (
-        <ErrorState message={error} />
+      {loading && !data ? (
+        <>
+          <MetricSkeleton />
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <ChartSkeleton />
+            </div>
+            <div className="lg:col-span-5">
+              <ChartSkeleton />
+            </div>
+          </div>
+        </>
+      ) : error && !data ? (
+        <ErrorState message={error} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {[
-              [t('متابعات اليوم', 'Today follow-ups'), todayFollowUps.length],
-              [t('متابعات متأخرة', 'Overdue follow-ups'), overdueFollowUps.length],
-              [t('مواعيد قادمة', 'Upcoming appointments'), upcoming.length],
-              [t('فرص جديدة', 'New opportunities'), newOpportunities.length],
-            ].map(([label, value]) => (
-              <Surface key={String(label)} padding="sm">
-                <p className="font-label text-label-sm text-on-surface-variant">{String(label)}</p>
-                <p className="font-headline text-title-md text-primary">{String(value)}</p>
-              </Surface>
-            ))}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+            <MetricCard
+              label={t('إجمالي العملاء', 'Total customers')}
+              value={analytics?.uniqueCustomers == null ? '—' : String(analytics.uniqueCustomers)}
+              hint={analytics ? undefined : can('crm.analytics.read') ? t('غير متاح حالياً', 'Currently unavailable') : t('يتطلب صلاحية التحليلات', 'Requires analytics permission')}
+            />
+            <MetricCard
+              label={t('العملاء المحتملون', 'Potential customers')}
+              value={analytics?.potentialCustomers == null ? '—' : String(analytics.potentialCustomers)}
+            />
+            <MetricCard
+              label={t('العملاء الفعليون', 'Actual customers')}
+              value={analytics?.actualCustomers == null ? '—' : String(analytics.actualCustomers)}
+              tone="success"
+            />
+            <MetricCard label={t('معدل التحويل', 'Conversion rate')} value={conversion ?? '—'} />
+            <MetricCard
+              label={t('فرص المبيعات الجديدة', 'New sales opportunities')}
+              value={String(newOpportunities.length)}
+              hint={`${pipeline.visit ?? 0} ${t('معاينة', 'visits')}`}
+            />
+            <MetricCard
+              label={t('المتابعات المتأخرة', 'Overdue follow-ups')}
+              value={String(overdueFollowUps.length)}
+              tone="danger"
+              hint={overdueFollowUps.length ? t('يتطلب إجراء', 'Needs action') : undefined}
+            />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Surface className="lg:col-span-7">
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه اكتساب العملاء', 'Customer acquisition trend')}</h3>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {t('العملاء المسجلون خلال الفترة الحالية.', 'Customers registered during the current period.')}
+              </p>
+              <div className="mt-4">
+                {analytics ? (
+                  <LineChart
+                    empty={t('لا بيانات اتجاه متاحة', 'No trend data available')}
+                    points={((analytics.acquisitionTrend as Array<{ bucket: string; count: number }>) || []).map((item) => ({
+                      label: item.bucket,
+                      value: item.count,
+                    }))}
+                  />
+                ) : (
+                  <EmptyState message={t('اتجاه الاكتساب غير متاح بدون صلاحية التحليلات.', 'Acquisition trend is unavailable without analytics permission.')} />
+                )}
+              </div>
+            </Surface>
+            <Surface className="lg:col-span-5">
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('مسار التحويل البيعي', 'Sales conversion path')}</h3>
+              <div className="mt-4">
+                <FunnelChart
+                  empty={t('لا بيانات مسار', 'No pipeline data')}
+                  steps={Object.entries(pipeline).map(([status, count]) => ({
+                    label: stageLabel(status, lang),
+                    value: Number(count || 0),
+                  }))}
+                />
+              </div>
+            </Surface>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('عملاء حديثون', 'Recent customers')}</h3>
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('ملخص فرص المبيعات', 'Sales opportunity summary')}</h3>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {t('إجمالي الفرص في النطاق', 'Opportunities in scope')}: <span className="tabular-nums" dir="ltr">{pipelineTotal}</span>
+              </p>
               <Stack gap="sm" className="mt-3">
-                {recentCustomers.map((item) => (
-                  <button key={String(item.id)} type="button" className="text-start" onClick={() => onOpenCustomer(String(item.id))}>
-                    {String(item.code)} · {String(item.full_name)}
-                  </button>
-                ))}
+                {newOpportunities.length ? (
+                  newOpportunities.map((item) => (
+                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('leads')}>
+                      {String(item.code)} · {String(item.customer_name || (lang === 'ar' ? item.ar_name : item.en_name))} · {stageLabel(String(item.status || 'new'), lang)}
+                    </button>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا فرص جديدة', 'No new opportunities')} />
+                )}
               </Stack>
             </Surface>
             <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('فرص مبيعات جديدة', 'New sales opportunities')}</h3>
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('متابعات ومواعيد اليوم', 'Today follow-ups and appointments')}</h3>
               <Stack gap="sm" className="mt-3">
-                {newOpportunities.map((item) => (
-                  <p key={String(item.id)}>
-                    {String(item.code)} · {String(item.customer_name || (lang === 'ar' ? item.ar_name : item.en_name))}
+                {todayFollowUps.length ? (
+                  todayFollowUps.map((item) => (
+                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('calendar')}>
+                      {String(item.follow_time || '').slice(0, 5) || String(item.follow_date).slice(0, 10)} · {String(item.customer_name || item.lead_code)}
+                    </button>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا متابعات اليوم', 'No follow-ups today')} />
+                )}
+                {upcoming.length ? (
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    {t('مواعيد قادمة', 'Upcoming')}: {upcoming.length}
                   </p>
-                ))}
+                ) : null}
               </Stack>
             </Surface>
             <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('متابعات اليوم', 'Today follow-ups')}</h3>
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('الحملات الإعلانية النشطة', 'Active advertising campaigns')}</h3>
               <Stack gap="sm" className="mt-3">
-                {todayFollowUps.map((item) => (
-                  <p key={String(item.id)}>
-                    {String(item.follow_date).slice(0, 10)} · {String(item.customer_name || item.lead_code)}
-                  </p>
-                ))}
+                {campaigns.length ? (
+                  campaigns.map((item) => (
+                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenTab('campaigns')}>
+                      {String(item.name)} · {String(item.platform || t('بدون منصة', 'No platform'))}
+                    </button>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا حملات نشطة', 'No active campaigns')} />
+                )}
               </Stack>
             </Surface>
             <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('متابعات متأخرة', 'Overdue follow-ups')}</h3>
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('أحدث العملاء المسجلين', 'Recently registered customers')}</h3>
               <Stack gap="sm" className="mt-3">
-                {overdueFollowUps.map((item) => (
-                  <p key={String(item.id)}>
-                    {String(item.follow_date).slice(0, 10)} · {String(item.customer_name || item.lead_code)}
-                  </p>
-                ))}
-              </Stack>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('ملخص مسار المبيعات', 'Sales pipeline summary')}</h3>
-              <Stack gap="sm" className="mt-3">
-                {Object.entries(pipeline).map(([status, count]) => (
-                  <p key={status}>
-                    {stageLabel(status, lang)}: {count}
-                  </p>
-                ))}
-              </Stack>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('حملات نشطة', 'Active campaigns')}</h3>
-              <Stack gap="sm" className="mt-3">
-                {campaigns.map((item) => (
-                  <p key={String(item.id)}>
-                    {String(item.name)} · {String(item.platform || '')}
-                  </p>
-                ))}
+                {recentCustomers.length ? (
+                  recentCustomers.map((item) => (
+                    <button key={String(item.id)} type="button" className="text-start font-body text-body-sm" onClick={() => onOpenCustomer(String(item.id))}>
+                      {String(item.code)} · {String(item.full_name)}
+                    </button>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا عملاء حديثون', 'No recent customers')} />
+                )}
               </Stack>
             </Surface>
           </div>
           <Surface>
-            <h3 className="font-headline text-title-md text-primary">{t('النشاط الأخير', 'Recent activity')}</h3>
+            <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('سجل النشاط الحديث', 'Recent activity')}</h3>
             <Stack gap="sm" className="mt-3">
-              {activity.map((item) => (
-                <p key={String(item.id)}>
-                  {String(item.customer_name || '')} · {String(item.channel)} · {String(item.notes || '')}
-                </p>
-              ))}
+              {activity.length ? (
+                activity.map((item) => (
+                  <p key={String(item.id)} className="font-body text-body-sm">
+                    {String(item.customer_name || '')} · {channelLabel(String(item.channel || ''), lang)} · {String(item.notes || '')}
+                  </p>
+                ))
+              ) : (
+                <EmptyState message={t('لا نشاط حديث', 'No recent activity')} />
+              )}
             </Stack>
           </Surface>
         </>

@@ -9,7 +9,7 @@ export { PhoneField } from './phone-input';
 export { CurrencyField, NumberField } from './currency-input';
 export { ActionMenu, ActionMenuItem } from './menu';
 export { StatusBadge } from './badge';
-export { BarChart, LineChart, FunnelChart } from './charts';
+export { BarChart, LineChart, FunnelChart, DonutChart } from './charts';
 export { TextAreaField } from './textarea';
 export { Field, FieldErrorsProvider, useFieldError } from './field';
 export { Dialog } from './dialog';

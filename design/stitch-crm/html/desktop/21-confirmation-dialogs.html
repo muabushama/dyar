@@ -1,0 +1,228 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نوافذ التأكيد — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex w-full">
+
+    <aside class="w-[260px] shrink-0 min-h-screen bg-sidebar text-on-sidebar border-l border-sidebar-border flex flex-col justify-between">
+      <div>
+        <div class="h-[64px] px-lg flex items-center gap-md border-b border-sidebar-border">
+          <div class="w-8 h-8 rounded bg-primary flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V8L12 3L20 8V20H14V13H10V20H4Z" fill="#FFFFFF"></path></svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-mono text-label-lg font-bold tracking-wide text-on-sidebar" dir="ltr">DYAR</span>
+            <span class="font-caption text-caption text-sidebar-muted">نظام إدارة الأعمال المتكامل</span>
+          </div>
+        </div>
+        <nav aria-label="القائمة الرئيسية للنظام" class="p-md flex flex-col gap-xs">
+          <a href="#" aria-current="page" class="flex items-center justify-between px-md py-sm rounded bg-sidebar-active text-on-sidebar border-r-2 border-primary"><div class="flex items-center gap-md"><span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: &#39;FILL&#39; 1;">storefront</span><span class="font-label text-label-md">المبيعات وإدارة العملاء</span></div><span class="w-2 h-2 rounded-full bg-primary"></span></a>
+        </nav>
+      </div>
+      <div class="p-md border-t border-sidebar-border">
+        <div class="px-md py-sm rounded bg-sidebar-hover flex items-center justify-between"><span class="font-caption text-caption text-sidebar-muted">الفرع الرئيسي — القاهرة</span><span class="w-2 h-2 rounded-full bg-success"></span></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-[64px] bg-surface border-b border-border px-xl flex items-center justify-between">
+        <h1 class="font-headline text-headline-md text-text-primary">نوافذ التأكيد والحوارات الحرجة (Confirmation Dialogs)</h1>
+        <span class="px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">5 حالات تأكيد قياسية</span>
+      </header>
+
+      <main class="p-xl grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-xl items-stretch max-w-[1440px] w-full mx-auto">
+
+        <!-- 1. Confirm Contract -->
+        <article role="dialog" aria-labelledby="dlg-1" class="bg-surface border border-border rounded-md shadow-lg p-xl flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-full bg-success-container text-success flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">verified</span></div>
+            <h2 id="dlg-1" class="font-headline text-headline-md text-text-primary">تأكيد التعاقد وتحويل الفرصة</h2>
+            <p class="font-body text-body-sm text-text-secondary">هل أنت متأكد من تأكيد التعاقد على الفرصة <strong class="text-text-primary" dir="ltr">OPP-914</strong> للعميل <strong class="text-text-primary">أحمد محمود الشناوي</strong>؟ سيتم تحديث حالة العميل إلى &#34;عميل فعلي&#34;.</p>
+          </div>
+          <div class="flex items-center justify-end gap-sm pt-md border-t border-border">
+            <button type="button" class="px-lg h-10 rounded border border-border-strong bg-surface text-text-primary font-label text-label-md">إلغاء</button>
+            <button type="button" class="px-lg h-10 rounded bg-primary text-on-primary font-label text-label-md">تأكيد التعاقد</button>
+          </div>
+        </article>
+
+        <!-- 2. Archive Customer -->
+        <article role="dialog" aria-labelledby="dlg-2" class="bg-surface border border-border rounded-md shadow-lg p-xl flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-full bg-warning-container text-warning flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">archive</span></div>
+            <h2 id="dlg-2" class="font-headline text-headline-md text-text-primary">أرشفة سجل العميل</h2>
+            <p class="font-body text-body-sm text-text-secondary">سيتم نقل العميل <strong class="text-text-primary">م. شريف عبد الرحمن (DY-2044)</strong> إلى الأرشيف وإخفاؤه من قوائم المتابعة النشطة مع الاحتفاظ بجميع السجلات التاريخية.</p>
+          </div>
+          <div class="flex items-center justify-end gap-sm pt-md border-t border-border">
+            <button type="button" class="px-lg h-10 rounded border border-border-strong bg-surface text-text-primary font-label text-label-md">تراجع</button>
+            <button type="button" class="px-lg h-10 rounded bg-warning text-on-primary font-label text-label-md">تأكيد الأرشفة</button>
+          </div>
+        </article>
+
+        <!-- 3. Close Sales Opportunity -->
+        <article role="dialog" aria-labelledby="dlg-3" class="bg-surface border border-border rounded-md shadow-lg p-xl flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-full bg-danger-container text-danger flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">cancel</span></div>
+            <h2 id="dlg-3" class="font-headline text-headline-md text-text-primary">إغلاق فرصة البيع</h2>
+            <p class="font-body text-body-sm text-text-secondary">يرجى تحديد سبب إغلاق الفرصة <strong class="text-text-primary" dir="ltr">OPP-902</strong> لتحديث تقارير التحويل بدقة.</p>
+            <div class="h-10 px-md rounded border border-border-strong bg-surface-subtle flex items-center justify-between">
+              <span class="font-body text-body-sm text-text-primary">تجاوز الميزانية المحددة للعميل</span>
+              <span class="material-symbols-outlined text-[18px] text-text-secondary">expand_more</span>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-sm pt-md border-t border-border">
+            <button type="button" class="px-lg h-10 rounded border border-border-strong bg-surface text-text-primary font-label text-label-md">إلغاء</button>
+            <button type="button" class="px-lg h-10 rounded bg-danger text-on-primary font-label text-label-md">إغلاق الفرصة</button>
+          </div>
+        </article>
+
+        <!-- 4. Cancel Follow-Up -->
+        <article role="dialog" aria-labelledby="dlg-4" class="bg-surface border border-border rounded-md shadow-lg p-xl flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-full bg-danger-container text-danger flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">event_busy</span></div>
+            <h2 id="dlg-4" class="font-headline text-headline-md text-text-primary">إلغاء موعد المتابعة</h2>
+            <p class="font-body text-body-sm text-text-secondary">هل تريد إلغاء المكالمة المجدولة مع <strong class="text-text-primary">ياسمين عادل المنصور</strong> بتاريخ <span class="font-mono" dir="ltr">2026-12-26 (11:30 AM)</span>؟</p>
+          </div>
+          <div class="flex items-center justify-end gap-sm pt-md border-t border-border">
+            <button type="button" class="px-lg h-10 rounded border border-border-strong bg-surface text-text-primary font-label text-label-md">الإبقاء على الموعد</button>
+            <button type="button" class="px-lg h-10 rounded bg-danger text-on-primary font-label text-label-md">تأكيد الإلغاء</button>
+          </div>
+        </article>
+
+        <!-- 5. Unsaved Changes -->
+        <article role="dialog" aria-labelledby="dlg-5" class="bg-surface border border-border rounded-md shadow-lg p-xl flex flex-col justify-between gap-lg">
+          <div class="flex flex-col gap-md">
+            <div class="w-10 h-10 rounded-full bg-info-container text-info flex items-center justify-center"><span class="material-symbols-outlined text-[22px]">warning</span></div>
+            <h2 id="dlg-5" class="font-headline text-headline-md text-text-primary">تغييرات غير محفوظة</h2>
+            <p class="font-body text-body-sm text-text-secondary">لديك تعديلات غير محفوظة في نموذج بيانات العميل. في حال المغادرة الآن سيتم فقدان جميع التغييرات المدخلة.</p>
+          </div>
+          <div class="flex items-center justify-end gap-sm pt-md border-t border-border">
+            <button type="button" class="px-lg h-10 rounded border border-border-strong bg-surface text-danger font-label text-label-md">تجاهل التغييرات</button>
+            <button type="button" class="px-lg h-10 rounded bg-primary text-on-primary font-label text-label-md">العودة للحفظ</button>
+          </div>
+        </article>
+
+      </main>
+    </div>
+  </div>
+
+
+
+</body></html>

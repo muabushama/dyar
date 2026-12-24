@@ -56,21 +56,27 @@ export function Drawer({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex justify-end">
-      <button type="button" className="absolute inset-0 bg-primary/40" aria-label={closeLabel} onClick={onClose} />
+    <div className="crm-workspace fixed inset-0 z-[60] flex justify-end">
+      <button
+        type="button"
+        className="crm-drawer-backdrop absolute inset-0 bg-[rgba(23,25,31,0.45)]"
+        aria-label={closeLabel}
+        onClick={onClose}
+      />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'relative flex h-full w-full flex-col bg-surface text-on-surface shadow-xl',
-          wide ? 'max-w-3xl' : 'max-w-xl'
+          'crm-drawer-panel relative flex h-full w-full flex-col bg-surface text-on-surface shadow-xl',
+          'max-md:max-w-none',
+          wide ? 'md:max-w-3xl' : 'md:max-w-xl'
         )}
       >
         <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-headline text-headline-md text-primary">
+            <h2 id={titleId} className="font-headline text-headline-md text-on-surface">
               {title}
             </h2>
             {description ? <p className="mt-1 font-body text-body-sm text-on-surface-variant">{description}</p> : null}

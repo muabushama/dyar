@@ -12,7 +12,6 @@ import {
   Stack,
   Surface,
   TextAreaField,
-  TextField,
 } from '@/components/ui';
 import {
   addCustomerInteraction,
@@ -34,14 +33,23 @@ import { FollowUpsPanel } from './crm/follow-ups-panel';
 import { LeadsPanel } from './crm/leads-panel';
 import { OverviewPanel } from './crm/overview-panel';
 import { UnitsPanel } from './crm/units-panel';
-import { customerLifecycleLabel, later, stageLabel, tFor } from './crm/crm-ui';
+import {
+  channelLabel,
+  channelOptions,
+  customerLifecycleLabel,
+  followUpStateLabel,
+  later,
+  lookupLabel,
+  stageLabel,
+  tFor,
+} from './crm/crm-ui';
 
 type Tab = 'overview' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
 
 export function CrmShell() {
   const { lang, session, showToast, retryApi, setActiveModule } = useDyar();
   const t = tFor(lang);
-  const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
+  const can = useCallback((code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)), [session]);
   const [tab, setTab] = useState<Tab>('overview');
   const [q, setQ] = useState('');
   const [lookups, setLookups] = useState<CrmLookup[]>([]);
@@ -126,41 +134,43 @@ export function CrmShell() {
   }
 
   return (
-    <Page>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Stack gap="sm">
-          <h1 className="font-headline text-headline-lg text-primary">{t('المبيعات وإدارة العملاء', 'Sales and customer management')}</h1>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            {t(
-              'إدارة العملاء وفرص المبيعات والمتابعات والحملات من مكان واحد.',
-              'Manage customers, sales opportunities, follow-ups, and campaigns in one place.'
-            )}
-          </p>
-        </Stack>
-        <TextField
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-          placeholder={t('بحث بالاسم أو الهاتف', 'Search name or phone')}
-          aria-label={t('بحث', 'Search')}
-        />
-      </div>
-      <Cluster>
-        {tabs
-          .filter((item) => item.show)
-          .map((item) => (
-            <Button
-              key={item.id}
-              size="sm"
-              variant={tab === item.id ? 'primary' : 'outline'}
-              onClick={() => {
-                setPresetCustomerId(undefined);
-                setTab(item.id);
-              }}
-            >
-              {lang === 'ar' ? item.ar : item.en}
-            </Button>
-          ))}
-      </Cluster>
+    <Page className="crm-workspace crm-enter">
+      {tab !== 'profile' ? (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <Stack gap="sm">
+              <h1 className="font-headline text-[24px] font-bold leading-8 text-on-surface">
+                {t('المبيعات وإدارة العملاء', 'Sales and customer management')}
+              </h1>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                {t(
+                  'إدارة العملاء وفرص المبيعات والمتابعات والحملات من مكان واحد.',
+                  'Manage customers, sales opportunities, follow-ups, and campaigns in one place.'
+                )}
+              </p>
+            </Stack>
+          </div>
+          <div className="crm-tabs" role="tablist">
+            {tabs
+              .filter((item) => item.show)
+              .map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className="crm-tab"
+                  onClick={() => {
+                    setPresetCustomerId(undefined);
+                    setTab(item.id);
+                  }}
+                >
+                  {lang === 'ar' ? item.ar : item.en}
+                </button>
+              ))}
+          </div>
+        </>
+      ) : null}
 
       {tab === 'overview' && (
         <OverviewPanel
@@ -180,6 +190,7 @@ export function CrmShell() {
           assignees={canAssign ? assignees : []}
           onToast={showToast}
           onOpenProfile={(id) => void openProfile(id)}
+          onQuery={setQ}
         />
       )}
 
@@ -221,25 +232,45 @@ export function CrmShell() {
       {tab === 'analytics' && <AnalyticsPanel lang={lang} can={can} lookups={lookups} />}
 
       {tab === 'profile' && profileLoading && (
-        <Surface>
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="mt-2 h-4 w-32" />
-        </Surface>
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Surface className="lg:col-span-4">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="mt-3 h-4 w-32" />
+            <Skeleton className="mt-6 h-24 w-full" />
+          </Surface>
+          <Surface className="lg:col-span-8">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="mt-4 h-40 w-full" />
+          </Surface>
+        </div>
       )}
 
       {tab === 'profile' && !profileLoading && profile && (
-        <Stack>
+        <Stack className="crm-enter">
+          <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+            <button type="button" className="text-primary" onClick={() => setTab('customers')}>
+              {t('العملاء', 'Customers')}
+            </button>
+            <span>/</span>
+            <span>{profile.customer.fullName}</span>
+          </div>
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="font-headline text-title-lg text-primary">
-                {profile.customer.fullName} · {profile.customer.code}
-              </h2>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                {t('دورة الحياة', 'Lifecycle')}: {customerLifecycleLabel(profile.customer.status, lang)} · {t('التصنيف', 'Classification')}:{' '}
-                {profile.customer.customerType || '—'}
+              <h2 className="font-headline text-[24px] font-bold leading-8 text-on-surface">{profile.customer.fullName}</h2>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                <span className="tabular-nums" dir="ltr">
+                  {profile.customer.code}
+                </span>
+                {' · '}
+                {customerLifecycleLabel(profile.customer.status, lang)}
+                {' · '}
+                {lookupLabel(lookups, 'customer_classification', profile.customer.customerType, lang)}
               </p>
             </div>
             <Cluster>
+              <Button size="sm" variant="outline" onClick={() => setTab('customers')}>
+                {t('العودة للعملاء', 'Back to customers')}
+              </Button>
               {can('leads.create') ? (
                 <Button
                   size="sm"
@@ -275,152 +306,162 @@ export function CrmShell() {
                   {t('جدولة متابعة', 'Schedule follow-up')}
                 </Button>
               ) : null}
-              {can('projects.create') ? (
-                <Button size="sm" variant="outline" onClick={() => setActiveModule('projects')}>
-                  {t('إنشاء مشروع', 'Create project')}
-                </Button>
-              ) : null}
             </Cluster>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('بيانات العميل', 'Customer information')}</h3>
-              <p className="mt-2 font-body text-body-sm dir-ltr">{profile.customer.phone}</p>
-              <p className="font-body text-body-sm">{profile.customer.email || '—'}</p>
-              {(profile.customer.extraPhones || []).map((item) => (
-                <p key={item.id} className="font-body text-body-sm dir-ltr">
-                  {item.phone}
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="flex flex-col gap-4 lg:col-span-4">
+              <Surface>
+                <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
+                  {t('بيانات التواصل', 'Contact information')}
+                </h3>
+                <p className="mt-3 font-body text-body-sm tabular-nums" dir="ltr">
+                  {profile.customer.phone}
                 </p>
-              ))}
-              <p className="mt-2 font-body text-body-sm">{profile.customer.notes || '—'}</p>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('مصدر الوصول', 'Acquisition')}</h3>
-              <p className="mt-2 font-body text-body-sm">
-                {t('المصدر', 'Source')}: {profile.customer.source || '—'}
-              </p>
-              <p className="font-body text-body-sm">
-                {t('الحملة', 'Campaign')}: {profile.customer.campaignName || '—'}
-              </p>
-              <p className="font-body text-body-sm">
-                {t('موظف المبيعات', 'Sales employee')}:{' '}
-                {(lang === 'ar' ? profile.customer.assignedArName : profile.customer.assignedEnName) || '—'}
-              </p>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('الوحدات', 'Units')}</h3>
-              {profile.units.length ? (
-                profile.units.map((unit) => (
-                  <p key={unit.id} className="mt-2 font-body text-body-sm">
-                    {unit.unit_type} — {unit.address}
+                <p className="font-body text-body-sm">{profile.customer.email || '—'}</p>
+                {(profile.customer.extraPhones || []).map((item) => (
+                  <p key={item.id} className="font-body text-body-sm tabular-nums" dir="ltr">
+                    {item.phone}
                   </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا وحدات', 'No units')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('فرص المبيعات', 'Sales opportunities')}</h3>
-              {profile.leads.length ? (
-                profile.leads.map((lead) => (
-                  <p key={lead.id} className="mt-2 font-body text-body-sm">
-                    {lead.code} · {stageLabel(lead.status, lang)}
-                    {lead.preliminary_project_code ? ` · ${lead.preliminary_project_code}` : ''}
-                    {lead.converted_project_code ? ` · ${lead.converted_project_code}` : ''}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا فرص بيع', 'No sales opportunities')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('المشاريع', 'Projects')}</h3>
-              {profile.projects.length ? (
-                profile.projects.map((project) => (
-                  <p key={String(project.id)} className="mt-2 font-body text-body-sm">
-                    {String(project.code)} · {lang === 'ar' ? String(project.ar_name) : String(project.en_name)} ·{' '}
-                    {String(project.commercial_status || '')}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا مشاريع', 'No projects')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('المتابعات', 'Follow-ups')}</h3>
-              {profile.followUps.length ? (
-                profile.followUps.map((item) => (
-                  <p key={item.id} className="mt-2 font-body text-body-sm">
-                    {item.follow_date.slice(0, 10)} · {item.lead_code} · {item.status}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا متابعات', 'No follow-ups')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('سجل التفاعل', 'Interaction history')}</h3>
-              {profile.interactions.length ? (
-                profile.interactions.map((item) => (
-                  <p key={String(item.id)} className="mt-2 font-body text-body-sm">
-                    {String(item.channel)} · {String(item.notes || '')}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا تفاعلات', 'No interactions')} />
-              )}
-              {can('interactions.create') && profileId ? (
-                <form
-                  className="mt-3 flex flex-col gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!interactionNote.trim()) return;
-                    void addCustomerInteraction({
-                      customerId: profileId,
-                      channel: interactionChannel,
-                      notes: interactionNote.trim(),
-                    })
-                      .then(() => {
-                        showToast(t('تم تسجيل التفاعل', 'Interaction logged'));
-                        setInteractionNote('');
-                        void openProfile(profileId);
+                ))}
+                <p className="mt-2 font-body text-body-sm">{profile.customer.notes || '—'}</p>
+              </Surface>
+              <Surface>
+                <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
+                  {t('مصدر الوصول والحملة', 'Acquisition and campaign')}
+                </h3>
+                <p className="mt-3 font-body text-body-sm">
+                  {t('المصدر', 'Source')}: {lookupLabel(lookups, 'acquisition_source', profile.customer.source, lang)}
+                </p>
+                <p className="font-body text-body-sm">
+                  {t('الحملة', 'Campaign')}: {profile.customer.campaignName || '—'}
+                </p>
+                <p className="font-body text-body-sm">
+                  {t('موظف المبيعات', 'Sales employee')}:{' '}
+                  {(lang === 'ar' ? profile.customer.assignedArName : profile.customer.assignedEnName) || '—'}
+                </p>
+              </Surface>
+            </div>
+            <div className="flex flex-col gap-4 lg:col-span-8">
+              <Surface>
+                <h3 className="font-headline text-[15px] font-semibold">{t('المتابعات والمواعيد', 'Follow-ups and appointments')}</h3>
+                {profile.followUps.length ? (
+                  profile.followUps.map((item) => (
+                    <p key={item.id} className="mt-2 font-body text-body-sm">
+                      {item.follow_date.slice(0, 10)} · {item.lead_code} · {followUpStateLabel(item.state || item.status, lang)}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا متابعات', 'No follow-ups')} />
+                )}
+              </Surface>
+              <Surface>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-headline text-[15px] font-semibold">
+                    {t('الوحدات العقارية المرتبطة', 'Related property units')} ({profile.units.length})
+                  </h3>
+                </div>
+                {profile.units.length ? (
+                  profile.units.map((unit) => (
+                    <p key={unit.id} className="mt-2 font-body text-body-sm">
+                      {lookupLabel(lookups, 'unit_type', unit.unit_type, lang)} — {unit.address}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا وحدات', 'No units')} />
+                )}
+              </Surface>
+              <Surface>
+                <h3 className="font-headline text-[15px] font-semibold">
+                  {t('فرص المبيعات', 'Sales opportunities')} ({profile.leads.length})
+                </h3>
+                {profile.leads.length ? (
+                  profile.leads.map((lead) => (
+                    <p key={lead.id} className="mt-2 font-body text-body-sm">
+                      {lead.code} · {stageLabel(lead.status, lang)}
+                      {lead.preliminary_project_code ? ` · ${lead.preliminary_project_code}` : ''}
+                      {lead.converted_project_code ? ` · ${lead.converted_project_code}` : ''}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا فرص بيع', 'No sales opportunities')} />
+                )}
+              </Surface>
+              <Surface>
+                <h3 className="font-headline text-[15px] font-semibold">
+                  {t('المشاريع المرتبطة', 'Related projects')} ({profile.projects.length})
+                </h3>
+                {profile.projects.length ? (
+                  profile.projects.map((project) => (
+                    <p key={String(project.id)} className="mt-2 font-body text-body-sm">
+                      {String(project.code)} · {lang === 'ar' ? String(project.ar_name) : String(project.en_name)}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا مشاريع', 'No projects')} />
+                )}
+              </Surface>
+              <Surface>
+                <h3 className="border-b border-outline-variant pb-2 font-headline text-[15px] font-semibold">
+                  {t('سجل التفاعلات والنشاط', 'Interaction and activity history')}
+                </h3>
+                {profile.interactions.length ? (
+                  profile.interactions.map((item) => (
+                    <p key={String(item.id)} className="mt-2 font-body text-body-sm">
+                      {channelLabel(String(item.channel || ''), lang)} · {String(item.notes || '')}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا تفاعلات', 'No interactions')} />
+                )}
+                {can('interactions.create') && profileId ? (
+                  <form
+                    className="mt-3 flex flex-col gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!interactionNote.trim()) return;
+                      void addCustomerInteraction({
+                        customerId: profileId,
+                        channel: interactionChannel,
+                        notes: interactionNote.trim(),
                       })
-                      .catch((err: Error) => showToast(err.message));
-                  }}
-                >
-                  <ComboboxField
-                    label={t('طريقة التواصل', 'Communication method')}
-                    value={interactionChannel}
-                    onChange={setInteractionChannel}
-                    options={[
-                      { value: 'call', label: t('مكالمة', 'Call') },
-                      { value: 'visit', label: t('زيارة', 'Visit') },
-                      { value: 'whatsapp', label: t('واتساب', 'WhatsApp') },
-                      { value: 'email', label: t('بريد', 'Email') },
-                    ]}
-                    placeholder={t('اختر الطريقة', 'Select method')}
-                    searchPlaceholder={t('بحث', 'Search')}
-                    emptyText={t('لا نتائج', 'No matches')}
-                  />
-                  <TextAreaField required rows={2} label={t('ملاحظة', 'Note')} value={interactionNote} onChange={(event) => setInteractionNote(event.target.value)} />
-                  <Button type="submit" size="sm">
-                    {t('إضافة تفاعل', 'Add interaction')}
-                  </Button>
-                </form>
-              ) : null}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('سجل دورة الحياة', 'Lifecycle history')}</h3>
-              {profile.lifecycleHistory.length ? (
-                profile.lifecycleHistory.map((item) => (
-                  <p key={String(item.id)} className="mt-2 font-body text-body-sm">
-                    {String(item.old_status || '—')} → {String(item.new_status)} · {String(item.occurred_at || '').slice(0, 10)}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا سجل بعد', 'No history yet')} />
-              )}
-            </Surface>
+                        .then(() => {
+                          showToast(t('تم تسجيل التفاعل', 'Interaction logged'));
+                          setInteractionNote('');
+                          void openProfile(profileId);
+                        })
+                        .catch((err: Error) => showToast(err.message));
+                    }}
+                  >
+                    <ComboboxField
+                      label={t('طريقة التواصل', 'Communication method')}
+                      value={interactionChannel}
+                      onChange={setInteractionChannel}
+                      options={channelOptions(lang)}
+                      placeholder={t('اختر الطريقة', 'Select method')}
+                      searchPlaceholder={t('بحث', 'Search')}
+                      emptyText={t('لا نتائج', 'No matches')}
+                    />
+                    <TextAreaField required rows={2} label={t('ملاحظة', 'Note')} value={interactionNote} onChange={(event) => setInteractionNote(event.target.value)} />
+                    <Button type="submit" size="sm">
+                      {t('إضافة تفاعل', 'Add interaction')}
+                    </Button>
+                  </form>
+                ) : null}
+              </Surface>
+              <Surface>
+                <h3 className="font-headline text-[15px] font-semibold">{t('سجل دورة الحياة', 'Lifecycle history')}</h3>
+                {profile.lifecycleHistory.length ? (
+                  profile.lifecycleHistory.map((item) => (
+                    <p key={String(item.id)} className="mt-2 font-body text-body-sm">
+                      {customerLifecycleLabel(String(item.old_status || ''), lang)} → {customerLifecycleLabel(String(item.new_status), lang)} ·{' '}
+                      {String(item.occurred_at || '').slice(0, 10)}
+                    </p>
+                  ))
+                ) : (
+                  <EmptyState message={t('لا سجل بعد', 'No history yet')} />
+                )}
+              </Surface>
+            </div>
           </div>
         </Stack>
       )}

@@ -6,7 +6,7 @@ import { EmptyState } from './feedback';
 
 export function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-DEFAULT border border-outline-variant bg-surface">
+    <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-md border border-outline-variant bg-surface">
       <table className={cn('w-full border-collapse text-start', className)} {...props} />
     </div>
   );
@@ -27,14 +27,14 @@ export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn('px-3 py-2 font-label text-label-sm text-on-surface-variant text-start', className)}
+      className={cn('px-4 py-3 font-label text-label-sm text-on-surface-variant text-start whitespace-nowrap', className)}
       {...props}
     />
   );
 }
 
 export function TD({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('px-3 py-2 font-body text-body-md text-on-surface text-start', className)} {...props} />;
+  return <td className={cn('px-4 py-3 font-body text-body-md text-on-surface text-start', className)} {...props} />;
 }
 
 export interface DataColumn<T> {

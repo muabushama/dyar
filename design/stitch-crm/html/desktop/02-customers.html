@@ -1,0 +1,615 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إدارة العملاء — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased">
+
+  <div class="min-h-screen flex w-full">
+
+    <!-- Right-side Dark Navigation Sidebar (#17191F) -->
+    <aside class="w-[260px] shrink-0 min-h-screen bg-sidebar text-on-sidebar border-l border-sidebar-border flex flex-col justify-between">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-[64px] px-lg flex items-center justify-between border-b border-sidebar-border">
+          <div class="flex items-center gap-md">
+            <div class="w-8 h-8 rounded bg-primary flex items-center justify-center shrink-0">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 20V8L12 3L20 8V20H14V13H10V20H4Z" fill="#FFFFFF"></path>
+              </svg>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-mono text-label-lg font-bold tracking-wide text-on-sidebar" dir="ltr">DYAR</span>
+              <span class="font-caption text-caption text-sidebar-muted">نظام إدارة الأعمال المتكامل</span>
+            </div>
+          </div>
+          <button type="button" aria-label="طي القائمة الجانبية" class="w-8 h-8 rounded flex items-center justify-center text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <!-- Primary ERP Navigation -->
+        <nav aria-label="القائمة الرئيسية للنظام" class="p-md flex flex-col gap-xs">
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">dashboard</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">نظرة عامة</span>
+          </a>
+
+          <!-- Active Module: المبيعات وإدارة العملاء -->
+          <a href="#" aria-current="page" class="flex items-center justify-between px-md py-sm rounded bg-sidebar-active text-on-sidebar border-r-2 border-primary">
+            <div class="flex items-center gap-md">
+              <span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">storefront</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">المبيعات وإدارة العملاء</span>
+            </div>
+            <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">architecture</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المكتب الفني</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">verified</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">مراقبة الجودة</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">phonelink_setup</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">تطبيق الموقع والجودة</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">apartment</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المشاريع والمواقع</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">person_pin</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">بوابة العميل</span>
+          </a>
+
+          <div class="my-xs border-t border-sidebar-border"></div>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">shopping_cart</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المشتريات</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">inventory_2</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المخازن</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">engineering</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المقاولون</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">account_balance</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المحاسبة والمالية</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">badge</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">الموارد البشرية والمهندسون</span>
+          </a>
+
+          <div class="my-xs border-t border-sidebar-border"></div>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">analytics</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">التقارير والتحليلات</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">event_note</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المهام والتقويم</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">settings</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">الإعدادات</span>
+          </a>
+
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">admin_panel_settings</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">المستخدمون والصلاحيات</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="p-md border-t border-sidebar-border">
+        <div class="px-md py-sm rounded bg-sidebar-hover flex items-center justify-between">
+          <span class="font-caption text-caption text-sidebar-muted">الفرع الرئيسي — القاهرة</span>
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Global Top Bar -->
+      <header class="h-[64px] bg-surface border-b border-border px-xl flex items-center justify-between gap-lg sticky top-0 z-20">
+        <!-- Global Search -->
+        <div class="flex items-center gap-lg flex-1 max-w-md">
+          <div class="relative w-full flex items-center">
+            <span class="material-symbols-outlined text-[18px] text-text-secondary absolute right-md pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" placeholder="بحث شامل في العملاء، الفرص، الوحدات، أو المشاريع..." class="w-full h-10 pr-2xl pl-12 rounded border border-border bg-surface-subtle text-text-primary font-body text-body-sm placeholder:text-text-secondary focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary">
+            <span class="font-mono text-mono-sm text-text-secondary absolute left-md pointer-events-none" dir="ltr">⌘K</span>
+          </div>
+        </div>
+
+        <!-- Global Actions & Profile -->
+        <div class="flex items-center gap-md">
+          <button type="button" class="inline-flex items-center gap-xs px-md h-9 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span class="font-label text-label-md" data-design-text-token="label-md">إنشاء سريع</span>
+          </button>
+
+          <button type="button" aria-label="الإشعارات (3 غير مقروءة)" class="relative w-9 h-9 rounded border border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-text-primary flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <span class="absolute -top-1 -left-1 min-w-4 h-4 px-xs rounded-full bg-primary text-on-primary font-label text-caption flex items-center justify-center tabular-nums">3</span>
+          </button>
+
+          <button type="button" aria-label="تبديل اللغة إلى الإنجليزية" class="h-9 px-md rounded border border-border bg-surface-subtle text-text-primary hover:bg-surface-muted flex items-center gap-xs transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px] text-text-secondary" aria-hidden="true">language</span>
+            <span class="font-mono text-mono-sm" dir="ltr">EN</span>
+          </button>
+
+          <div class="h-6 w-[1px] bg-border"></div>
+
+          <button type="button" class="flex items-center gap-md py-xs px-sm rounded hover:bg-surface-subtle transition-colors duration-state-change">
+            <div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-headline text-label-md font-bold">
+              خ ع
+            </div>
+            <div class="flex flex-col items-start text-right">
+              <span class="font-label text-label-md text-text-primary leading-tight" data-design-text-token="label-md">م. خالد عبد العزيز</span>
+              <span class="font-caption text-caption text-text-secondary leading-tight" data-design-text-token="caption">مدير المبيعات</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- CRM Module Secondary Navigation -->
+      <div class="bg-surface border-b border-border px-xl">
+        <nav aria-label="أقسام إدارة العملاء والمبيعات" class="flex items-center gap-xl overflow-x-auto">
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">نظرة عامة</a>
+          <a href="#" aria-current="page" class="py-md border-b-2 border-primary text-primary font-label text-label-md whitespace-nowrap">العملاء</a>
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">فرص المبيعات</a>
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">الوحدات</a>
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">المتابعات والمواعيد</a>
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">الحملات الإعلانية</a>
+          <a href="#" class="py-md border-b-2 border-transparent text-text-secondary hover:text-text-primary font-label text-label-md whitespace-nowrap">التقارير والتحليلات</a>
+        </nav>
+      </div>
+
+      <!-- Main Workspace -->
+      <main class="p-xl flex flex-col gap-xl max-w-[1440px] w-full mx-auto">
+
+        <!-- Page Header & Primary Action -->
+        <section class="flex flex-wrap items-center justify-between gap-lg">
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-center gap-md">
+              <h1 class="font-headline text-headline-lg text-text-primary" data-design-text-token="headline-lg">إدارة العملاء</h1>
+              <span class="px-md py-xs rounded-full bg-surface border border-border font-label text-label-sm text-text-secondary tabular-nums">1,482 عميل</span>
+            </div>
+            <p class="font-body text-body-md text-text-secondary" data-design-text-token="body-md">قاعدة بيانات العملاء الموحدة، تصنيفاتهم، مصادر الوصول، وحالة المتابعة الحالية.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-sm">
+            <button type="button" class="inline-flex items-center justify-center gap-sm px-md py-sm min-h-[40px] rounded bg-surface text-text-primary border border-border-strong hover:bg-surface-subtle transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px] text-text-secondary" aria-hidden="true">download</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">تصدير البيانات</span>
+            </button>
+
+            <button type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm min-h-[40px] rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">إضافة عميل جديد</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Search & Expandable Advanced Filters Bar -->
+        <section class="bg-surface border border-border rounded-md p-lg flex flex-col gap-lg">
+          <div class="flex flex-wrap items-center justify-between gap-md">
+            <!-- Search Input -->
+            <div class="relative flex-1 min-w-[280px] max-w-md flex items-center">
+              <span class="material-symbols-outlined text-[18px] text-text-secondary absolute right-md pointer-events-none" aria-hidden="true">search</span>
+              <input type="search" placeholder="ابحث باسم العميل، الكود، أو رقم الهاتف..." class="w-full h-10 pr-2xl pl-md rounded border border-border-strong bg-surface text-text-primary font-body text-body-md placeholder:text-text-secondary focus:border-primary focus:ring-1 focus:ring-primary">
+            </div>
+
+            <!-- Filter Controls & Summary Chips -->
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="px-md py-xs rounded-full bg-primary-container text-on-primary-container font-label text-label-sm flex items-center gap-xs">
+                <span>الحالة: عميل فعلي</span>
+                <button type="button" aria-label="إزالة تصفية الحالة" class="material-symbols-outlined text-[14px]">close</button>
+              </span>
+              <span class="px-md py-xs rounded-full bg-surface-subtle border border-border text-text-primary font-label text-label-sm flex items-center gap-xs">
+                <span>المصدر: حملة إعلانية</span>
+                <button type="button" aria-label="إزالة تصفية المصدر" class="material-symbols-outlined text-[14px] text-text-secondary">close</button>
+              </span>
+
+              <button type="button" aria-expanded="true" class="inline-flex items-center gap-xs px-md h-10 rounded border border-primary bg-primary-container text-on-primary-container font-label text-label-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+                <span>تصفية متقدمة (2)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Expanded Advanced Filter Panel -->
+          <div class="pt-lg border-t border-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md">
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-sm text-text-secondary">تصنيف العميل</span>
+              <select class="h-10 rounded border border-border-strong bg-surface text-text-primary font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
+                <option>كل التصنيفات</option>
+                <option>أفراد — تشطيب خاص</option>
+                <option>شركات ومقرات إدارية</option>
+                <option>مستثمر عقاري (VIP)</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-sm text-text-secondary">حالة دورة العميل</span>
+              <select class="h-10 rounded border border-border-strong bg-surface text-text-primary font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
+                <option selected>عميل فعلي</option>
+                <option>عميل محتمل</option>
+                <option>قيد المعاينة</option>
+                <option>غير مهتم حالياً</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-sm text-text-secondary">الحملة الإعلانية</span>
+              <select class="h-10 rounded border border-border-strong bg-surface text-text-primary font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
+                <option>جميع الحملات</option>
+                <option>تشطيبات التجمع الخامس — Meta</option>
+                <option>فلل الشيخ زايد وأكتوبر — Google</option>
+                <option>تجهيز المقرات الإدارية — LinkedIn</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-xs">
+              <span class="font-label text-label-sm text-text-secondary">الموظف المسؤول</span>
+              <select class="h-10 rounded border border-border-strong bg-surface text-text-primary font-body text-body-sm focus:border-primary focus:ring-1 focus:ring-primary">
+                <option>كل فريق المبيعات</option>
+                <option>سارة عبد الله</option>
+                <option>أحمد سامي</option>
+                <option>م. خالد عبد العزيز</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- Customers Table -->
+        <section class="bg-surface border border-border rounded-md overflow-hidden flex flex-col">
+          <div class="overflow-x-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="bg-surface-subtle border-b border-border">
+                <tr>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">العميل والكود</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">رقم الهاتف</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">التصنيف</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">الحالة</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">مصدر الوصول والحملة</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">المسؤول</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">الوحدات / الفرص</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary whitespace-nowrap">آخر متابعة</th>
+                  <th scope="col" class="px-lg py-md font-label text-label-sm text-text-secondary text-center whitespace-nowrap">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                <!-- Row 1 -->
+                <tr class="hover:bg-surface-subtle transition-colors duration-state-change">
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-md text-text-primary font-medium">أحمد محمود الشناوي</span>
+                      <span class="font-mono text-mono-sm text-text-secondary" dir="ltr">DY-2048</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-primary tabular-nums whitespace-nowrap" dir="ltr">+20 100 452 8819</td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="px-sm py-xs rounded bg-surface-muted text-on-surface-muted font-label text-label-sm">أفراد — فيلا</span>
+                  </td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                      <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                      عميل فعلي
+                    </span>
+                  </td>
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-sm text-text-primary">حملة إعلانية</span>
+                      <span class="font-body text-body-sm text-text-secondary">تشطيبات التجمع الخامس</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary whitespace-nowrap">سارة عبد الله</td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary tabular-nums whitespace-nowrap">2 وحدة • 3 فرص</td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-secondary tabular-nums whitespace-nowrap" dir="ltr">2026-12-23</td>
+                  <td class="px-lg py-md text-center">
+                    <button type="button" aria-label="إجراءات العميل أحمد محمود الشناوي" class="w-8 h-8 rounded hover:bg-surface-muted text-text-secondary inline-flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+                    </button>
+                  </td>
+                </tr>
+
+                <!-- Row 2 -->
+                <tr class="hover:bg-surface-subtle transition-colors duration-state-change">
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-md text-text-primary font-medium">م. شريف عبد الرحمن</span>
+                      <span class="font-mono text-mono-sm text-text-secondary" dir="ltr">DY-2044</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-primary tabular-nums whitespace-nowrap" dir="ltr">+20 111 890 3312</td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="px-sm py-xs rounded bg-primary-container text-on-primary-container font-label text-label-sm">مستثمر عقاري</span>
+                  </td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">
+                      <span class="w-2 h-2 rounded-full bg-warning" aria-hidden="true"></span>
+                      قيد المعاينة
+                    </span>
+                  </td>
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-sm text-text-primary">حملة إعلانية</span>
+                      <span class="font-body text-body-sm text-text-secondary">فلل الشيخ زايد وأكتوبر</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary whitespace-nowrap">أحمد سامي</td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary tabular-nums whitespace-nowrap">1 وحدة • 2 فرصة</td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-secondary tabular-nums whitespace-nowrap" dir="ltr">2026-12-24</td>
+                  <td class="px-lg py-md text-center">
+                    <button type="button" aria-label="إجراءات العميل م. شريف عبد الرحمن" class="w-8 h-8 rounded hover:bg-surface-muted text-text-secondary inline-flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+                    </button>
+                  </td>
+                </tr>
+
+                <!-- Row 3 -->
+                <tr class="hover:bg-surface-subtle transition-colors duration-state-change">
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-md text-text-primary font-medium">شركة النيل للاستثمار</span>
+                      <span class="font-mono text-mono-sm text-text-secondary" dir="ltr">DY-2039</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-primary tabular-nums whitespace-nowrap" dir="ltr">+20 109 320 1145</td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="px-sm py-xs rounded bg-surface-muted text-on-surface-muted font-label text-label-sm">شركات ومقرات</span>
+                  </td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+                      <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                      عميل فعلي
+                    </span>
+                  </td>
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-sm text-text-primary">حملة إعلانية</span>
+                      <span class="font-body text-body-sm text-text-secondary">تجهيز المقرات الإدارية</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary whitespace-nowrap">م. خالد عبد العزيز</td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary tabular-nums whitespace-nowrap">4 وحدات • 5 فرص</td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-secondary tabular-nums whitespace-nowrap" dir="ltr">2026-12-21</td>
+                  <td class="px-lg py-md text-center">
+                    <button type="button" aria-label="إجراءات العميل شركة النيل للاستثمار" class="w-8 h-8 rounded hover:bg-surface-muted text-text-secondary inline-flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+                    </button>
+                  </td>
+                </tr>
+
+                <!-- Row 4 -->
+                <tr class="hover:bg-surface-subtle transition-colors duration-state-change">
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-md text-text-primary font-medium">د. نادية حسين كامل</span>
+                      <span class="font-mono text-mono-sm text-text-secondary" dir="ltr">DY-2035</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-primary tabular-nums whitespace-nowrap" dir="ltr">+20 122 504 7100</td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="px-sm py-xs rounded bg-surface-muted text-on-surface-muted font-label text-label-sm">أفراد — شقة</span>
+                  </td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-info-container text-on-info-container font-label text-label-sm">
+                      <span class="w-2 h-2 rounded-full bg-info" aria-hidden="true"></span>
+                      عميل محتمل
+                    </span>
+                  </td>
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-sm text-text-primary">ترشيح عميل</span>
+                      <span class="font-body text-body-sm text-text-secondary">—</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary whitespace-nowrap">سارة عبد الله</td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary tabular-nums whitespace-nowrap">1 وحدة • 1 فرصة</td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-secondary tabular-nums whitespace-nowrap" dir="ltr">2026-12-20</td>
+                  <td class="px-lg py-md text-center">
+                    <button type="button" aria-label="إجراءات العميل د. نادية حسين كامل" class="w-8 h-8 rounded hover:bg-surface-muted text-text-secondary inline-flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+                    </button>
+                  </td>
+                </tr>
+
+                <!-- Row 5 -->
+                <tr class="hover:bg-surface-subtle transition-colors duration-state-change">
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-md text-text-primary font-medium">ياسمين عادل المنصور</span>
+                      <span class="font-mono text-mono-sm text-text-secondary" dir="ltr">DY-2031</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-mono text-body-sm text-text-primary tabular-nums whitespace-nowrap" dir="ltr">+20 101 774 9203</td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="px-sm py-xs rounded bg-surface-muted text-on-surface-muted font-label text-label-sm">أفراد — دوبلكس</span>
+                  </td>
+                  <td class="px-lg py-md whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-danger-container text-on-danger-container font-label text-label-sm">
+                      <span class="w-2 h-2 rounded-full bg-danger" aria-hidden="true"></span>
+                      متابعة متأخرة
+                    </span>
+                  </td>
+                  <td class="px-lg py-md">
+                    <div class="flex flex-col">
+                      <span class="font-body text-body-sm text-text-primary">حملة إعلانية</span>
+                      <span class="font-body text-body-sm text-text-secondary">تشطيبات التجمع الخامس</span>
+                    </div>
+                  </td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary whitespace-nowrap">أحمد سامي</td>
+                  <td class="px-lg py-md font-body text-body-sm text-text-primary tabular-nums whitespace-nowrap">1 وحدة • 1 فرصة</td>
+                  <td class="px-lg py-md font-mono text-body-sm text-danger tabular-nums whitespace-nowrap" dir="ltr">2026-12-16</td>
+                  <td class="px-lg py-md text-center">
+                    <button type="button" aria-label="إجراءات العميل ياسمين عادل المنصور" class="w-8 h-8 rounded hover:bg-surface-muted text-text-secondary inline-flex items-center justify-center">
+                      <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Footer -->
+          <footer class="px-xl py-md border-t border-border bg-surface-subtle flex flex-wrap items-center justify-between gap-md">
+            <span class="font-body text-body-sm text-text-secondary tabular-nums">عرض 1 إلى 5 من أصل 1,482 عميل</span>
+            <nav aria-label="ترقيم الصفحات" class="flex items-center gap-xs">
+              <button type="button" class="px-md h-9 rounded border border-border bg-surface text-text-secondary hover:bg-surface-muted font-label text-label-sm">السابق</button>
+              <button type="button" aria-current="page" class="w-9 h-9 rounded bg-primary text-on-primary font-label text-label-sm tabular-nums">1</button>
+              <button type="button" class="w-9 h-9 rounded border border-border bg-surface text-text-primary hover:bg-surface-muted font-label text-label-sm tabular-nums">2</button>
+              <button type="button" class="w-9 h-9 rounded border border-border bg-surface text-text-primary hover:bg-surface-muted font-label text-label-sm tabular-nums">3</button>
+              <span class="px-xs text-text-secondary">...</span>
+              <button type="button" class="w-9 h-9 rounded border border-border bg-surface text-text-primary hover:bg-surface-muted font-label text-label-sm tabular-nums">48</button>
+              <button type="button" class="px-md h-9 rounded border border-border bg-surface text-text-primary hover:bg-surface-muted font-label text-label-sm">التالي</button>
+            </nav>
+          </footer>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+
+</body></html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>جدولة متابعة (موبايل) — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-text-primary font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex flex-col justify-between w-full bg-surface">
+
+    <header class="px-lg py-md border-b border-border flex items-center justify-between gap-sm bg-surface sticky top-0 z-20">
+      <div class="flex items-center gap-sm">
+        <span class="w-8 h-8 rounded bg-primary-container text-primary flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">event_available</span>
+        </span>
+        <h1 class="font-headline text-headline-sm text-text-primary">جدولة متابعة</h1>
+      </div>
+      <button type="button" aria-label="إغلاق" class="w-8 h-8 rounded border border-border flex items-center justify-center text-text-secondary">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <form class="flex-1 p-lg flex flex-col gap-lg">
+
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-sm text-text-primary pb-xs border-b border-border">ربط العميل والفرصة</h2>
+
+        <div class="flex flex-col gap-xs">
+          <label class="font-label text-label-sm text-text-primary">العميل <span class="text-primary">*</span></label>
+          <div class="h-10 px-md rounded border border-border-strong bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">أحمد محمود الشناوي</span>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary">search</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <label class="font-label text-label-sm text-text-primary">فرصة البيع المرتبطة</label>
+          <div class="h-10 px-md rounded border border-border-strong bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">OPP-892 • تشطيب فيلا التجمع</span>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary">expand_more</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-sm text-text-primary pb-xs border-b border-border">الموعد ونوع المتابعة</h2>
+
+        <div class="grid grid-cols-3 gap-sm">
+          <span class="h-10 rounded border-2 border-primary bg-primary-container text-on-primary-container font-label text-caption flex items-center justify-center font-semibold">مكالمة</span>
+          <span class="h-10 rounded border border-border-strong bg-surface text-text-secondary font-label text-caption flex items-center justify-center">معاينة</span>
+          <span class="h-10 rounded border border-border-strong bg-surface text-text-secondary font-label text-caption flex items-center justify-center">اجتماع</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-sm">
+          <div class="flex flex-col gap-xs">
+            <label for="fu-date" class="font-label text-label-sm text-text-primary">التاريخ <span class="text-primary">*</span></label>
+            <input id="fu-date" type="text" dir="ltr" value="2026-12-25" class="w-full h-10 px-md rounded border border-border-strong bg-surface font-mono text-body-sm text-left">
+          </div>
+          <div class="flex flex-col gap-xs">
+            <label for="fu-time" class="font-label text-label-sm text-text-primary">الوقت <span class="text-primary">*</span></label>
+            <input id="fu-time" type="text" dir="ltr" value="02:00 PM" class="w-full h-10 px-md rounded border border-border-strong bg-surface font-mono text-body-sm text-left">
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <label class="font-label text-label-sm text-text-primary">الموظف المسؤول <span class="text-primary">*</span></label>
+          <div class="h-10 px-md rounded border border-border-strong bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">سارة عبد الله</span>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary">expand_more</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs">
+          <label for="fu-notes" class="font-label text-label-sm text-text-primary">الهدف من المتابعة</label>
+          <textarea id="fu-notes" rows="2" class="w-full p-md rounded border border-border-strong bg-surface text-body-sm">مراجعة بنود المقايسة وتأكيد موعد التعاقد.</textarea>
+        </div>
+      </section>
+
+    </form>
+
+    <footer class="p-lg border-t border-border bg-surface-subtle grid grid-cols-2 gap-sm sticky bottom-0 z-20">
+      <button type="button" class="h-10 rounded border border-border-strong bg-surface text-text-primary font-label text-label-md">إلغاء</button>
+      <button type="button" class="h-10 rounded bg-primary text-on-primary font-label text-label-md">تأكيد الموعد</button>
+    </footer>
+
+  </div>
+
+
+
+</body></html>

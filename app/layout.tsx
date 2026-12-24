@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Cairo, IBM_Plex_Mono } from 'next/font/google';
+import { Cairo, IBM_Plex_Mono, IBM_Plex_Sans_Arabic, Inter } from 'next/font/google';
 import './globals.css';
 
 const cairo = Cairo({
@@ -13,6 +13,20 @@ const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   variable: '--font-ibm-plex-mono',
+  display: 'swap',
+});
+
+const ibmPlexArabic = IBM_Plex_Sans_Arabic({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-ibm-plex-arabic',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
   display: 'swap',
 });
 
@@ -36,7 +50,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} ${ibmPlexMono.variable}`}>
+    <html lang="ar" dir="rtl" className={`${cairo.variable} ${ibmPlexMono.variable} ${ibmPlexArabic.variable} ${inter.variable}`}>
       <body className="bg-background text-on-background font-body antialiased overflow-x-hidden" suppressHydrationWarning>
         {children}
       </body>

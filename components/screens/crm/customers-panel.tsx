@@ -14,6 +14,7 @@ import {
   PhoneField,
   Stack,
   StatusBadge,
+  Surface,
   TextAreaField,
   TextField,
   validateForm,
@@ -36,6 +37,7 @@ import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
   AssigneeField,
+  FormSection,
   PageIntro,
   confirmDiscard,
   customerLifecycleLabel,
@@ -43,6 +45,8 @@ import {
   ListState,
   Pager,
   lookupCombobox,
+  lookupLabel,
+  campaignStatusLabel,
   tFor,
   type Translate,
 } from './crm-ui';
@@ -84,6 +88,7 @@ export function CustomersPanel({
   assignees,
   onToast,
   onOpenProfile,
+  onQuery,
 }: {
   lang: Lang;
   q: string;
@@ -92,6 +97,7 @@ export function CustomersPanel({
   assignees: CrmAssignee[];
   onToast: (msg: string) => void;
   onOpenProfile: (id: string) => void;
+  onQuery?: (value: string) => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
@@ -111,6 +117,7 @@ export function CustomersPanel({
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
   const [inlineCampaign, setInlineCampaign] = useState(false);
   const [campaignName, setCampaignName] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const limit = 25;
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
   const types = lookupCombobox(lookups, 'customer_classification', lang);
@@ -201,26 +208,54 @@ export function CustomersPanel({
   return (
     <Stack>
       <PageIntro
-        title={t('العملاء', 'Customers')}
+        title={t('إدارة العملاء', 'Customer management')}
+        count={`${total} ${t('عميل', 'customers')}`}
         description={t(
-          'سجل العملاء المعتمدين، مع مصدر الوصول والحملة والموظف المسؤول.',
-          'Registered customers with acquisition source, campaign, and assigned sales employee.'
+          'قاعدة بيانات العملاء الموحدة، تصنيفاتهم، مصادر الوصول، وحالة المتابعة الحالية.',
+          'Unified customer records, classifications, acquisition sources, and follow-up status.'
         )}
         actions={
-          can('customers.create') ? (
-            <Button
-              onClick={() => {
-                setEditing(null);
-                setForm(emptyForm);
-                setOpen(true);
-              }}
-            >
-              {t('إضافة عميل جديد', 'Add new customer')}
-            </Button>
-          ) : null
+          <Cluster>
+            {can('customers.export') ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void downloadCsv(`/api/crm/customers/export${toQuery({ q, ...filters })}`, 'customers.csv').catch((err: Error) =>
+                    onToast(err.message)
+                  );
+                }}
+              >
+                {t('تصدير البيانات', 'Export data')}
+              </Button>
+            ) : null}
+            {can('customers.create') ? (
+              <Button
+                onClick={() => {
+                  setEditing(null);
+                  setForm(emptyForm);
+                  setOpen(true);
+                }}
+              >
+                {t('إضافة عميل جديد', 'Add new customer')}
+              </Button>
+            ) : null}
+          </Cluster>
         }
       />
-      <Cluster>
+      <Surface>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TextField
+            value={q}
+            onChange={(event) => onQuery?.(event.target.value)}
+            placeholder={t('ابحث باسم العميل، الكود، أو رقم الهاتف', 'Search by name, code, or phone')}
+            aria-label={t('بحث', 'Search')}
+          />
+          <Button size="sm" variant={filtersOpen ? 'primary' : 'outline'} onClick={() => setFiltersOpen((current) => !current)}>
+            {t('تصفية متقدمة', 'Advanced filters')}
+          </Button>
+        </div>
+        {filtersOpen ? (
+      <Cluster className="mt-4">
         <ComboboxField
           label={t('دورة الحياة', 'Lifecycle')}
           value={filters.status}
@@ -303,56 +338,54 @@ export function CustomersPanel({
           searchPlaceholder={t('بحث', 'Search')}
           emptyText={t('لا نتائج', 'No matches')}
         />
-        {can('customers.export') ? (
-          <Button
-            variant="outline"
-            onClick={() => {
-              void downloadCsv(`/api/crm/customers/export${toQuery({ q, ...filters })}`, 'customers.csv').catch((err: Error) =>
-                onToast(err.message)
-              );
-            }}
-          >
-            {t('تصدير', 'Export')}
-          </Button>
-        ) : null}
       </Cluster>
-      <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا يوجد عملاء', 'No customers')}>
+        ) : null}
+      </Surface>
+      <ListState
+        loading={loading}
+        error={error}
+        empty={!rows.length}
+        emptyText={
+          q || filters.status || filters.customerType || filters.source || filters.campaignId || filters.assignedUserId
+            ? t('لا نتائج مطابقة للتصفية', 'No matching results')
+            : t('لا يوجد عملاء', 'No customers')
+        }
+        onRetry={() => void load()}
+        retryLabel={t('إعادة المحاولة', 'Retry')}
+      >
         <DataTable
           empty={t('لا يوجد عملاء', 'No customers')}
           rowKey={(row) => row.id}
           rows={rows}
           columns={[
             {
-              key: 'code',
-              header: t('الكود', 'Code'),
-              render: (row) => (
-                <button type="button" className="font-mono text-mono-sm text-primary" onClick={() => onOpenProfile(row.id)}>
-                  {row.code}
-                </button>
-              ),
-            },
-            {
               key: 'fullName',
-              header: t('الاسم', 'Name'),
+              header: t('العميل والكود', 'Customer and code'),
               render: (row) => (
                 <button type="button" className="text-start" onClick={() => onOpenProfile(row.id)}>
-                  {row.fullName}
+                  <span className="block font-label text-label-md">{row.fullName}</span>
+                  <span className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">
+                    {row.code}
+                  </span>
                 </button>
               ),
             },
-            { key: 'phone', header: t('الهاتف', 'Phone'), numeric: true },
-            { key: 'customerType', header: t('التصنيف', 'Classification'), render: (row) => row.customerType || '—' },
+            { key: 'phone', header: t('رقم الهاتف', 'Phone'), numeric: true },
+            { key: 'customerType', header: t('التصنيف', 'Classification'), render: (row) => lookupLabel(lookups, 'customer_classification', row.customerType, lang) },
             {
               key: 'status',
-              header: t('دورة الحياة', 'Lifecycle'),
+              header: t('الحالة', 'Status'),
               render: (row) => (
                 <StatusBadge tone={row.status === 'actual' ? 'success' : 'neutral'}>
                   {customerLifecycleLabel(row.status, lang)}
                 </StatusBadge>
               ),
             },
-            { key: 'source', header: t('المصدر', 'Source'), render: (row) => row.source || '—' },
-            { key: 'campaignName', header: t('الحملة', 'Campaign'), render: (row) => row.campaignName || '—' },
+            {
+              key: 'source',
+              header: t('مصدر الوصول والحملة', 'Source and campaign'),
+              render: (row) => `${lookupLabel(lookups, 'acquisition_source', row.source, lang)}${row.campaignName ? ` · ${row.campaignName}` : ''}`,
+            },
             {
               key: 'assigned',
               header: t('موظف المبيعات', 'Sales employee'),
@@ -434,6 +467,8 @@ export function CustomersPanel({
         }
       >
         <FieldErrorsProvider errors={errors}>
+          <div className="flex flex-col gap-5">
+            <FormSection title={t('أولاً: بيانات العميل', '1. Customer information')}>
           <div className="grid gap-4 md:grid-cols-2">
             <TextField name="fullName" required label={t('الاسم الكامل', 'Full name')} value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} />
             <PhoneField name="phone" required label={t('رقم الهاتف الأساسي', 'Primary phone')} value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} />
@@ -450,6 +485,10 @@ export function CustomersPanel({
               searchPlaceholder={t('بحث', 'Search')}
               emptyText={t('لا نتائج', 'No matches')}
             />
+          </div>
+            </FormSection>
+            <FormSection title={t('ثانياً: مصدر الوصول', '2. Acquisition source')}>
+          <div className="grid gap-4 md:grid-cols-2">
             <ComboboxField
               name="source"
               label={t('مصدر الوصول', 'Acquisition source')}
@@ -472,7 +511,7 @@ export function CustomersPanel({
                   options={campaigns.map((item) => ({
                     value: item.id,
                     label: `${item.name} · ${item.platform || t('بدون منصة', 'No platform')}`,
-                    hint: `${item.status}${item.starts_on ? ` · ${item.starts_on}` : ''}${item.ends_on ? ` → ${item.ends_on}` : ''}`,
+                    hint: `${campaignStatusLabel(item.status, lang)}${item.starts_on ? ` · ${item.starts_on}` : ''}${item.ends_on ? ` → ${item.ends_on}` : ''}`,
                   }))}
                   placeholder={t('ابحث باسم الحملة أو المنصة', 'Search by campaign name or platform')}
                   searchPlaceholder={t('بحث', 'Search')}
@@ -486,6 +525,10 @@ export function CustomersPanel({
                 ) : null}
               </div>
             ) : null}
+          </div>
+            </FormSection>
+            <FormSection title={t('ثالثاً: إدارة العلاقة', '3. Relationship management')}>
+          <div className="grid gap-4 md:grid-cols-2">
             {can('leads.update') ? (
               <AssigneeField
                 name="assignedUserId"
@@ -499,6 +542,8 @@ export function CustomersPanel({
             <div className="md:col-span-2">
               <TextAreaField name="notes" rows={3} label={t('ملاحظات', 'Notes')} hint={optional} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
             </div>
+          </div>
+            </FormSection>
             {dupHint ? <p className="md:col-span-2 font-body text-body-sm text-warning">{dupHint}</p> : null}
             {ackDup ? (
               <label className="md:col-span-2 flex items-center gap-2 font-body text-body-sm">

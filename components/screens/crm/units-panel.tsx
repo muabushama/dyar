@@ -12,6 +12,7 @@ import {
   FieldErrorsProvider,
   NumberField,
   Stack,
+  Surface,
   TextAreaField,
   TextField,
   validateForm,
@@ -28,7 +29,7 @@ import {
 } from '@/lib/crm-api';
 import { optionalPositiveDecimal, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
-import { PageIntro, confirmDiscard, later, ListState, Pager, lookupCombobox, tFor, type Translate } from './crm-ui';
+import { PageIntro, confirmDiscard, later, ListState, Pager, lookupCombobox, lookupLabel, tFor, type Translate } from './crm-ui';
 
 function unitSchema(t: Translate) {
   return z.object({
@@ -82,6 +83,7 @@ export function UnitsPanel({
   const [editing, setEditing] = useState<CrmUnit | null>(null);
   const [open, setOpen] = useState(Boolean(presetCustomerId));
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<CrmUnit | null>(null);
   const limit = 25;
   const types = lookupCombobox(lookups, 'unit_type', lang);
   const dirty = JSON.stringify(form) !== JSON.stringify({ ...emptyForm, customerId: presetCustomerId || '' });
@@ -146,8 +148,8 @@ export function UnitsPanel({
   return (
     <Stack>
       <PageIntro
-        title={t('الوحدات', 'Units')}
-        description={t('وحدات العملاء ومواقعها ومساحاتها وحالة التشطيب.', 'Customer units, locations, areas, and finishing status.')}
+        title={t('الوحدات العقارية', 'Property units')}
+        description={t('دليل الوحدات السكنية والتجارية والإدارية، المساحات، حالة التشطيب الحالية، والفرص المرتبطة.', 'Directory of residential, commercial, and administrative units, areas, finishing status, and related opportunities.')}
         actions={
           can('customers.update') ? (
             <Button
@@ -162,23 +164,62 @@ export function UnitsPanel({
           ) : null
         }
       />
-      <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا وحدات', 'No units')}>
+      {detail ? (
+        <Surface>
+          <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+            <button type="button" className="text-primary" onClick={() => setDetail(null)}>
+              {t('الوحدات', 'Units')}
+            </button>
+            <span>/</span>
+            <span>{detail.customer_code || t('وحدة', 'Unit')}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-headline text-[24px] font-bold text-on-surface">{detail.address}</h2>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {lookupLabel(lookups, 'unit_type', detail.unit_type, lang)} · {detail.customer_code || '—'}
+              </p>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setDetail(null)}>
+              {t('العودة', 'Back')}
+            </Button>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <p className="font-body text-body-sm">{t('المنطقة', 'Location')}: {detail.area_name || '—'}</p>
+            <p className="font-body text-body-sm">{t('المساحة', 'Area')}: {detail.area_m2 ? `${detail.area_m2} م²` : '—'}</p>
+            <p className="font-body text-body-sm">{t('التشطيب', 'Finishing')}: {lookupLabel(lookups, 'finishing_condition', detail.finishing_status, lang)}</p>
+            <p className="font-body text-body-sm">{t('الأعمال المطلوبة', 'Requested work')}: {detail.requested_work || '—'}</p>
+            <p className="font-body text-body-sm md:col-span-2">{t('ملاحظات المعاينة', 'Survey notes')}: {detail.survey_notes || '—'}</p>
+          </div>
+        </Surface>
+      ) : (
+      <>
+      <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا وحدات', 'No units')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
         <DataTable
           empty={t('لا وحدات', 'No units')}
           rowKey={(row) => row.id}
           rows={rows}
           columns={[
             { key: 'customer_code', header: t('العميل', 'Customer') },
-            { key: 'unit_type', header: t('النوع', 'Type') },
-            { key: 'address', header: t('العنوان', 'Address') },
+            { key: 'unit_type', header: t('النوع', 'Type'), render: (row) => lookupLabel(lookups, 'unit_type', row.unit_type, lang) },
+            {
+              key: 'address',
+              header: t('العنوان', 'Address'),
+              render: (row) => (
+                <button type="button" className="text-start" onClick={() => setDetail(row)}>
+                  {row.address}
+                </button>
+              ),
+            },
             { key: 'area_name', header: t('المنطقة', 'Location'), render: (row) => row.area_name || '—' },
-            { key: 'area_m2', header: t('المساحة', 'Area'), render: (row) => row.area_m2 || '—' },
-            { key: 'finishing_status', header: t('التشطيب', 'Finishing'), render: (row) => row.finishing_status || '—' },
+            { key: 'area_m2', header: t('المساحة', 'Area'), render: (row) => (row.area_m2 ? `${row.area_m2} م²` : '—') },
+            { key: 'finishing_status', header: t('التشطيب', 'Finishing'), render: (row) => lookupLabel(lookups, 'finishing_condition', row.finishing_status, lang) },
             {
               key: 'actions',
               header: t('إجراءات', 'Actions'),
               render: (row) => (
                 <ActionMenu label={t('المزيد', 'More')}>
+                  <ActionMenuItem onClick={() => setDetail(row)}>{t('عرض الوحدة', 'Open unit')}</ActionMenuItem>
                   {can('customers.update') ? (
                     <ActionMenuItem
                       onClick={() => {
@@ -221,6 +262,8 @@ export function UnitsPanel({
         />
       </ListState>
       <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+      </>
+      )}
 
       <Drawer
         open={open}
