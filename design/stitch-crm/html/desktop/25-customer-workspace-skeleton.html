@@ -1,0 +1,330 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>25 — مساحة عمل العميل — هيكل التحميل — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex w-full">
+
+    <!-- Right-side Dark Navigation Sidebar (#17191F) -->
+    <aside class="w-[260px] shrink-0 min-h-screen bg-sidebar text-on-sidebar border-l border-sidebar-border flex flex-col justify-between">
+      <div>
+        <div class="h-[64px] px-lg flex items-center justify-between border-b border-sidebar-border">
+          <div class="flex items-center gap-md">
+            <div class="w-8 h-8 rounded bg-primary flex items-center justify-center shrink-0">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 20V8L12 3L20 8V20H14V13H10V20H4Z" fill="#FFFFFF"></path>
+              </svg>
+            </div>
+            <div class="flex flex-col">
+              <span class="font-mono text-label-lg font-bold tracking-wide text-on-sidebar" dir="ltr">DYAR</span>
+              <span class="font-caption text-caption text-sidebar-muted">نظام إدارة الأعمال المتكامل</span>
+            </div>
+          </div>
+          <button type="button" aria-label="طي القائمة الجانبية" class="w-8 h-8 rounded flex items-center justify-center text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">menu_open</span>
+          </button>
+        </div>
+
+        <nav aria-label="القائمة الرئيسية للنظام" class="p-md flex flex-col gap-xs">
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">dashboard</span>
+            <span class="font-label text-label-md">نظرة عامة</span>
+          </a>
+          <a href="#" aria-current="page" class="flex items-center justify-between px-md py-sm rounded bg-sidebar-active text-on-sidebar border-r-2 border-primary">
+            <div class="flex items-center gap-md">
+              <span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">storefront</span>
+              <span class="font-label text-label-md">المبيعات وإدارة العملاء</span>
+            </div>
+            <span class="w-2 h-2 rounded-full bg-primary" aria-hidden="true"></span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">architecture</span>
+            <span class="font-label text-label-md">المكتب الفني</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">verified</span>
+            <span class="font-label text-label-md">مراقبة الجودة</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">phonelink_setup</span>
+            <span class="font-label text-label-md">تطبيق الموقع والجودة</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">apartment</span>
+            <span class="font-label text-label-md">المشاريع والمواقع</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">badge</span>
+            <span class="font-label text-label-md">بوابة العميل</span>
+          </a>
+          <div class="my-xs border-t border-sidebar-border"></div>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">shopping_cart</span>
+            <span class="font-label text-label-md">المشتريات</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">inventory_2</span>
+            <span class="font-label text-label-md">المخازن</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">engineering</span>
+            <span class="font-label text-label-md">المقاولون</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">account_balance</span>
+            <span class="font-label text-label-md">المحاسبة والمالية</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">groups</span>
+            <span class="font-label text-label-md">الموارد البشرية والمهندسون</span>
+          </a>
+          <div class="my-xs border-t border-sidebar-border"></div>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">bar_chart</span>
+            <span class="font-label text-label-md">التقارير والتحليلات</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">event_note</span>
+            <span class="font-label text-label-md">المهام والتقويم</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">settings</span>
+            <span class="font-label text-label-md">الإعدادات</span>
+          </a>
+          <a href="#" class="flex items-center gap-md px-md py-sm rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-on-sidebar transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[19px]" aria-hidden="true">admin_panel_settings</span>
+            <span class="font-label text-label-md">المستخدمون والصلاحيات</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-md border-t border-sidebar-border">
+        <div class="px-md py-sm rounded bg-sidebar-hover flex items-center justify-between">
+          <span class="font-caption text-caption text-sidebar-muted">الفرع الرئيسي — القاهرة</span>
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Global Top Bar -->
+      <header class="h-[64px] bg-surface border-b border-border px-xl flex items-center justify-between gap-lg sticky top-0 z-20">
+        <div class="flex items-center gap-lg flex-1 max-w-md">
+          <div class="relative w-full flex items-center">
+            <span class="material-symbols-outlined text-[18px] text-text-secondary absolute right-md pointer-events-none" aria-hidden="true">search</span>
+            <input type="search" placeholder="بحث شامل في العملاء، الفرص، الوحدات، أو المشاريع..." class="w-full h-10 pr-2xl pl-12 rounded border border-border bg-surface-subtle text-text-primary font-body text-body-sm placeholder:text-text-secondary focus:bg-surface focus:border-primary focus:ring-1 focus:ring-primary">
+            <span class="font-mono text-mono-sm text-text-secondary absolute left-md pointer-events-none" dir="ltr">⌘K</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-md">
+          <button type="button" class="inline-flex items-center gap-xs px-md h-9 rounded bg-primary text-on-primary hover:bg-primary-hover transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span class="font-label text-label-md">إنشاء سريع</span>
+          </button>
+          <button type="button" aria-label="الإشعارات (3 غير مقروءة)" class="relative w-9 h-9 rounded border border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-text-primary flex items-center justify-center transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+            <span class="absolute -top-1 -left-1 min-w-4 h-4 px-xs rounded-full bg-primary text-on-primary font-label text-caption flex items-center justify-center tabular-nums">3</span>
+          </button>
+          <button type="button" aria-label="تبديل اللغة إلى الإنجليزية" class="h-9 px-md rounded border border-border bg-surface-subtle text-text-primary hover:bg-surface-muted flex items-center gap-xs transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[16px] text-text-secondary" aria-hidden="true">language</span>
+            <span class="font-mono text-mono-sm" dir="ltr">EN</span>
+          </button>
+          <div class="h-6 w-[1px] bg-border"></div>
+          <button type="button" class="flex items-center gap-md py-xs px-sm rounded hover:bg-surface-subtle transition-colors duration-state-change">
+            <div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-headline text-label-md font-bold">خ ع</div>
+            <div class="flex flex-col items-start text-right">
+              <span class="font-label text-label-md text-text-primary leading-tight">م. خالد عبد العزيز</span>
+              <span class="font-caption text-caption text-text-secondary leading-tight">مدير المبيعات</span>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary" aria-hidden="true">expand_more</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace context bar — not the seven CRM management tabs -->
+      <div class="bg-surface border-b border-border px-xl h-12 flex items-center justify-between">
+        <nav aria-label="مسار التنقل" class="flex items-center gap-sm font-label text-label-md text-text-secondary">
+          <a href="#" class="hover:text-primary">العملاء</a>
+          <span class="text-text-muted">/</span>
+          <span class="text-text-primary">جاري تحميل مساحة العمل</span>
+          <span class="px-sm py-xs rounded bg-surface-muted font-label text-caption text-text-secondary">مساحة العمل</span>
+        </nav>
+        <span class="font-caption text-caption text-text-muted">إدارة العلاقة من شاشة واحدة دون التنقل بين الأقسام</span>
+      </div>
+
+      <!-- Main Workspace -->
+      <main class="p-xl flex flex-col gap-lg max-w-[1440px] w-full mx-auto" aria-busy="true" aria-label="جاري تحميل مساحة عمل العميل">
+        <div class="flex items-center justify-between gap-md">
+          <div class="h-4 w-48 rounded bg-surface-muted animate-pulse"></div>
+          <div class="h-4 w-32 rounded bg-surface-muted animate-pulse"></div>
+        </div>
+        <section class="bg-surface border border-border rounded-md p-xl flex flex-wrap items-start justify-between gap-lg">
+          <div class="flex items-start gap-lg">
+            <div class="w-16 h-16 rounded-md bg-surface-muted animate-pulse"></div>
+            <div class="flex flex-col gap-sm">
+              <div class="h-6 w-64 rounded bg-surface-muted animate-pulse"></div>
+              <div class="h-4 w-96 max-w-full rounded bg-surface-muted animate-pulse"></div>
+              <div class="h-4 w-80 max-w-full rounded bg-surface-muted animate-pulse"></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-sm">
+            <div class="h-10 w-36 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-10 w-28 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-10 w-32 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-10 w-40 rounded bg-surface-muted animate-pulse"></div>
+          </div>
+        </section>
+        <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-md">
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+          <article class="bg-surface border border-border rounded-md p-md h-24 animate-pulse bg-surface-subtle"></article>
+        </section>
+        <section class="bg-surface border border-border rounded-md overflow-hidden">
+          <div class="h-14 bg-surface-subtle border-b border-border"></div>
+          <div class="p-lg flex flex-col gap-md">
+            <div class="h-5 w-48 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-8 w-full rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-9 w-80 max-w-full rounded bg-surface-muted animate-pulse"></div>
+          </div>
+        </section>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg">
+          <section class="lg:col-span-5 bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <div class="h-5 w-40 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-12 rounded bg-surface-subtle animate-pulse"></div>
+            <div class="h-12 rounded bg-surface-subtle animate-pulse"></div>
+          </section>
+          <section class="lg:col-span-7 bg-surface border border-border rounded-md p-lg flex flex-col gap-md">
+            <div class="h-5 w-32 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-16 rounded bg-surface-subtle animate-pulse"></div>
+            <div class="h-16 rounded bg-surface-subtle animate-pulse"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+
+
+</body></html>

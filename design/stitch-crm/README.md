@@ -33,5 +33,15 @@ Individual screen screenshots were not available through MCP. Use the HTML files
 | 21 Confirmation Dialogs | `node_5420543277022563266` | `components/ui/dialog.tsx` |
 | 22 Loading & Feedback States | `node_15268610534408773359` | Skeletons, empty, error, permission states |
 | 01M–17M mobile | see `html/mobile/` | Same React components, responsive layouts |
+| 23 Customer Workspace (multi-unit) | local HTML (Stitch generate unavailable) | `components/screens/crm/customer-workspace.tsx` |
+| 24 Customer Workspace (single-unit) | local HTML (Stitch generate unavailable) | same workspace, one unit / one opportunity |
+| 25 Customer Workspace skeleton | local HTML | layout-matched loaders for the workspace |
+
+High-fidelity HTML exports:
+
+- Desktop: `html/desktop/23-customer-workspace-multi.html`, `24-customer-workspace-single.html`, `25-customer-workspace-skeleton.html`
+- Mobile RTL (390px): `html/mobile/23-customer-workspace-multi.html`, `24-customer-workspace-single.html`, `25-customer-workspace-skeleton.html`
+
+Screen 14 (Customer Profile) is preserved. The workspace is an additional operational canvas, not a replacement of the 39 existing screens.
 
 The existing DYAR sidebar and top bar are outside this mapping and remain unchanged.
