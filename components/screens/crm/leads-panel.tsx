@@ -712,7 +712,7 @@ export function LeadsPanel({
         {active && kind === 'follow' ? (
           <Stack>
             <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={followDate} onChange={setFollowDate} />
-            <TextField label={t('الوقت', 'Time')} hint={optional} value={followTime} onChange={(event) => setFollowTime(event.target.value)} />
+            <TextField type="time" label={t('الوقت', 'Time')} hint={optional} value={followTime} onChange={(event) => setFollowTime(event.target.value)} />
             <ComboboxField
               label={t('طريقة التواصل', 'Communication method')}
               value={followChannel}

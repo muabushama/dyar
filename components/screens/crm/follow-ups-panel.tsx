@@ -366,7 +366,7 @@ export function FollowUpsPanel({
             emptyText={t('لا فرص لهذا العميل', 'No opportunities for this customer')}
           />
           <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={form.date} onChange={(value) => setForm({ ...form, date: value })} />
-          <TextField label={t('الوقت', 'Time')} hint={t('اختياري', 'Optional')} value={form.time} onChange={(event) => setForm({ ...form, time: event.target.value })} />
+          <TextField type="time" label={t('الوقت', 'Time')} hint={t('اختياري', 'Optional')} value={form.time} onChange={(event) => setForm({ ...form, time: event.target.value })} />
           <ComboboxField
             label={t('طريقة التواصل', 'Communication method')}
             value={form.channel}

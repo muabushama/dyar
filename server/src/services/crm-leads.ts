@@ -19,6 +19,21 @@ function followUpState(status: string, followDate: string): string {
   return status;
 }
 
+function normalizeClockTime(value: string | null | undefined): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  const match = /^(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/.exec(raw);
+  if (!match) throw badRequest('Enter the time as HH:MM, for example 12:00');
+  const hours = Number(match[1]);
+  const minutes = Number(match[2] ?? '0');
+  const seconds = Number(match[3] ?? '0');
+  if (hours > 23 || minutes > 59 || seconds > 59) {
+    throw badRequest('Enter the time as HH:MM, for example 12:00');
+  }
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
 async function loadActiveUser(client: Client, userId: string) {
   const row = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean; is_root: boolean; is_synthetic: boolean }>(
     `select id::text, ar_name, en_name, is_active, is_root, is_synthetic from public.users where id = $1::uuid`,
@@ -794,7 +809,7 @@ export async function scheduleFollowUp(
         code,
         row.id,
         input.date,
-        input.time || null,
+        normalizeClockTime(input.time),
         input.channel || 'call',
         input.assignedUserId || row.assigned_user_id,
         input.note.trim(),
