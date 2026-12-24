@@ -1,16 +1,7 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { config } from './config.js';
 import { assertAuthorizedDatabaseUrl } from './project.js';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const SUPABASE_CA_PATH = path.resolve(here, '../certs/supabase-2021-ca.pem');
-
-function supabaseCa(): string {
-  return readFileSync(SUPABASE_CA_PATH, 'utf8');
-}
+import { SUPABASE_CA_PEM } from './supabase-ca.js';
 
 const { Pool, types } = pg;
 
@@ -33,7 +24,7 @@ function poolFromUrl(connectionString: string) {
       rejectUnauthorized: true,
       minVersion: 'TLSv1.2',
       servername: meta.host,
-      ca: supabaseCa(),
+      ca: SUPABASE_CA_PEM,
     },
     max: 8,
     idleTimeoutMillis: 20_000,
