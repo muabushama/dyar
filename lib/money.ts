@@ -56,7 +56,11 @@ export function staffNet(member: {
   incentive: Money | number | null;
   bonus: Money | number | null;
   deduct: Money | number | null;
-}): Money {
+}): Money | null {
+  const fields = [member.basic, member.siteAllow, member.incentive, member.bonus, member.deduct];
+  if (fields.every((value) => value === null || value === undefined || value === '')) {
+    return null;
+  }
   const zero = '0';
   const asMoney = (value: Money | number | null) => {
     if (value === null || value === undefined || value === '') return zero;

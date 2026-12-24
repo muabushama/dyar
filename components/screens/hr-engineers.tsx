@@ -2,10 +2,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { ClipboardPlus, Search } from 'lucide-react';
+import { Button, ComboboxField, TextField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
-import { moneyAdd, moneyMul, staffNet } from '@/lib/money';
+import { moneyAdd, staffNet } from '@/lib/money';
 import { DeptId } from '@/lib/dyar-types';
 import { DyarIcon } from '../dyar-icon';
+import { unavailableLabel } from './gated';
 
 type HrTab = 'directory' | 'attendance' | 'payroll' | 'tasks' | 'kpis';
 
@@ -33,11 +35,9 @@ export function HrEngineersScreen({
   const [deptFilter, setDeptFilter] = useState<'all' | DeptId>('all');
   const [taskModalOpen, setTaskModalOpen] = useState(initialTaskModal);
 
-  const [modalEmpId, setModalEmpId] = useState(state.staff[0]?.id || 'EMP-101');
+  const [modalEmpId, setModalEmpId] = useState(state.staff[0]?.id || '');
   const [modalTaskTitle, setModalTaskTitle] = useState('');
-  const [modalProject, setModalProject] = useState(
-    state.projects[0] ? `${state.projects[0].arName}|${state.projects[0].enName}` : ''
-  );
+  const [modalProjectId, setModalProjectId] = useState(state.projects[0]?.id || '');
 
   const deptNames: Record<DeptId, { ar: string; en: string }> = {
     site: { ar: 'إدارة المواقع', en: 'Site Management' },
@@ -60,42 +60,45 @@ export function HrEngineersScreen({
     });
   }, [state.staff, search, deptFilter]);
 
-  const totalNet = state.staff.reduce((acc, s) => moneyAdd(acc, staffNet(s)), '0');
-  const avgKpi = Math.round(
-    state.staff.reduce(
-      (acc, s) => acc + Math.round((s.kpiAtt + s.kpiQc + s.kpiTask) / 3),
-      0
-    ) / Math.max(1, state.staff.length)
-  );
+  const payrollVisible = state.staff.some((s) => s.basic != null && s.basic !== '');
+  const totalNet = payrollVisible
+    ? state.staff.reduce((acc, s) => moneyAdd(acc, staffNet(s) ?? '0'), '0')
+    : null;
+  const avgKpi = state.staff.length
+    ? Math.round(
+        state.staff.reduce((acc, s) => acc + Math.round((s.kpiAtt + s.kpiQc + s.kpiTask) / 3), 0) /
+          state.staff.length
+      )
+    : null;
 
   const kpiCards = [
     {
       label: lang === 'ar' ? 'إجمالي المهندسين والموظفين' : 'Total Engineers & Staff',
-      val: fmtNum(48),
+      val: fmtNum(state.staff.length),
       icon: 'groups',
       tone: 'bg-surface-container text-primary',
     },
     {
       label: lang === 'ar' ? 'الحاضرون اليوم' : 'Present Today',
-      val: fmtNum(44),
+      val: fmtNum(state.staff.filter((s) => s.attStatus === 'present').length),
       icon: 'how_to_reg',
       tone: 'bg-success-container text-on-success-container',
     },
     {
       label: lang === 'ar' ? 'إجمالي الرواتب الصافية' : 'Monthly Net Payroll',
-      val: fmtCurrency(moneyMul(totalNet, '6')),
+      val: totalNet == null ? unavailableLabel(lang) : fmtCurrency(totalNet),
       icon: 'payments',
       tone: 'bg-accent-container text-on-accent-container',
     },
     {
       label: lang === 'ar' ? 'المهام الجارية' : 'Active Tasks',
-      val: fmtNum(state.tasks.filter((x) => x.status === 'inProgress').length + 18),
+      val: fmtNum(state.tasks.filter((x) => x.status === 'inProgress').length),
       icon: 'assignment',
       tone: 'bg-info-container text-on-info-container',
     },
     {
       label: lang === 'ar' ? 'متوسط مؤشر الأداء' : 'Avg KPI Score',
-      val: `${fmtNum(avgKpi)}%`,
+      val: avgKpi == null ? unavailableLabel(lang) : `${fmtNum(avgKpi)}%`,
       icon: 'speed',
       tone: 'bg-success-container text-on-success-container',
     },
@@ -133,11 +136,11 @@ export function HrEngineersScreen({
   };
 
   const handleSaveTask = () => {
+    if (!modalEmpId || !modalProjectId) return;
     const title =
       modalTaskTitle.trim() ||
       (lang === 'ar' ? 'متابعة أعمال الموقع' : 'Site Inspection Follow-up');
-    const [arProj, enProj] = modalProject.split('|');
-    assignTask(modalEmpId, title, arProj, enProj);
+    assignTask(modalEmpId, title, modalProjectId);
     setModalTaskTitle('');
     setTaskModalOpen(false);
     setActiveTab('tasks');
@@ -358,7 +361,7 @@ export function HrEngineersScreen({
                         {fmtCurrency(s.deduct)}
                       </td>
                       <td className="px-4 py-3.5 font-headline text-title-md text-primary tabular-nums whitespace-nowrap">
-                        {fmtCurrency(net)}
+                        {net == null ? unavailableLabel(lang) : fmtCurrency(net)}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         {s.payStatus === 'paid' ? (
@@ -481,50 +484,35 @@ export function HrEngineersScreen({
             <h3 className="font-headline text-headline-md text-primary">
               {lang === 'ar' ? 'تكليف مهندس بمهمة جديدة' : 'Assign New Engineer Task'}
             </h3>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-md text-on-surface">
-                {lang === 'ar' ? 'المهندس / الموظف' : 'Engineer / Employee'}
-              </span>
-              <select
-                value={modalEmpId}
-                onChange={(e) => setModalEmpId(e.target.value)}
-                className="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface"
-              >
-                {state.staff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {lang === 'ar' ? s.arName : s.enName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-md text-on-surface">
-                {lang === 'ar' ? 'عنوان المهمة' : 'Task Title'}
-              </span>
-              <input
-                type="text"
-                value={modalTaskTitle}
-                onChange={(e) => setModalTaskTitle(e.target.value)}
-                placeholder="..."
-                className="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-md text-on-surface">
-                {lang === 'ar' ? 'المشروع المرتبط' : 'Related Project'}
-              </span>
-              <select
-                value={modalProject}
-                onChange={(e) => setModalProject(e.target.value)}
-                className="rounded border border-outline-variant bg-surface px-3 py-2 text-body-md text-on-surface"
-              >
-                {state.projects.map((project) => (
-                  <option key={project.id} value={`${project.arName}|${project.enName}`}>
-                    {project.id} — {lang === 'ar' ? project.arName : project.enName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComboboxField
+              label={lang === 'ar' ? 'المهندس / الموظف' : 'Engineer / Employee'}
+              value={modalEmpId}
+              onChange={setModalEmpId}
+              options={state.staff.map((s) => ({
+                value: s.id,
+                label: lang === 'ar' ? s.arName : s.enName,
+              }))}
+              placeholder={lang === 'ar' ? 'ابحث عن موظف' : 'Search employees'}
+              searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+              emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
+            />
+            <TextField
+              label={lang === 'ar' ? 'عنوان المهمة' : 'Task Title'}
+              value={modalTaskTitle}
+              onChange={(e) => setModalTaskTitle(e.target.value)}
+            />
+            <ComboboxField
+              label={lang === 'ar' ? 'المشروع المرتبط' : 'Related project'}
+              value={modalProjectId}
+              onChange={setModalProjectId}
+              options={state.projects.map((project) => ({
+                value: project.id,
+                label: `${project.id} — ${lang === 'ar' ? project.arName : project.enName}`,
+              }))}
+              placeholder={lang === 'ar' ? 'ابحث عن مشروع' : 'Search projects'}
+              searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+              emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
+            />
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -536,13 +524,9 @@ export function HrEngineersScreen({
               >
                 {lang === 'ar' ? 'إلغاء' : 'Cancel'}
               </button>
-              <button
-                type="button"
-                onClick={handleSaveTask}
-                className="px-4 py-2 rounded bg-accent text-on-accent font-label text-label-md"
-              >
+              <Button variant="accent" onClick={handleSaveTask} disabled={!modalEmpId || !modalProjectId}>
                 {lang === 'ar' ? 'حفظ وإسناد المهمة' : 'Save & Assign Task'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -7,13 +7,15 @@ import {
   resolveWarehouseAccess,
   type ProjectAccess,
 } from '../auth/authorize.js';
+import { crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import { requireUnrestrictedResources } from '../auth/delegation.js';
+import { writeAudit } from '../auth/audit.js';
 import { currentUser } from '../auth/context.js';
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { pageResult, parsePage, type PageResult } from '../paging.js';
-import { moneyFromInput, moneyMul, moneySub } from '../money.js';
+import { moneyFromInput } from '../money.js';
 import {
   assembleState,
   type ApprovalRow,
@@ -30,12 +32,6 @@ import {
   type TaskRow,
 } from '../mappers.js';
 import type { CheckVal, DyarErpState, IRStatus, Lead, NewProjectInput } from '../types.js';
-
-const PM_MAP: Record<string, { ar: string; en: string }> = {
-  ahmed: { ar: 'م. أحمد سليم', en: 'Eng. Ahmed Selim' },
-  sara: { ar: 'م. سارة نبيل', en: 'Eng. Sara Nabil' },
-  mahmoud: { ar: 'م. محمود فتحي', en: 'Eng. Mahmoud Fathy' },
-};
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
@@ -82,6 +78,13 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
   const relatedParams = access.kind === 'ids' ? [allowedNames, limit] : [limit];
   const relatedLimit = access.kind === 'ids' ? '$2' : '$1';
 
+  const canReadLeads = hasPermission(user, 'leads.read');
+  const crmAccess = resolveCrmAccess(user);
+  const leadAf = crmAccessSql(crmAccess, 'l.assigned_user_id', 1);
+  const leadWhere = canReadLeads ? `${leadAf.sql} and l.archived_at is null` : 'false';
+  const leadParams = canReadLeads ? leadAf.params : [];
+  const leadLimitIdx = canReadLeads ? leadAf.next : 1;
+
   const [
     leads,
     followUps,
@@ -95,9 +98,25 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
     materialRequests,
     notifications,
   ] = await Promise.all([
-    query<LeadRow>('select * from public.leads order by id desc limit $1', [limit]),
-    query<FollowUpRow>('select * from public.lead_follow_ups order by id desc limit $1', [limit]),
-    query<DrawingRow>('select * from public.drawing_requests order by id desc limit $1', [limit]),
+    query<LeadRow>(
+      `select l.* from public.leads l where ${leadWhere} order by l.id desc limit $${leadLimitIdx}`,
+      [...leadParams, limit]
+    ),
+    query<FollowUpRow>(
+      `select f.* from public.lead_follow_ups f
+       join public.leads l on l.id = f.lead_id
+       where ${leadWhere}
+       order by f.id desc limit $${leadLimitIdx}`,
+      [...leadParams, limit]
+    ),
+    query<DrawingRow>(
+      `select d.*, l.code as lead_code
+       from public.drawing_requests d
+       join public.leads l on l.id = d.lead_id
+       where ${leadWhere}
+       order by d.id desc limit $${leadLimitIdx}`,
+      [...leadParams, limit]
+    ),
     query<ApprovalRow>('select * from public.approvals order by id desc limit $1', [limit]),
     query<IrRow>(`select * from public.inspection_requests where ${relatedWhere} order by id desc limit ${relatedLimit}`, relatedParams),
     query<StaffRow>(
@@ -124,11 +143,11 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
 
   const state = assembleState({
     projects: projects.rows,
-    leads: access.kind === 'none' ? [] : leads.rows,
+    leads: leads.rows,
     followUps: followUps.rows,
     drawings: drawings.rows,
     approvals:
-      access.kind !== 'none' && (hasPermission(user, 'approvals.decide') || hasPermission(user, 'overview.read'))
+      access.kind === 'all' && (hasPermission(user, 'approvals.decide') || hasPermission(user, 'overview.read'))
         ? approvals.rows
         : [],
     irs: irs.rows,
@@ -163,7 +182,11 @@ export async function listProjectsPage(
     `select * from public.projects p where ${pf.sql}${searchSql} order by p.${sort} ${page.dir} limit $${limitIdx} offset $${offsetIdx}`,
     [...params, page.limit, page.offset]
   );
-  return pageResult(rows.rows, Number(total.rows[0]?.n || 0), page);
+  return pageResult(
+    rows.rows.map((row) => redactProjectFinancials(row, user)),
+    Number(total.rows[0]?.n || 0),
+    page
+  );
 }
 
 export async function getProjectByCode(code: string, user: AuthUser = currentUser()): Promise<ProjectRow> {
@@ -178,7 +201,7 @@ export async function getProjectByCode(code: string, user: AuthUser = currentUse
     projectId: matched || String(project.uid || project.id),
     assignedProjectIds: access.kind === 'ids' ? access.ids : [],
   });
-  return project;
+  return redactProjectFinancials(project, user);
 }
 
 export async function getWarehouseById(id: string, user: AuthUser = currentUser()) {
@@ -239,7 +262,13 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
      where ${pf.sql}`,
     pf.params
   );
-  const leads = await query<{ n: string }>(`select count(*)::text as n from public.leads`);
+  const canReadLeads = hasPermission(user, 'leads.read');
+  const crmAccess = resolveCrmAccess(user);
+  const leadAf = crmAccessSql(crmAccess, 'l.assigned_user_id', 1);
+  const leads = await query<{ n: string }>(
+    `select count(*)::text as n from public.leads l where ${canReadLeads ? `${leadAf.sql} and l.archived_at is null` : 'false'}`,
+    canReadLeads ? leadAf.params : []
+  );
   return {
     projectCount: Number(projects.rows[0]?.n || 0),
     leadCount: Number(leads.rows[0]?.n || 0),
@@ -249,18 +278,26 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
   };
 }
 
-function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
+export function redactProjectFinancials<T extends { contract?: unknown; cost?: unknown; profit?: unknown }>(
+  row: T,
+  user: AuthUser
+): T {
   const costs = hasPermission(user, 'finance.costs.read');
   const profits = hasPermission(user, 'finance.profits.read');
+  return {
+    ...row,
+    contract: costs ? row.contract ?? null : null,
+    cost: costs ? row.cost ?? null : null,
+    profit: profits ? row.profit ?? null : null,
+  };
+}
+
+function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
+  const costs = hasPermission(user, 'finance.costs.read');
   const payroll = hasPermission(user, 'hr.payroll.approve');
   return {
     ...state,
-    projects: state.projects.map((project) => ({
-      ...project,
-      contract: costs ? project.contract : null,
-      cost: costs ? project.cost : null,
-      profit: profits ? project.profit : null,
-    })),
+    projects: state.projects.map((project) => redactProjectFinancials(project, user)),
     approvals: state.approvals.map((item) => ({
       ...item,
       amount: costs ? item.amount : null,
@@ -276,38 +313,76 @@ function redactFinancials(state: DyarErpState, user: AuthUser): DyarErpState {
   };
 }
 
-export async function decideApproval(code: string): Promise<DyarErpState> {
-  const result = await query('delete from public.approvals where code = $1', [code]);
-  if (!result.rowCount) {
+export type ApprovalAction = 'approve' | 'modify' | 'reject' | 'info';
+
+export interface ProjectRefInput {
+  projectId?: string;
+  arProj?: string;
+  enProj?: string;
+}
+
+async function resolveScopedProject(user: AuthUser, input: ProjectRefInput): Promise<ProjectRow> {
+  const access = await resolveProjectAccess(user);
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  const projectId = input.projectId?.trim() || '';
+  const arProj = input.arProj?.trim() || '';
+  const enProj = input.enProj?.trim() || '';
+  if (!projectId && !arProj && !enProj) {
+    throw badRequest('projectId is required');
+  }
+  const row = await query<ProjectRow>(
+    `select * from public.projects
+     where ($1 <> '' and (code = $1 or uid::text = $1 or id::text = $1))
+        or ($2 <> '' and ar_name = $2)
+        or ($3 <> '' and en_name = $3)
+     limit 1`,
+    [projectId, arProj, enProj]
+  );
+  const project = row.rows[0];
+  if (!project) {
+    if (projectId) throw notFound('Project', projectId);
+    throw forbidden('Forbidden');
+  }
+  if (access.kind === 'ids') {
+    assertResourceAccess(user, {
+      projectId: String(project.uid || project.id),
+      assignedProjectIds: access.ids,
+    });
+  }
+  return project;
+}
+
+export async function decideApproval(code: string, action: ApprovalAction): Promise<DyarErpState> {
+  const user = currentUser();
+  const existing = await query<{ code: string }>('select code from public.approvals where code = $1', [code]);
+  if (!existing.rowCount) {
     throw notFound('Approval', code);
+  }
+  await writeAudit({
+    actorUserId: user.id,
+    action: `approvals.${action}`,
+    module: 'approvals',
+    entityType: 'approval',
+    entityId: code,
+    redactedChanges: { action },
+  });
+  if (action !== 'info') {
+    await query('delete from public.approvals where code = $1', [code]);
   }
   return getState();
 }
 
 export async function addLead(lead: Omit<Lead, 'id' | 'followUps'>): Promise<DyarErpState> {
-  await withTransaction(async (client) => {
-    const code = await nextCode(client, 'leads');
-    await client.query(
-      `insert into public.leads (
-        code, ar_name, en_name, phone, ar_loc, en_loc, area, ar_finish, en_finish,
-        ar_emp, en_emp, status, follow_up
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-      [
-        code,
-        lead.arName,
-        lead.enName,
-        lead.phone,
-        lead.arLoc,
-        lead.enLoc,
-        lead.area,
-        lead.arFinish,
-        lead.enFinish,
-        lead.arEmp,
-        lead.enEmp,
-        lead.status,
-        lead.followUp,
-      ]
-    );
+  const { createLead } = await import('./crm-leads.js');
+  await createLead({
+    fullName: lead.arName || lead.enName,
+    phone: lead.phone,
+    arLoc: lead.arLoc,
+    enLoc: lead.enLoc,
+    area: lead.area,
+    arFinish: lead.arFinish,
+    enFinish: lead.enFinish,
+    followUp: lead.followUp,
   });
   return getState();
 }
@@ -341,56 +416,61 @@ export async function addLeadFollowUp(leadCode: string, note: string): Promise<D
   if (!trimmed) {
     throw badRequest('Follow-up note is required');
   }
-  await withTransaction(async (client) => {
-    const lead = await client.query<{ id: string }>(
-      'select id from public.leads where code = $1',
-      [leadCode]
-    );
-    const row = lead.rows[0];
-    if (!row) {
-      throw notFound('Lead', leadCode);
-    }
-    const code = await nextCode(client, 'follow_ups');
-    await client.query(
-      `insert into public.lead_follow_ups (
-        code, lead_id, follow_date, ar_note, en_note, by_ar, by_en
-      ) values ($1,$2,$3,$4,$5,$6,$7)`,
-      [code, row.id, todayISO(), trimmed, trimmed, 'مدير المبيعات', 'Sales Manager']
-    );
-  });
+  const { scheduleFollowUp } = await import('./crm-leads.js');
+  await scheduleFollowUp(leadCode, { date: todayISO(), note: trimmed });
   return getState();
 }
 
+function optionalMoney(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  return moneyFromInput(value);
+}
+
 export async function createProject(input: NewProjectInput): Promise<DyarErpState> {
-  requireUnrestrictedResources(currentUser());
-  const contract = moneyFromInput(input.contract);
-  const cost = moneyFromInput(input.cost);
-  const profit = input.profit !== undefined && input.profit !== null
-    ? moneyFromInput(input.profit)
-    : moneySub(contract, cost);
-  const completion = Math.min(100, Math.max(0, Math.round(input.completion ?? 0)));
+  const user = currentUser();
+  if (input.leadId) {
+    const { initializeProject } = await import('./crm-leads.js');
+    if (!input.managerUserId) throw badRequest('managerUserId is required');
+    await initializeProject(String(input.leadId), { managerUserId: input.managerUserId }, user);
+    return getState();
+  }
+  if (!input.customerId) throw badRequest('customerId is required');
+  if (!input.managerUserId) throw badRequest('managerUserId is required');
   await withTransaction(async (client) => {
+    const customer = await client.query<{ id: string; full_name: string; assigned_user_id: string | null }>(
+      `select id::text, full_name, assigned_user_id::text from public.customers where id = $1::uuid and archived_at is null`,
+      [input.customerId]
+    );
+    if (!customer.rows[0]) throw badRequest('customerId must be an existing customer');
+    const { assertAssignedVisible } = await import('../auth/crm-access.js');
+    await assertAssignedVisible(client, user, customer.rows[0].assigned_user_id);
+    let unitId: string | null = input.unitId || null;
+    let unitLabel = '';
+    if (unitId) {
+      const unit = await client.query<{ id: string; address: string; unit_type: string; customer_id: string }>(
+        `select id::text, address, unit_type, customer_id::text from public.units where id = $1::uuid and archived_at is null`,
+        [unitId]
+      );
+      if (!unit.rows[0] || unit.rows[0].customer_id !== customer.rows[0].id) {
+        throw badRequest('unitId must belong to the selected customer');
+      }
+      unitLabel = `${unit.rows[0].unit_type} — ${unit.rows[0].address}`;
+    }
+    const manager = await client.query<{ id: string; ar_name: string; en_name: string; is_active: boolean; is_root: boolean; is_synthetic: boolean }>(
+      `select id::text, ar_name, en_name, is_active, is_root, is_synthetic from public.users where id = $1::uuid`,
+      [input.managerUserId]
+    );
+    const row = manager.rows[0];
+    if (!row || !row.is_active || row.is_root || row.is_synthetic) throw badRequest('managerUserId must be an eligible active employee');
+    const name = (input.name || input.arName || input.enName || unitLabel || customer.rows[0].full_name).trim();
     const code = await nextCode(client, 'projects');
     await client.query(
       `insert into public.projects (
         code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
-        contract, cost, profit, completion, status, deadline, commercial_status
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'contracted')`,
-      [
-        code,
-        input.arName.trim(),
-        input.enName.trim(),
-        input.arClient.trim(),
-        input.enClient.trim(),
-        input.arPm.trim(),
-        input.enPm.trim(),
-        contract,
-        cost,
-        profit,
-        completion,
-        input.status,
-        input.deadline,
-      ]
+        contract, cost, profit, completion, status, deadline, commercial_status, manager_user_id,
+        customer_id, unit_id, lead_id
+      ) values ($1,$2,$2,$3,$3,$4,$5,null,null,null,0,'onTrack',null,'preliminary',$6::uuid,$7::uuid,$8::uuid,null)`,
+      [code, name, customer.rows[0].full_name, row.ar_name, row.en_name, row.id, customer.rows[0].id, unitId]
     );
     const notif = await nextCode(client, 'notifications');
     await client.query(
@@ -398,18 +478,17 @@ export async function createProject(input: NewProjectInput): Promise<DyarErpStat
        values ($1,$2,$3,'الآن','just now','projects', false)`,
       [
         notif,
-        `تم إنشاء مشروع جديد ${code} — ${input.arName.trim()}`,
-        `New project created ${code} — ${input.enName.trim()}`,
+        `تم إنشاء مشروع تمهيدي ${code} — ${name}`,
+        `Preliminary project created ${code} — ${name}`,
       ]
     );
   });
   return getState();
 }
 
-export async function convertLeadToProject(leadCode: string, pmKey: string): Promise<DyarErpState> {
-  const pm = PM_MAP[pmKey] || PM_MAP.ahmed;
+export async function convertLeadToProject(leadCode: string, managerUserId: string): Promise<DyarErpState> {
   const { initializeProject } = await import('./crm-leads.js');
-  await initializeProject(leadCode, { pmAr: pm.ar, pmEn: pm.en });
+  await initializeProject(leadCode, { managerUserId });
   return getState();
 }
 
@@ -500,10 +579,10 @@ export async function approvePayroll(staffCode: string): Promise<DyarErpState> {
 export async function assignTask(
   empCode: string,
   title: string,
-  arProj: string,
-  enProj: string
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const user = currentUser();
+  const scoped = await resolveScopedProject(user, project);
   await withTransaction(async (client) => {
     const staff = await client.query<{ id: string }>(
       'select id from public.staff where code = $1',
@@ -518,7 +597,7 @@ export async function assignTask(
       `insert into public.tasks (
         code, ar_title, en_title, emp_code, staff_id, ar_proj, en_proj, deadline, status
       ) values ($1,$2,$3,$4,$5,$6,$7,$8,'inProgress')`,
-      [code, title, title, empCode, staffRow.id, arProj, enProj, '2026-12-14']
+      [code, title, title, empCode, staffRow.id, scoped.ar_name, scoped.en_name, todayISO()]
     );
   });
   return getState();
@@ -536,20 +615,20 @@ export async function completeTask(taskCode: string): Promise<DyarErpState> {
 export async function submitFieldIR(
   workItem: string,
   drawingRef: string,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const user = currentUser();
+  const scoped = await resolveScopedProject(user, project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'irs');
     await client.query(
       `insert into public.inspection_requests (
         code, ar_proj, en_proj, ar_item, en_item, ar_eng, en_eng, status, signed_scan, drawing_ref, checklist
       ) values (
-        $1, $4, $5, $2, $2, 'م. أحمد سليم', 'Eng. Ahmed Selim',
+        $1, $4, $5, $2, $2, $6, $7,
         'pending', false, $3, '["pass","pass","pass","pass","pass","pass","pass"]'::jsonb
       )`,
-      [code, workItem, drawingRef, arProj, enProj]
+      [code, workItem, drawingRef, scoped.ar_name, scoped.en_name, user.arName, user.enName]
     );
   });
   return getState();
@@ -559,17 +638,16 @@ export async function submitDailyReport(
   workers: number,
   weather: string,
   activities: string,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const scoped = await resolveScopedProject(currentUser(), project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'daily_reports');
     await client.query(
       `insert into public.daily_site_reports (
         code, ar_proj, en_proj, workers, weather, activities, report_date
       ) values ($1, $6, $7, $2, $3, $4, $5)`,
-      [code, workers, weather, activities, todayISO(), arProj, enProj]
+      [code, workers, weather, activities, todayISO(), scoped.ar_name, scoped.en_name]
     );
   });
   return getState();
@@ -589,17 +667,16 @@ export async function resolveSnag(snagCode: string): Promise<DyarErpState> {
 export async function submitMaterialRequest(
   material: string,
   qty: number,
-  arProj = 'فيلا ميفيدا 42',
-  enProj = 'Mivida Villa 42'
+  project: ProjectRefInput
 ): Promise<DyarErpState> {
-  await assertNamedProjectAccess(currentUser(), arProj, enProj);
+  const scoped = await resolveScopedProject(currentUser(), project);
   await withTransaction(async (client) => {
     const code = await nextCode(client, 'material_requests');
     await client.query(
       `insert into public.material_requests (
         code, ar_proj, en_proj, material, qty, request_date, status
       ) values ($1, $5, $6, $2, $3, $4, 'pending')`,
-      [code, material, qty, todayISO(), arProj, enProj]
+      [code, material, qty, todayISO(), scoped.ar_name, scoped.en_name]
     );
   });
   return getState();

@@ -54,6 +54,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { code: 'leads.create', module: 'leads', action: 'create', arName: 'إنشاء عميل محتمل', enName: 'Create leads', sensitive: false },
   { code: 'leads.update', module: 'leads', action: 'update', arName: 'تعديل عميل محتمل', enName: 'Update leads', sensitive: false },
   { code: 'leads.delete', module: 'leads', action: 'delete', arName: 'حذف عميل محتمل', enName: 'Delete leads', sensitive: false },
+  { code: 'leads.archive', module: 'leads', action: 'archive', arName: 'أرشفة عميل محتمل', enName: 'Archive leads', sensitive: false },
   { code: 'leads.convert', module: 'leads', action: 'convert', arName: 'تحويل عميل محتمل', enName: 'Convert leads', sensitive: false },
   { code: 'leads.follow_up', module: 'leads', action: 'update', arName: 'متابعة العملاء المحتملين', enName: 'Lead follow-ups', sensitive: false },
   { code: 'leads.export', module: 'leads', action: 'export', arName: 'تصدير العملاء المحتملين', enName: 'Export leads', sensitive: false },

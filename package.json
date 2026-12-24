@@ -12,6 +12,7 @@
     "build": "npm run build --prefix server && next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:cache": "npm exec --prefix server -- tsx lib/query-cache.test.ts",
     "clean": "next clean"
   },
   "dependencies": {

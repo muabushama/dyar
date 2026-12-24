@@ -30,12 +30,20 @@ export interface CustomerRow {
   email: string | null;
   customerType: string | null;
   source: string | null;
+  campaignId: string | null;
+  campaignCode?: string | null;
+  campaignName?: string | null;
   status: string;
   notes: string | null;
   assignedUserId: string | null;
+  assignedArName?: string | null;
+  assignedEnName?: string | null;
   firstConvertedAt: string | null;
   firstConversionLeadId: string | null;
   createdAt: string;
+  unitCount?: number;
+  leadCount?: number;
+  latestFollowUp?: string | null;
   extraPhones: Array<{ id: string; phone: string; phoneNormalized: string; label: string | null }>;
 }
 
@@ -210,12 +218,20 @@ function mapCustomer(
     email: string | null;
     customer_type: string | null;
     source: string | null;
+    campaign_id?: string | null;
+    campaign_code?: string | null;
+    campaign_name?: string | null;
     status: string;
     notes: string | null;
     assigned_user_id: string | null;
+    assigned_ar_name?: string | null;
+    assigned_en_name?: string | null;
     first_converted_at: string | null;
     first_conversion_lead_id: string | null;
     created_at: string;
+    unit_count?: string | number | null;
+    lead_count?: string | number | null;
+    latest_follow_up?: string | null;
   },
   extra: CustomerRow['extraPhones'] = []
 ): CustomerRow {
@@ -228,14 +244,45 @@ function mapCustomer(
     email: row.email,
     customerType: row.customer_type,
     source: row.source,
+    campaignId: row.campaign_id ?? null,
+    campaignCode: row.campaign_code ?? null,
+    campaignName: row.campaign_name ?? null,
     status: row.status,
     notes: row.notes,
     assignedUserId: row.assigned_user_id,
+    assignedArName: row.assigned_ar_name ?? null,
+    assignedEnName: row.assigned_en_name ?? null,
     firstConvertedAt: row.first_converted_at,
     firstConversionLeadId: row.first_conversion_lead_id,
     createdAt: row.created_at,
+    unitCount: row.unit_count != null ? Number(row.unit_count) : undefined,
+    leadCount: row.lead_count != null ? Number(row.lead_count) : undefined,
+    latestFollowUp: row.latest_follow_up ?? null,
     extraPhones: extra,
   };
+}
+
+export async function assertEligibleCampaign(
+  client: Client,
+  campaignId: string,
+  user: AuthUser
+): Promise<{ id: string; code: string; name: string }> {
+  const access = resolveCrmAccess(user);
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  const af = crmAccessSql(access, 'c.owner_user_id', 2);
+  const row = await client.query<{ id: string; code: string; name: string; status: string; archived_at: string | null }>(
+    `select c.id::text, c.code, c.name, c.status, c.archived_at::text
+     from public.ad_campaigns c
+     where c.id = $1::uuid and ${af.sql}`,
+    [campaignId, ...af.params]
+  );
+  const campaign = row.rows[0];
+  if (!campaign) throw badRequest('Advertising campaign is not available');
+  if (campaign.archived_at) throw badRequest('Advertising campaign is archived');
+  if (['cancelled', 'archived'].includes(campaign.status)) {
+    throw badRequest('Advertising campaign is not eligible');
+  }
+  return campaign;
 }
 
 async function loadExtraPhones(customerIds: string[]) {
@@ -341,8 +388,37 @@ function customerFilters(raw: Record<string, unknown>, access: ReturnType<typeof
     i += 1;
   }
   if (raw.campaignId) {
-    clauses.push(`exists (select 1 from public.leads l where l.customer_id = c.id and l.campaign_id = $${i}::uuid)`);
+    clauses.push(
+      `(c.campaign_id = $${i}::uuid or exists (select 1 from public.leads l where l.customer_id = c.id and l.campaign_id = $${i}::uuid))`
+    );
     params.push(String(raw.campaignId));
+    i += 1;
+  }
+  if (raw.convertedFrom) {
+    clauses.push(`c.first_converted_at >= $${i}::timestamptz`);
+    params.push(String(raw.convertedFrom));
+    i += 1;
+  }
+  if (raw.convertedTo) {
+    clauses.push(`c.first_converted_at < $${i}::timestamptz`);
+    params.push(String(raw.convertedTo));
+    i += 1;
+  }
+  if (raw.unitType) {
+    clauses.push(`exists (select 1 from public.units u where u.customer_id = c.id and u.archived_at is null and u.unit_type = $${i})`);
+    params.push(String(raw.unitType));
+    i += 1;
+  }
+  if (raw.location) {
+    clauses.push(
+      `exists (select 1 from public.units u where u.customer_id = c.id and u.archived_at is null and (u.area_name = $${i} or u.address ilike $${i + 1}))`
+    );
+    params.push(String(raw.location), `%${String(raw.location)}%`);
+    i += 2;
+  }
+  if (raw.leadStatus) {
+    clauses.push(`exists (select 1 from public.leads l where l.customer_id = c.id and l.status = $${i})`);
+    params.push(String(raw.leadStatus));
     i += 1;
   }
   if (raw.createdFrom) {
@@ -389,9 +465,16 @@ export async function listCustomers(
   const sort = CUSTOMER_SORT.includes(page.sort) ? page.sort : 'created_at';
   const rows = await query(
     `select c.id::text, c.code, c.full_name, c.phone, c.phone_normalized, c.email, c.customer_type, c.source,
-            c.status, c.notes, c.assigned_user_id::text, c.first_converted_at::text, c.first_conversion_lead_id::text,
-            c.created_at::text
+            c.campaign_id::text, camp.code as campaign_code, camp.name as campaign_name,
+            c.status, c.notes, c.assigned_user_id::text, au.ar_name as assigned_ar_name, au.en_name as assigned_en_name,
+            c.first_converted_at::text, c.first_conversion_lead_id::text,
+            c.created_at::text,
+            (select count(*) from public.units u where u.customer_id = c.id and u.archived_at is null)::text as unit_count,
+            (select count(*) from public.leads l where l.customer_id = c.id and l.archived_at is null)::text as lead_count,
+            (select max(f.follow_date)::text from public.lead_follow_ups f join public.leads l on l.id = f.lead_id where l.customer_id = c.id) as latest_follow_up
      from public.customers c
+     left join public.ad_campaigns camp on camp.id = c.campaign_id
+     left join public.users au on au.id = c.assigned_user_id
      where ${filters.sql}
      order by c.${sort} ${page.dir}
      limit $${filters.next} offset $${filters.next + 1}`,
@@ -412,9 +495,13 @@ export async function getCustomer(id: string, user: AuthUser = currentUser()): P
   const af = crmAccessSql(access, 'c.assigned_user_id', 2);
   const row = await query(
     `select c.id::text, c.code, c.full_name, c.phone, c.phone_normalized, c.email, c.customer_type, c.source,
-            c.status, c.notes, c.assigned_user_id::text, c.first_converted_at::text, c.first_conversion_lead_id::text,
+            c.campaign_id::text, camp.code as campaign_code, camp.name as campaign_name,
+            c.status, c.notes, c.assigned_user_id::text, au.ar_name as assigned_ar_name, au.en_name as assigned_en_name,
+            c.first_converted_at::text, c.first_conversion_lead_id::text,
             c.created_at::text
      from public.customers c
+     left join public.ad_campaigns camp on camp.id = c.campaign_id
+     left join public.users au on au.id = c.assigned_user_id
      where (c.id::text = $1 or c.code = $1) and ${af.sql}`,
     [id, ...af.params]
   );
@@ -435,6 +522,7 @@ export async function createCustomer(
     email?: string | null;
     customerType?: string | null;
     source?: string | null;
+    campaignId?: string | null;
     notes?: string | null;
     assignedUserId?: string | null;
     acknowledgeDuplicates?: boolean;
@@ -466,13 +554,21 @@ export async function createCustomer(
     }
     const customerType = await resolveLookupCode(client, 'customer_classification', input.customerType, input.customerType || undefined, input.customerType || undefined);
     const source = await resolveLookupCode(client, 'acquisition_source', input.source, input.source || undefined, input.source || undefined);
+    let campaignId: string | null = null;
+    if (source === 'campaign') {
+      if (!input.campaignId) throw badRequest('Advertising campaign is required when the acquisition source is a campaign');
+      const campaign = await assertEligibleCampaign(client, input.campaignId, user);
+      campaignId = campaign.id;
+    } else if (input.campaignId) {
+      throw badRequest('Advertising campaign is only stored when the acquisition source is a campaign');
+    }
     const code = await nextCode(client, 'customers');
     const inserted = await client.query(
       `insert into public.customers (
-         code, full_name, phone, phone_normalized, email, customer_type, source, status, notes,
+         code, full_name, phone, phone_normalized, email, customer_type, source, campaign_id, status, notes,
          assigned_user_id, created_by_user_id
-       ) values ($1,$2,$3,$4,$5,$6,$7,'potential',$8,$9,$10)
-       returning id::text, code, full_name, phone, phone_normalized, email, customer_type, source, status, notes,
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8::uuid,'potential',$9,$10,$11)
+       returning id::text, code, full_name, phone, phone_normalized, email, customer_type, source, campaign_id::text, status, notes,
                  assigned_user_id::text, first_converted_at::text, first_conversion_lead_id::text, created_at::text`,
       [
         code,
@@ -482,6 +578,7 @@ export async function createCustomer(
         input.email?.trim() || null,
         customerType,
         source,
+        campaignId,
         input.notes?.trim() || null,
         assignedUserId,
         user.id,
@@ -526,6 +623,7 @@ export async function updateCustomer(
     email?: string | null;
     customerType?: string | null;
     source?: string | null;
+    campaignId?: string | null;
     notes?: string | null;
     assignedUserId?: string | null;
     status?: string;
@@ -540,7 +638,9 @@ export async function updateCustomer(
       assigned_user_id: string | null;
       status: string;
       phone: string;
-    }>(`select id::text, assigned_user_id::text, status, phone from public.customers where id::text = $1 or code = $1 for update`, [id]);
+      source: string | null;
+      campaign_id: string | null;
+    }>(`select id::text, assigned_user_id::text, status, phone, source, campaign_id::text from public.customers where id::text = $1 or code = $1 for update`, [id]);
     const row = current.rows[0];
     if (!row) throw notFound('Customer', id);
     await assertAssignedVisible(client, user, row.assigned_user_id);
@@ -568,6 +668,16 @@ export async function updateCustomer(
       input.source === undefined
         ? undefined
         : await resolveLookupCode(client, 'acquisition_source', input.source, input.source || undefined, input.source || undefined);
+    const nextSource = source === undefined ? row.source : source;
+    let nextCampaign = row.campaign_id;
+    if (nextSource === 'campaign') {
+      const requested = input.campaignId === undefined ? row.campaign_id : input.campaignId;
+      if (!requested) throw badRequest('Advertising campaign is required when the acquisition source is a campaign');
+      const campaign = await assertEligibleCampaign(client, requested, user);
+      nextCampaign = campaign.id;
+    } else if (input.source !== undefined || input.campaignId !== undefined) {
+      nextCampaign = null;
+    }
     if (input.status && !['potential', 'actual', 'not_converted'].includes(input.status)) {
       throw badRequest('Invalid customer lifecycle status');
     }
@@ -586,6 +696,7 @@ export async function updateCustomer(
          email = coalesce($5, email),
          customer_type = coalesce($6, customer_type),
          source = coalesce($7, source),
+         campaign_id = $11::uuid,
          notes = coalesce($8, notes),
          assigned_user_id = coalesce($9::uuid, assigned_user_id),
          status = coalesce($10, status),
@@ -602,6 +713,7 @@ export async function updateCustomer(
         input.notes === undefined ? null : input.notes,
         nextAssigned,
         input.status ?? null,
+        nextCampaign,
       ]
     );
     if (input.extraPhones) {
@@ -747,6 +859,60 @@ export async function mergeCustomers(
   });
 }
 
+export async function getCustomerProfile(id: string, user: AuthUser = currentUser()) {
+  const customer = await getCustomer(id, user);
+  const [units, leads, projects, followUps, interactions, history] = await Promise.all([
+    query(
+      `select id::text, customer_id::text, address, area_name, unit_type, area_m2::text, finishing_status, requested_work, survey_notes, created_at::text
+       from public.units where customer_id = $1::uuid and archived_at is null order by created_at desc`,
+      [customer.id]
+    ),
+    query(
+      `select l.id::text, l.code, l.ar_name, l.en_name, l.status, l.source, l.campaign_id::text, l.assigned_user_id::text,
+              l.unit_id::text, l.follow_up::text, l.preliminary_project_id::text, l.converted_project_id::text,
+              pre.code as preliminary_project_code, conv.code as converted_project_code, l.created_at::text
+       from public.leads l
+       left join public.projects pre on pre.id = l.preliminary_project_id
+       left join public.projects conv on conv.id = l.converted_project_id
+       where l.customer_id = $1::uuid and l.archived_at is null
+       order by l.created_at desc`,
+      [customer.id]
+    ),
+    query(
+      `select id::text, code, ar_name, en_name, commercial_status, manager_user_id::text, lead_id::text, unit_id::text, created_at::text
+       from public.projects where customer_id = $1::uuid order by created_at desc`,
+      [customer.id]
+    ),
+    query(
+      `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note, l.code as lead_code
+       from public.lead_follow_ups f
+       join public.leads l on l.id = f.lead_id
+       where l.customer_id = $1::uuid
+       order by f.follow_date desc, f.id desc`,
+      [customer.id]
+    ),
+    query(
+      `select id::text, lead_code, channel, notes, occurred_at::text, next_followup_at::text
+       from public.customer_interactions where customer_id = $1::uuid order by occurred_at desc`,
+      [customer.id]
+    ),
+    query(
+      `select id::text, old_status, new_status, reason, occurred_at::text
+       from public.customer_status_history where customer_id = $1::uuid order by occurred_at desc`,
+      [customer.id]
+    ),
+  ]);
+  return {
+    customer,
+    units: units.rows,
+    leads: leads.rows,
+    projects: projects.rows,
+    followUps: followUps.rows,
+    interactions: interactions.rows,
+    lifecycleHistory: history.rows,
+  };
+}
+
 export async function exportCustomersCsv(raw: Record<string, unknown>, user: AuthUser = currentUser()) {
   assertPermission(user, 'customers.export');
   const page = { ...raw, limit: 100, offset: 0 };
@@ -759,11 +925,33 @@ export async function exportCustomersCsv(raw: Record<string, unknown>, user: Aut
     offset += next.items.length;
     if (!next.items.length) break;
   }
-  const header = ['code', 'fullName', 'phone', 'email', 'status', 'customerType', 'source', 'createdAt'];
+  const header = [
+    'code',
+    'fullName',
+    'phone',
+    'email',
+    'status',
+    'customerType',
+    'source',
+    'campaignName',
+    'assigned',
+    'createdAt',
+  ];
   const lines = [header.join(',')];
   for (const item of items) {
     lines.push(
-      [item.code, item.fullName, item.phone, item.email || '', item.status, item.customerType || '', item.source || '', item.createdAt]
+      [
+        item.code,
+        item.fullName,
+        item.phone,
+        item.email || '',
+        item.status,
+        item.customerType || '',
+        item.source || '',
+        item.campaignName || '',
+        item.assignedEnName || item.assignedArName || '',
+        item.createdAt,
+      ]
         .map((value) => `"${String(value).replaceAll('"', '""')}"`)
         .join(',')
     );

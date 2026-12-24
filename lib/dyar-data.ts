@@ -71,6 +71,20 @@ export const MONTHLY_CHART_12M = [
   { ar: 'ديسمبر', en: 'Dec', planned: 16.0, actual: 15.1 },
 ];
 
+export const EMPTY_ERP_STATE: DyarErpState = {
+  approvals: [],
+  projects: [],
+  leads: [],
+  drawingRequests: [],
+  irs: [],
+  staff: [],
+  tasks: [],
+  snags: [],
+  dailyReports: [],
+  materialRequests: [],
+  notifications: [],
+};
+
 export const INITIAL_STATE: DyarErpState = {
   approvals: [
     {

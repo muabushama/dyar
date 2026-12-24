@@ -12,8 +12,10 @@ import {
   ShoppingCart,
   Warehouse,
 } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { ModuleId } from '@/lib/dyar-types';
+import { UnavailableNote } from './gated';
 
 export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
   const {
@@ -24,7 +26,6 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
     fmtDate,
     setActiveModule,
     completeTask,
-    showToast,
   } = useDyar();
 
   if (moduleId === 'tech') {
@@ -110,19 +111,13 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
                       {lang === 'ar' ? 'وحدة' : 'units'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast(
-                        lang === 'ar'
-                          ? `تمت مراجعة ${mr.id} بالمقايسة`
-                          : `${mr.id} verified against BOQ`
-                      )
-                    }
-                    className="px-3 py-1.5 rounded bg-success-container text-on-success-container font-label text-label-sm shrink-0"
-                  >
-                    {lang === 'ar' ? 'اعتماد بالمقايسة' : 'Verify BOQ'}
-                  </button>
+                  <div className="shrink-0 max-w-[11rem]">
+                    <UnavailableNote
+                      lang={lang}
+                      ar="لا واجهة اعتماد مقايسة"
+                      en="No BOQ verify API"
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -201,20 +196,17 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
                         )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={!unlocked}
-                          onClick={() =>
-                            showToast(
-                              lang === 'ar'
-                                ? `تم إصدار إذن صرف للمستخلص المرتبط بـ ${ir.id}`
-                                : `Settlement payment released for ${ir.id}`
-                            )
-                          }
-                          className="px-3 py-1 rounded bg-primary text-on-primary font-label text-label-sm disabled:opacity-40"
-                        >
-                          {lang === 'ar' ? 'صرف المستخلص' : 'Release Payment'}
-                        </button>
+                        {unlocked ? (
+                          <UnavailableNote
+                            lang={lang}
+                            ar="صرف المستخلص غير متاح — لا واجهة مقاولين مالية"
+                            en="Payment release unavailable — no contractor settlement API"
+                          />
+                        ) : (
+                          <Button disabled variant="outline" size="sm">
+                            {lang === 'ar' ? 'مقفل بالجودة' : 'Locked by QC'}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -318,8 +310,8 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
               {lang === 'ar'
-                ? 'بيانات متزامنة مباشرة مع المشاريع النشطة وطلبات الاستلام المعتمدة'
-                : 'Synchronized directly with active projects, purchase orders, and approved IRs'}
+                ? 'لم تُفعَّل واجهات هذا القسم بعد. المشاريع أدناه للقراءة فقط من الحالة المحمّلة.'
+                : 'This module has no API in this phase. Projects below are read-only from loaded state.'}
             </p>
           </div>
         </div>
@@ -331,6 +323,12 @@ export function ErpModuleView({ moduleId }: { moduleId: ModuleId }) {
           {lang === 'ar' ? 'العودة للوحة التنفيذية' : 'Back to Executive Dashboard'}
         </button>
       </div>
+
+      <UnavailableNote
+        lang={lang}
+        ar="لا واجهة مشتريات أو مخازن أو محاسبة أو بوابة عميل في هذه المرحلة"
+        en="No procurement, warehouse, accounting, or client-portal API in this phase"
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {state.projects.slice(0, 3).map((p) => (

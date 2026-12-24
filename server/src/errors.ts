@@ -30,3 +30,7 @@ export function forbidden(message = 'Forbidden'): HttpError {
 export function conflict(message: string, details?: Record<string, unknown>): HttpError {
   return new HttpError(409, 'CONFLICT', message, details);
 }
+
+export function gone(message: string, details?: Record<string, unknown>): HttpError {
+  return new HttpError(410, 'GONE', message, details);
+}

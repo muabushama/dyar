@@ -15,9 +15,13 @@ import { ReportsScreen } from '@/components/screens/reports-screen';
 import { ProjectsScreen } from '@/components/screens/projects-screen';
 import { LoginScreen } from '@/components/screens/login-screen';
 import { AdminScreen } from '@/components/screens/admin-screen';
+import { ModuleSkeleton } from '@/components/screens/module-skeleton';
+import { Button, ErrorState, Page } from '@/components/ui';
+import { moduleNeedsErpState } from '@/lib/erp-state';
 
 function DyarWorkspace() {
-  const { activeModule, setActiveModule, session, login, lang, toggleLang } = useDyar();
+  const { activeModule, setActiveModule, session, login, lang, toggleLang, stateReady, stateError, retryApi } =
+    useDyar();
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
   const [openNewTaskFlag, setOpenNewTaskFlag] = useState(false);
@@ -40,6 +44,48 @@ function DyarWorkspace() {
       setOpenNewProjectFlag(true);
       setActiveModule('projects');
     }
+  };
+
+  const waitingForState = moduleNeedsErpState(activeModule) && !stateReady;
+
+  const renderModule = () => {
+    if (waitingForState) {
+      if (stateError) {
+        return (
+          <Page>
+            <ErrorState message={stateError} />
+            <Button type="button" onClick={retryApi} className="self-start">
+              {lang === 'ar' ? 'إعادة المحاولة' : 'Retry'}
+            </Button>
+          </Page>
+        );
+      }
+      return <ModuleSkeleton />;
+    }
+    if (activeModule === 'overview') return <ExecutiveDashboardScreen />;
+    if (activeModule === 'sales') return <CrmShell />;
+    if (activeModule === 'qc') return <QualityControlScreen />;
+    if (activeModule === 'hr') {
+      return (
+        <HrEngineersScreen
+          initialTaskModal={openNewTaskFlag}
+          onClearModalFlag={() => setOpenNewTaskFlag(false)}
+        />
+      );
+    }
+    if (activeModule === 'field') return <MobileFieldScreen initialTab={mobileInitialTab} />;
+    if (activeModule === 'admin') return <AdminScreen />;
+    if (activeModule === 'settings') return <SettingsScreen />;
+    if (activeModule === 'reports') return <ReportsScreen />;
+    if (activeModule === 'projects') {
+      return (
+        <ProjectsScreen
+          initialCreateOpen={openNewProjectFlag}
+          onClearCreateFlag={() => setOpenNewProjectFlag(false)}
+        />
+      );
+    }
+    return <ErpModuleView moduleId={activeModule} />;
   };
 
   if (!session) {
@@ -74,34 +120,7 @@ function DyarWorkspace() {
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.15 }}
         >
-          {activeModule === 'overview' && <ExecutiveDashboardScreen />}
-          {activeModule === 'sales' && <CrmShell />}
-          {activeModule === 'qc' && <QualityControlScreen />}
-          {activeModule === 'hr' && (
-            <HrEngineersScreen
-              initialTaskModal={openNewTaskFlag}
-              onClearModalFlag={() => setOpenNewTaskFlag(false)}
-            />
-          )}
-          {activeModule === 'field' && <MobileFieldScreen initialTab={mobileInitialTab} />}
-          {activeModule === 'admin' && <AdminScreen />}
-          {activeModule === 'settings' && <SettingsScreen />}
-          {activeModule === 'reports' && <ReportsScreen />}
-          {activeModule === 'projects' && (
-            <ProjectsScreen
-              initialCreateOpen={openNewProjectFlag}
-              onClearCreateFlag={() => setOpenNewProjectFlag(false)}
-            />
-          )}
-          {activeModule !== 'overview' &&
-            activeModule !== 'sales' &&
-            activeModule !== 'qc' &&
-            activeModule !== 'hr' &&
-            activeModule !== 'field' &&
-            activeModule !== 'settings' &&
-            activeModule !== 'admin' &&
-            activeModule !== 'reports' &&
-            activeModule !== 'projects' && <ErpModuleView moduleId={activeModule} />}
+          {renderModule()}
         </motion.div>
       </AnimatePresence>
     </DyarShell>

@@ -272,13 +272,14 @@ try {
   assert.ok(projectB);
   fixture.projectCodes.push(projectB.id);
   await trackProjectNotifications(projectB.id);
-  const persistedB = await query<{ contract: string; cost: string; profit: string }>(
-    `select contract::text as contract, cost::text as cost, profit::text as profit from public.projects where code = $1`,
+  const persistedB = await query<{ contract: string; cost: string; profit: string | null; commercial_status: string }>(
+    `select contract::text as contract, cost::text as cost, profit::text as profit, commercial_status from public.projects where code = $1`,
     [projectB.id]
   );
   assert.equal(persistedB.rows[0]?.contract, '123456789.12');
   assert.equal(persistedB.rows[0]?.cost, '100.50');
-  assert.equal(persistedB.rows[0]?.profit, '123456688.62');
+  assert.equal(persistedB.rows[0]?.profit, null);
+  assert.equal(persistedB.rows[0]?.commercial_status, 'preliminary');
   record('financial-decimal-precision');
 
   const projectARow = await query<{ uid: string; id: string }>(

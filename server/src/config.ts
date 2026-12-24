@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseTrustProxy } from './http/client-ip.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SERVER_ENV_PATH = path.resolve(here, '../.env');
@@ -23,6 +24,7 @@ function apiPort(): number {
 export const config = {
   port: apiPort(),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:3001',
+  trustProxy: parseTrustProxy(process.env.DYAR_TRUST_PROXY),
   databaseMigrationUrl: optional('DATABASE_MIGRATION_URL') || optional('DATABASE_URL'),
   databaseRuntimeUrl: optional('DATABASE_RUNTIME_URL'),
   runtimePassword: optional('DYAR_RUNTIME_PASSWORD'),

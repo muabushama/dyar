@@ -1,151 +1,150 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  DatabaseBackup,
-  Download,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  UserPlus,
-  RotateCcw,
-} from 'lucide-react';
+  Button,
+  Cluster,
+  DataTable,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Page,
+  Section,
+  Stack,
+  Skeleton,
+  Surface,
+  TextField,
+} from '@/components/ui';
+import { dyarRequest } from '@/lib/dyar-api';
 import { useDyar } from '@/lib/dyar-context';
-import { ALL_MODULE_IDS, NAV_MODULES, ROLES, defaultModulesForRole } from '@/lib/dyar-data';
-import { DyarBackup, ModuleId, RoleId } from '@/lib/dyar-types';
+import { DyarBackup } from '@/lib/dyar-types';
+import { later, tFor } from './crm/crm-ui';
 
-const EMPTY_FORM = {
-  username: '',
-  password: '',
-  arName: '',
-  enName: '',
-  email: '',
-  phone: '',
-  role: 'sales_mgr' as RoleId,
-  modules: defaultModulesForRole('sales_mgr'),
-  initialsAr: '',
-  initialsEn: '',
-};
+interface AdminUserRow {
+  id: string;
+  username: string;
+  ar_name: string;
+  en_name: string;
+  email: string | null;
+  phone?: string | null;
+  is_active: boolean;
+  is_root: boolean;
+  roles: Array<{ id: string; code: string; arName: string; enName: string }>;
+}
 
 export function SettingsScreen() {
   const {
     lang,
-    accounts,
-    activeAccount,
-    createAccount,
-    updateAccount,
-    deleteAccount,
+    session,
+    hasPermission,
+    setActiveModule,
     exportBackup,
     importBackup,
     wipeOperationalData,
     resetDemoData,
+    logout,
     showToast,
   } = useDyar();
+  const t = tFor(lang);
 
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const importRef = useRef<HTMLInputElement>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({ username: '', arName: '', enName: '', email: '', phone: '' });
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', nextPassword: '' });
 
-  const canManage = Boolean(
-    activeAccount &&
-      (activeAccount.role === 'ceo' ||
-        activeAccount.role === 'superadmin' ||
-        activeAccount.modules.includes('settings'))
-  );
+  const canUsers = hasPermission('users.read');
+  const canCreate = hasPermission('users.create');
+  const canUpdate = hasPermission('users.update') || hasPermission('users.deactivate');
+  const canBackup = hasPermission('backups.export');
+  const canRestore = hasPermission('backups.restore');
+  const canReset = hasPermission('demo.reset');
 
-  const roleLabel = (role: RoleId) => {
-    const found = ROLES.find((item) => item.id === role);
-    return found ? (lang === 'ar' ? found.ar : found.en) : role;
-  };
-
-  const moduleLabel = (id: ModuleId) => {
-    const found = NAV_MODULES.find((item) => item.id === id);
-    return found ? (lang === 'ar' ? found.ar : found.en) : id;
-  };
-
-  const setRoleAndModules = (role: RoleId) => {
-    setForm((prev) => ({ ...prev, role, modules: defaultModulesForRole(role) }));
-  };
-
-  const toggleModule = (id: ModuleId) => {
-    setForm((prev) => ({
-      ...prev,
-      modules: prev.modules.includes(id)
-        ? prev.modules.filter((moduleId) => moduleId !== id)
-        : [...prev.modules, id],
-    }));
-  };
-
-  const startEdit = (id: string) => {
-    const account = accounts.find((item) => item.id === id);
-    if (!account) return;
-    setEditingId(id);
-    setForm({
-      username: account.username,
-      password: '',
-      arName: account.arName,
-      enName: account.enName,
-      email: account.email,
-      phone: account.phone,
-      role: account.role,
-      modules: account.modules.length ? account.modules : defaultModulesForRole(account.role),
-      initialsAr: account.initialsAr,
-      initialsEn: account.initialsEn,
-    });
-  };
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-  };
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!form.username.trim() || !form.arName.trim() || !form.enName.trim()) {
-      showToast(lang === 'ar' ? 'أكمل بيانات الحساب الأساسية' : 'Fill in the required account fields');
+  const loadUsers = useCallback(async () => {
+    if (!canUsers) {
+      setUsers([]);
+      setUsersLoading(false);
       return;
     }
-    if (!editingId && form.password.length < 6) {
-      showToast(lang === 'ar' ? 'كلمة المرور يجب ألا تقل عن 6 أحرف' : 'Password must be at least 6 characters');
-      return;
+    setLoadError(null);
+    setUsersLoading(true);
+    try {
+      setUsers(await dyarRequest<AdminUserRow[]>('/api/admin/users'));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('تعذر تحميل المستخدمين', 'Unable to load users');
+      setLoadError(message);
+    } finally {
+      setUsersLoading(false);
     }
-    if (form.modules.length === 0) {
-      showToast(lang === 'ar' ? 'حدد صلاحية قسم واحدة على الأقل' : 'Select at least one module permission');
-      return;
-    }
+  }, [canUsers, t]);
 
-    if (editingId) {
-      const payload: Record<string, unknown> = {
-        username: form.username.trim(),
-        arName: form.arName.trim(),
-        enName: form.enName.trim(),
-        email: form.email.trim(),
-        phone: form.phone.trim(),
-        role: form.role,
-        modules: form.modules,
-        initialsAr: form.initialsAr.trim(),
-        initialsEn: form.initialsEn.trim(),
-      };
-      if (form.password.length >= 6) {
-        payload.password = form.password;
-      }
-      updateAccount(editingId, payload);
-    } else {
-      createAccount({
-        username: form.username.trim(),
-        password: form.password,
-        arName: form.arName.trim(),
-        enName: form.enName.trim(),
-        email: form.email.trim() || undefined,
-        phone: form.phone.trim() || undefined,
-        role: form.role,
-        modules: form.modules,
-        initialsAr: form.initialsAr.trim() || undefined,
-        initialsEn: form.initialsEn.trim() || undefined,
+  useEffect(() => later(() => void loadUsers()), [loadUsers]);
+
+  const handlePassword = async () => {
+    if (passwordForm.nextPassword.length < 12) {
+      showToast(t('كلمة المرور الجديدة يجب ألا تقل عن 12 حرفاً', 'New password must be at least 12 characters'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await dyarRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(passwordForm),
       });
+      showToast(t('تم تغيير كلمة المرور. سجّل الدخول مجدداً.', 'Password changed. Sign in again.'));
+      setPasswordForm({ currentPassword: '', nextPassword: '' });
+      await logout();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : t('تعذر التغيير', 'Change failed'));
+    } finally {
+      setBusy(false);
     }
-    resetForm();
+  };
+
+  const handleCreate = async () => {
+    if (!createForm.username.trim() || !createForm.arName.trim() || !createForm.enName.trim()) {
+      showToast(t('الاسم واسم المستخدم مطلوبان', 'Username and names are required'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await dyarRequest('/api/admin/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: createForm.username.trim(),
+          arName: createForm.arName.trim(),
+          enName: createForm.enName.trim(),
+          email: createForm.email.trim() || undefined,
+          phone: createForm.phone.trim() || undefined,
+        }),
+      });
+      showToast(t('تم إنشاء المستخدم. الأدوار تُدار من شاشة الصلاحيات.', 'User created. Roles are managed in Admin.'));
+      setCreateForm({ username: '', arName: '', enName: '', email: '', phone: '' });
+      setCreateOpen(false);
+      await loadUsers();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : t('تعذر الحفظ', 'Save failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleActive = async (user: AdminUserRow) => {
+    setBusy(true);
+    try {
+      await dyarRequest(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !user.is_active }),
+      });
+      showToast(t('تم تحديث الحالة', 'Status updated'));
+      await loadUsers();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : t('تعذر التحديث', 'Update failed'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleExport = async () => {
@@ -159,9 +158,9 @@ export function SettingsScreen() {
       link.download = `dyar-backup-${backup.exportedAt.slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
-      showToast(lang === 'ar' ? 'تم تنزيل النسخة الاحتياطية' : 'Backup file downloaded');
+      showToast(t('تم تنزيل النسخة الاحتياطية', 'Backup file downloaded'));
     } catch {
-      showToast(lang === 'ar' ? 'تعذر تصدير النسخة الاحتياطية' : 'Could not export backup');
+      showToast(t('تعذر تصدير النسخة الاحتياطية', 'Could not export backup'));
     } finally {
       setBusy(false);
     }
@@ -172,476 +171,248 @@ export function SettingsScreen() {
     event.target.value = '';
     if (!file) return;
     const confirmed = window.confirm(
-      lang === 'ar'
-        ? 'سيتم استبدال البيانات التشغيلية الحالية بالنسخة الاحتياطية. هل تريد المتابعة؟'
-        : 'Current operational data will be replaced by this backup. Continue?'
+      t(
+        'سيتم استبدال البيانات التشغيلية الحالية بالنسخة الاحتياطية. هل تريد المتابعة؟',
+        'Current operational data will be replaced by this backup. Continue?'
+      )
     );
     if (!confirmed) return;
     try {
       const parsed = JSON.parse(await file.text()) as DyarBackup;
-      if (parsed.version !== 1 || !parsed.state) {
-        throw new Error('invalid');
-      }
+      if (parsed.version !== 1 || !parsed.state) throw new Error('invalid');
       importBackup(parsed);
     } catch {
-      showToast(lang === 'ar' ? 'ملف النسخة الاحتياطية غير صالح' : 'Invalid backup file');
+      showToast(t('ملف النسخة الاحتياطية غير صالح', 'Invalid backup file'));
     }
   };
 
-  const handleWipe = () => {
-    const confirmed = window.confirm(
-      lang === 'ar'
-        ? 'سيتم مسح كل البيانات التشغيلية مع الإبقاء على الحسابات. لا يمكن التراجع. هل تريد المتابعة؟'
-        : 'This will wipe all operational data and keep accounts. This cannot be undone. Continue?'
-    );
-    if (confirmed) wipeOperationalData();
-  };
-
-  const handleResetDemo = () => {
-    const confirmed = window.confirm(
-      lang === 'ar'
-        ? 'ستُعاد البيانات التجريبية الافتراضية. هل تريد المتابعة؟'
-        : 'Default demo data will be restored. Continue?'
-    );
-    if (confirmed) resetDemoData();
-  };
-
-  const adminCount = useMemo(
-    () => accounts.filter((account) => account.isActive && (account.role === 'ceo' || account.role === 'superadmin')).length,
-    [accounts]
-  );
-
-  if (!canManage) {
-    return (
-      <div className="max-w-xl bg-surface border border-outline-variant rounded-md p-6">
-        <h1 className="font-headline text-headline-lg text-primary">
-          {lang === 'ar' ? 'الإعدادات' : 'Settings'}
-        </h1>
-        <p className="font-body text-body-md text-on-surface-variant mt-2">
-          {lang === 'ar'
-            ? 'هذه الصفحة متاحة فقط للحسابات التي تملك صلاحية الإعدادات.'
-            : 'This page is available only to accounts with Settings permission.'}
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-6">
-      <section>
+    <Page>
+      <Stack gap="sm">
         <h1 className="font-headline text-headline-lg text-primary">
-          {lang === 'ar' ? 'إعدادات النظام والحسابات' : 'System Settings & Accounts'}
+          {t('إعدادات النظام', 'System Settings')}
         </h1>
         <p className="font-body text-body-md text-on-surface-variant">
-          {lang === 'ar'
-            ? 'النسخ الاحتياطي، مسح البيانات، واستيراد نسخة سابقة، مع إنشاء الحسابات وتحديد صلاحيات الأقسام بالكامل'
-            : 'Backup, wipe, and restore data, and create accounts with full module permissions'}
+          {t(
+            'الملف الشخصي من الجلسة الحالية. إدارة المستخدمين عبر واجهات الإدارة، وليس الحسابات التجريبية القديمة.',
+            'Profile comes from the current session. Users are managed through admin APIs, not legacy accounts.'
+          )}
         </p>
-      </section>
+      </Stack>
+
+      <Section title={t('المستخدم الحالي', 'Current user')}>
+          {session ? (
+            <Stack gap="sm">
+              <p className="font-label text-label-lg text-primary">
+                {lang === 'ar' ? session.arName : session.enName}
+              </p>
+              <p className="font-mono text-mono-sm text-on-surface-variant">{session.username}</p>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                {(session.roles || []).map((role) => (lang === 'ar' ? role.arName : role.enName)).join(' · ') ||
+                  t('بدون دور', 'No role')}
+              </p>
+              <Cluster>
+                <TextField
+                  type="password"
+                  label={t('كلمة المرور الحالية', 'Current password')}
+                  value={passwordForm.currentPassword}
+                  onChange={(event) =>
+                    setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))
+                  }
+                />
+                <TextField
+                  type="password"
+                  label={t('كلمة المرور الجديدة', 'New password')}
+                  value={passwordForm.nextPassword}
+                  onChange={(event) =>
+                    setPasswordForm((prev) => ({ ...prev, nextPassword: event.target.value }))
+                  }
+                />
+                <Button variant="accent" disabled={busy} onClick={() => void handlePassword()}>
+                  {t('تغيير كلمة المرور', 'Change password')}
+                </Button>
+              </Cluster>
+            </Stack>
+          ) : (
+            <ErrorState message={t('لا توجد جلسة نشطة', 'No active session')} />
+          )}
+        </Section>
 
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <article className="bg-surface border border-outline-variant rounded-md p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <Download className="w-4.5 h-4.5 text-accent" />
-            <h2 className="font-headline text-title-md">
-              {lang === 'ar' ? 'نسخ احتياطي' : 'Backup'}
-            </h2>
-          </div>
-          <p className="font-body text-body-sm text-on-surface-variant flex-1">
-            {lang === 'ar'
-              ? 'تنزيل ملف JSON يشمل البيانات التشغيلية والحسابات'
-              : 'Download a JSON file with operational data and accounts'}
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleExport()}
-            className="px-3 py-2 rounded bg-primary text-on-primary font-label text-label-md"
-          >
-            {lang === 'ar' ? 'تنزيل النسخة الاحتياطية' : 'Download Backup'}
-          </button>
-        </article>
-
-        <article className="bg-surface border border-outline-variant rounded-md p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <Upload className="w-4.5 h-4.5 text-accent" />
-            <h2 className="font-headline text-title-md">
-              {lang === 'ar' ? 'استيراد نسخة احتياطية' : 'Import Backup'}
-            </h2>
-          </div>
-          <p className="font-body text-body-sm text-on-surface-variant flex-1">
-            {lang === 'ar'
-              ? 'استبدال البيانات الحالية بملف نسخة احتياطية سابق'
-              : 'Replace current data with a previous backup file'}
-          </p>
-          <input
-            ref={importRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(event) => void handleImportFile(event)}
-          />
-          <button
-            type="button"
-            onClick={() => importRef.current?.click()}
-            className="px-3 py-2 rounded border border-outline-variant bg-surface hover:bg-surface-container font-label text-label-md text-primary"
-          >
-            {lang === 'ar' ? 'اختيار ملف واستيراد' : 'Choose File & Import'}
-          </button>
-        </article>
-
-        <article className="bg-surface border border-outline-variant rounded-md p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <Trash2 className="w-4.5 h-4.5 text-danger" />
-            <h2 className="font-headline text-title-md">
-              {lang === 'ar' ? 'مسح البيانات' : 'Wipe Data'}
-            </h2>
-          </div>
-          <p className="font-body text-body-sm text-on-surface-variant flex-1">
-            {lang === 'ar'
-              ? 'حذف المشاريع والعملاء وطلبات الاستلام مع الإبقاء على الحسابات'
-              : 'Delete projects, leads, and IRs while keeping user accounts'}
-          </p>
-          <button
-            type="button"
-            onClick={handleWipe}
-            className="px-3 py-2 rounded bg-danger text-on-danger font-label text-label-md"
-          >
-            {lang === 'ar' ? 'مسح البيانات التشغيلية' : 'Wipe Operational Data'}
-          </button>
-        </article>
-
-        <article className="bg-surface border border-outline-variant rounded-md p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <RotateCcw className="w-4.5 h-4.5 text-accent" />
-            <h2 className="font-headline text-title-md">
-              {lang === 'ar' ? 'استعادة البيانات التجريبية' : 'Restore Demo Data'}
-            </h2>
-          </div>
-          <p className="font-body text-body-sm text-on-surface-variant flex-1">
-            {lang === 'ar'
-              ? 'إعادة ضبط النظام إلى بيانات ديار التجريبية الافتراضية'
-              : 'Reset the system back to DYAR default demo records'}
-          </p>
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="px-3 py-2 rounded border border-outline-variant bg-surface hover:bg-surface-container font-label text-label-md text-primary"
-          >
-            {lang === 'ar' ? 'استعادة البيانات الافتراضية' : 'Restore Defaults'}
-          </button>
-        </article>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-headline text-title-md text-primary">{t('نسخ احتياطي', 'Backup')}</h2>
+          {canBackup ? (
+            <Button disabled={busy} onClick={() => void handleExport()}>
+              {t('تنزيل النسخة الاحتياطية', 'Download Backup')}
+            </Button>
+          ) : (
+            <EmptyState message={t('غير متاح — يحتاج صلاحية تصدير النسخ', 'Unavailable — backups.export required')} />
+          )}
+        </Surface>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-headline text-title-md text-primary">{t('استيراد نسخة', 'Import backup')}</h2>
+          {canRestore ? (
+            <label className="font-label text-label-md text-primary">
+              <input type="file" accept="application/json,.json" onChange={(event) => void handleImportFile(event)} />
+            </label>
+          ) : (
+            <EmptyState message={t('غير متاح — يحتاج صلاحية الاستعادة', 'Unavailable — backups.restore required')} />
+          )}
+        </Surface>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-headline text-title-md text-primary">{t('مسح البيانات', 'Wipe data')}</h2>
+          {canRestore ? (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    t(
+                      'سيتم مسح البيانات التشغيلية. لا يمكن التراجع. هل تريد المتابعة؟',
+                      'This will wipe operational data. This cannot be undone. Continue?'
+                    )
+                  )
+                ) {
+                  wipeOperationalData();
+                }
+              }}
+            >
+              {t('مسح البيانات التشغيلية', 'Wipe Operational Data')}
+            </Button>
+          ) : (
+            <EmptyState message={t('غير متاح — يحتاج صلاحية الاستعادة', 'Unavailable — backups.restore required')} />
+          )}
+        </Surface>
+        <Surface className="flex flex-col gap-3">
+          <h2 className="font-headline text-title-md text-primary">{t('استعادة تجريبية', 'Restore demo')}</h2>
+          {canReset ? (
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (window.confirm(t('ستُعاد البيانات التجريبية. هل تريد المتابعة؟', 'Default demo data will be restored. Continue?'))) {
+                  resetDemoData();
+                }
+              }}
+            >
+              {t('استعادة البيانات الافتراضية', 'Restore Defaults')}
+            </Button>
+          ) : (
+            <EmptyState message={t('غير متاح — يحتاج صلاحية إعادة الضبط', 'Unavailable — demo.reset required')} />
+          )}
+        </Surface>
       </section>
 
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <form
-          onSubmit={handleSubmit}
-          className="xl:col-span-5 bg-surface border border-outline-variant rounded-md p-5 flex flex-col gap-4"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-outline-variant pb-3">
-            <h2 className="font-headline text-title-lg text-primary flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-accent" />
-              <span>
-                {editingId
-                  ? lang === 'ar'
-                    ? 'تعديل الحساب'
-                    : 'Edit Account'
-                  : lang === 'ar'
-                    ? 'إنشاء حساب جديد'
-                    : 'Create New Account'}
-              </span>
-            </h2>
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="text-label-sm font-label text-accent hover:underline"
-              >
-                {lang === 'ar' ? 'حساب جديد' : 'New account'}
-              </button>
+      <Section
+        title={t('المستخدمون', 'Users')}
+        actions={
+          <Cluster>
+            {canCreate && (
+              <Button variant="accent" onClick={() => setCreateOpen(true)}>
+                {t('مستخدم جديد', 'New user')}
+              </Button>
             )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'اسم المستخدم' : 'Username'}
-              </span>
-              <input
-                required
-                value={form.username}
-                onChange={(event) => setForm((prev) => ({ ...prev, username: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {editingId
-                  ? lang === 'ar'
-                    ? 'كلمة مرور جديدة (اختياري)'
-                    : 'New password (optional)'
-                  : lang === 'ar'
-                    ? 'كلمة المرور'
-                    : 'Password'}
-              </span>
-              <input
-                type="password"
-                required={!editingId}
-                value={form.password}
-                onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'الاسم بالعربية' : 'Arabic name'}
-              </span>
-              <input
-                required
-                value={form.arName}
-                onChange={(event) => setForm((prev) => ({ ...prev, arName: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'الاسم بالإنجليزية' : 'English name'}
-              </span>
-              <input
-                required
-                value={form.enName}
-                onChange={(event) => setForm((prev) => ({ ...prev, enName: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'البريد' : 'Email'}
-              </span>
-              <input
-                value={form.email}
-                onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'الهاتف' : 'Phone'}
-              </span>
-              <input
-                value={form.phone}
-                onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              />
-            </label>
-            <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="font-label text-label-sm text-on-surface-variant">
-                {lang === 'ar' ? 'الدور الوظيفي' : 'Role'}
-              </span>
-              <select
-                value={form.role}
-                onChange={(event) => setRoleAndModules(event.target.value as RoleId)}
-                className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm focus:border-accent focus:outline-none"
-              >
-                {ROLES.map((role) => (
-                  <option key={role.id} value={role.id}>
-                    {lang === 'ar' ? role.ar : role.en} — {lang === 'ar' ? role.scopeAr : role.scopeEn}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
+            <Button variant="outline" onClick={() => setActiveModule('admin')}>
+              {t('الأدوار والصلاحيات', 'Roles & permissions')}
+            </Button>
+          </Cluster>
+        }
+      >
+        {!canUsers ? (
+          <EmptyState
+            message={t(
+              'غير متاح — يحتاج users.read. إدارة الأدوار من شاشة المستخدمين والصلاحيات.',
+              'Unavailable — users.read required. Manage roles from Users & Permissions.'
+            )}
+          />
+        ) : loadError ? (
+          <ErrorState message={loadError} />
+        ) : usersLoading ? (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-label-md text-primary flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-accent" />
-                {lang === 'ar' ? 'صلاحيات الأقسام' : 'Module Permissions'}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, modules: [...ALL_MODULE_IDS] }))}
-                  className="text-label-sm font-label text-accent hover:underline"
-                >
-                  {lang === 'ar' ? 'تحديد الكل' : 'Select all'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, modules: defaultModulesForRole(prev.role) }))}
-                  className="text-label-sm font-label text-accent hover:underline"
-                >
-                  {lang === 'ar' ? 'صلاحيات الدور' : 'Role defaults'}
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {NAV_MODULES.map((module) => {
-                const checked = form.modules.includes(module.id);
-                return (
-                  <label
-                    key={module.id}
-                    className={`flex items-center gap-2 rounded border px-2.5 py-2 cursor-pointer ${
-                      checked
-                        ? 'border-accent bg-accent-container/40'
-                        : 'border-outline-variant bg-surface-subtle'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleModule(module.id)}
-                    />
-                    <span className="font-label text-label-sm text-on-surface">
-                      {lang === 'ar' ? module.ar : module.en}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-2/3" />
           </div>
+        ) : (
+          <DataTable
+            empty={t('لا يوجد مستخدمون', 'No users')}
+            rowKey={(user) => user.id}
+            rows={users}
+            columns={[
+              {
+                key: 'name',
+                header: t('الاسم', 'Name'),
+                render: (user) => (lang === 'ar' ? user.ar_name : user.en_name),
+              },
+              { key: 'username', header: t('اسم المستخدم', 'Username') },
+              {
+                key: 'roles',
+                header: t('الأدوار', 'Roles'),
+                render: (user) =>
+                  (user.roles || []).map((role) => (lang === 'ar' ? role.arName : role.enName)).join(' · ') || '—',
+              },
+              {
+                key: 'status',
+                header: t('الحالة', 'Status'),
+                render: (user) => (user.is_active ? t('نشط', 'Active') : t('موقوف', 'Inactive')),
+              },
+              {
+                key: 'actions',
+                header: t('إجراء', 'Action'),
+                render: (user) =>
+                  canUpdate ? (
+                    <Button size="sm" variant="outline" disabled={busy || user.is_root} onClick={() => void toggleActive(user)}>
+                      {user.is_active ? t('إيقاف', 'Disable') : t('تفعيل', 'Enable')}
+                    </Button>
+                  ) : (
+                    '—'
+                  ),
+              },
+            ]}
+          />
+        )}
+      </Section>
 
-          <button
-            type="submit"
-            className="px-4 py-2.5 rounded bg-accent text-on-accent font-label text-label-md"
-          >
-            {editingId
-              ? lang === 'ar'
-                ? 'حفظ تعديلات الحساب'
-                : 'Save Account Changes'
-              : lang === 'ar'
-                ? 'إنشاء الحساب'
-                : 'Create Account'}
-          </button>
-        </form>
-
-        <div className="xl:col-span-7 bg-surface border border-outline-variant rounded-md overflow-hidden">
-          <header className="p-4 border-b border-outline-variant flex items-center justify-between">
-            <h2 className="font-headline text-title-lg text-primary flex items-center gap-2">
-              <DatabaseBackup className="w-5 h-5 text-accent" />
-              <span>{lang === 'ar' ? 'الحسابات الحالية' : 'Current Accounts'}</span>
-            </h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm tabular-nums">
-              {accounts.length}
-            </span>
-          </header>
-          <div className="overflow-x-auto">
-            <table className="w-full text-start border-collapse">
-              <thead className="bg-surface-container-low border-b border-outline-variant">
-                <tr>
-                  {(lang === 'ar'
-                    ? ['الحساب', 'الدور', 'الأقسام', 'الحالة', 'إجراءات']
-                    : ['Account', 'Role', 'Modules', 'Status', 'Actions']
-                  ).map((col) => (
-                    <th
-                      key={col}
-                      className="px-4 py-3 text-start font-label text-label-md text-on-surface-variant whitespace-nowrap"
-                    >
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {accounts.map((account) => {
-                  const isLastAdmin =
-                    (account.role === 'ceo' || account.role === 'superadmin') && adminCount <= 1;
-                  return (
-                    <tr key={account.id} className="align-top">
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col">
-                          <span className="font-label text-label-md text-primary">
-                            {lang === 'ar' ? account.arName : account.enName}
-                          </span>
-                          <span className="font-mono text-mono-sm text-on-surface-variant">
-                            {account.username}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-body text-body-sm text-on-surface">
-                        {roleLabel(account.role)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {account.modules.slice(0, 4).map((moduleId) => (
-                            <span
-                              key={moduleId}
-                              className="px-2 py-0.5 rounded-full bg-surface-container-low font-label text-label-sm text-on-surface-variant"
-                            >
-                              {moduleLabel(moduleId)}
-                            </span>
-                          ))}
-                          {account.modules.length > 4 && (
-                            <span className="font-label text-label-sm text-on-surface-variant">
-                              +{account.modules.length - 4}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-label text-label-sm ${
-                            account.isActive
-                              ? 'bg-success-container text-on-success-container'
-                              : 'bg-danger-container text-on-danger-container'
-                          }`}
-                        >
-                          {account.isActive
-                            ? lang === 'ar'
-                              ? 'نشط'
-                              : 'Active'
-                            : lang === 'ar'
-                              ? 'موقوف'
-                              : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(account.id)}
-                            className="px-2.5 py-1 rounded border border-outline-variant font-label text-label-sm text-primary"
-                          >
-                            {lang === 'ar' ? 'تعديل' : 'Edit'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateAccount(account.id, { isActive: !account.isActive })
-                            }
-                            className="px-2.5 py-1 rounded border border-outline-variant font-label text-label-sm text-primary"
-                          >
-                            {account.isActive
-                              ? lang === 'ar'
-                                ? 'إيقاف'
-                                : 'Disable'
-                              : lang === 'ar'
-                                ? 'تفعيل'
-                                : 'Enable'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isLastAdmin}
-                            onClick={() => {
-                              const confirmed = window.confirm(
-                                lang === 'ar' ? 'حذف هذا الحساب نهائياً؟' : 'Permanently delete this account?'
-                              );
-                              if (confirmed) deleteAccount(account.id);
-                            }}
-                            className="px-2.5 py-1 rounded border border-danger text-danger font-label text-label-sm disabled:opacity-40"
-                          >
-                            {lang === 'ar' ? 'حذف' : 'Delete'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </div>
+      <Dialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={t('إنشاء مستخدم', 'Create user')}
+      >
+        <Stack>
+          <TextField
+            label={t('اسم المستخدم', 'Username')}
+            value={createForm.username}
+            onChange={(event) => setCreateForm((prev) => ({ ...prev, username: event.target.value }))}
+          />
+          <TextField
+            label={t('الاسم بالعربية', 'Arabic name')}
+            value={createForm.arName}
+            onChange={(event) => setCreateForm((prev) => ({ ...prev, arName: event.target.value }))}
+          />
+          <TextField
+            label={t('الاسم بالإنجليزية', 'English name')}
+            value={createForm.enName}
+            onChange={(event) => setCreateForm((prev) => ({ ...prev, enName: event.target.value }))}
+          />
+          <TextField
+            label={t('البريد', 'Email')}
+            value={createForm.email}
+            onChange={(event) => setCreateForm((prev) => ({ ...prev, email: event.target.value }))}
+          />
+          <TextField
+            label={t('الهاتف', 'Phone')}
+            value={createForm.phone}
+            onChange={(event) => setCreateForm((prev) => ({ ...prev, phone: event.target.value }))}
+          />
+          <Cluster className="justify-end">
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              {t('إلغاء', 'Cancel')}
+            </Button>
+            <Button variant="accent" disabled={busy} onClick={() => void handleCreate()}>
+              {t('إنشاء', 'Create')}
+            </Button>
+          </Cluster>
+        </Stack>
+      </Dialog>
+    </Page>
   );
 }

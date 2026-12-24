@@ -1,0 +1,133 @@
+const DEFAULT_TTL_MS = 30_000;
+const LOOKUP_TTL_MS = 5 * 60_000;
+
+type CacheEntry = { value: unknown; at: number; identity: string; generation: number };
+
+const store = new Map<string, CacheEntry>();
+const inflight = new Map<string, Promise<unknown>>();
+
+let cacheIdentity = 'anonymous';
+let cacheGeneration = 0;
+
+const LOOKUP_PATHS = new Set([
+  '/api/crm/lookups',
+  '/api/crm/users/assignees',
+  '/api/admin/permissions',
+  '/api/admin/roles',
+  '/api/admin/departments',
+]);
+
+export function setQueryCacheIdentity(identity: string | null): void {
+  const next = identity && identity.trim() ? identity.trim() : 'anonymous';
+  if (next === cacheIdentity) return;
+  cacheIdentity = next;
+  cacheGeneration += 1;
+  store.clear();
+  inflight.clear();
+}
+
+export function queryCacheIdentity(): string {
+  return cacheIdentity;
+}
+
+export function ttlMsFor(path: string): number {
+  const base = path.split('?')[0];
+  return LOOKUP_PATHS.has(base) ? LOOKUP_TTL_MS : DEFAULT_TTL_MS;
+}
+
+export function shouldCacheGet(path: string): boolean {
+  const base = path.split('?')[0];
+  if (base === '/api/state' || base.startsWith('/api/state/')) return false;
+  if (base.startsWith('/api/auth/')) return false;
+  if (base.startsWith('/api/backup')) return false;
+  return base.startsWith('/api/');
+}
+
+export function cacheFamily(path: string): string {
+  const segs = path.split('?')[0].split('/').filter(Boolean);
+  if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
+  return path.split('?')[0];
+}
+
+function scopedKey(key: string): string {
+  return `${cacheIdentity}::${key}`;
+}
+
+export function peekQueryCache<T>(key: string): { value: T; at: number } | undefined {
+  const entry = store.get(scopedKey(key));
+  if (!entry || entry.identity !== cacheIdentity) return undefined;
+  return { value: entry.value as T, at: entry.at };
+}
+
+export function setQueryCache(key: string, value: unknown, at = Date.now()): void {
+  store.set(scopedKey(key), { value, at, identity: cacheIdentity, generation: cacheGeneration });
+}
+
+export function invalidateQueryCache(match?: string): number {
+  if (!match) {
+    const size = store.size;
+    store.clear();
+    inflight.clear();
+    cacheGeneration += 1;
+    return size;
+  }
+  let removed = 0;
+  for (const key of [...store.keys()]) {
+    const raw = key.includes('::') ? key.slice(key.indexOf('::') + 2) : key;
+    if (raw === match || raw.startsWith(match) || key.startsWith(match)) {
+      store.delete(key);
+      removed += 1;
+    }
+  }
+  for (const key of [...inflight.keys()]) {
+    const raw = key.includes('::') ? key.slice(key.indexOf('::') + 2) : key;
+    if (raw === match || raw.startsWith(match) || key.startsWith(match)) {
+      inflight.delete(key);
+    }
+  }
+  return removed;
+}
+
+export function invalidateMutationFamily(path: string): void {
+  invalidateQueryCache(cacheFamily(path));
+}
+
+export async function withQueryCache<T>(
+  key: string,
+  loader: () => Promise<T>,
+  options: { ttlMs?: number } = {}
+): Promise<T> {
+  const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
+  const now = Date.now();
+  const identity = cacheIdentity;
+  const generation = cacheGeneration;
+  const fullKey = scopedKey(key);
+  const hit = store.get(fullKey);
+  if (hit && hit.identity === identity && hit.generation === generation && now - hit.at < ttlMs) {
+    return hit.value as T;
+  }
+  const pending = inflight.get(fullKey);
+  if (pending) {
+    return pending as Promise<T>;
+  }
+  const request = (async () => {
+    const value = await loader();
+    if (identity === cacheIdentity && generation === cacheGeneration) {
+      store.set(fullKey, { value, at: Date.now(), identity, generation });
+    }
+    return value;
+  })();
+  inflight.set(fullKey, request);
+  try {
+    return (await request) as T;
+  } finally {
+    if (inflight.get(fullKey) === request) inflight.delete(fullKey);
+  }
+}
+
+export function resetQueryCacheForTests(): void {
+  store.clear();
+  inflight.clear();
+  cacheIdentity = 'anonymous';
+  cacheGeneration = 0;
+}

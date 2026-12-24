@@ -1,6 +1,7 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { badRequest } from '../errors.js';
+import { badRequest, gone } from '../errors.js';
+import { markDeprecated } from '../http/deprecation.js';
 import { asyncRoute, requirePermission } from '../middleware/auth.js';
 import * as accounts from '../services/accounts.js';
 import * as backup from '../services/backup.js';
@@ -41,22 +42,29 @@ const followUpSchema = z.object({
 });
 
 const convertSchema = z.object({
-  pmKey: z.string().min(1),
+  managerUserId: z.string().uuid(),
 });
 
 const projectSchema = z.object({
-  arName: z.string().min(1),
-  enName: z.string().min(1),
-  arClient: z.string().min(1),
-  enClient: z.string().min(1),
-  arPm: z.string().min(1),
-  enPm: z.string().min(1),
-  contract: z.union([z.string(), z.number()]),
-  cost: z.union([z.string(), z.number()]),
-  profit: z.union([z.string(), z.number()]).optional(),
+  arName: z.string().min(1).optional(),
+  enName: z.string().min(1).optional(),
+  name: z.string().min(1).optional(),
+  arClient: z.string().min(1).optional(),
+  enClient: z.string().min(1).optional(),
+  arPm: z.string().min(1).optional(),
+  enPm: z.string().min(1).optional(),
+  contract: z.union([z.string(), z.number()]).optional(),
+  cost: z.union([z.string(), z.number()]).optional(),
+  profit: z.union([z.string(), z.number()]).optional().nullable(),
   completion: z.number().min(0).max(100).optional(),
-  status: z.enum(['onTrack', 'delayed', 'atRisk']),
-  deadline: z.string().min(1),
+  status: z.enum(['onTrack', 'delayed', 'atRisk']).optional(),
+  deadline: z.string().min(1).optional().nullable(),
+  managerUserId: z.string().uuid(),
+  customerId: z.string().uuid().optional(),
+  unitId: z.string().uuid().optional().nullable(),
+  leadId: z.string().optional().nullable(),
+}).refine((value) => Boolean(value.customerId || value.leadId), {
+  message: 'customerId or leadId is required',
 });
 
 const checklistSchema = z.object({
@@ -70,33 +78,42 @@ const decideIrSchema = z.object({
   reinspectionDate: z.string().optional(),
 });
 
-const taskSchema = z.object({
-  empId: z.string().min(1),
-  title: z.string().min(1),
-  arProj: z.string().min(1),
-  enProj: z.string().min(1),
+const approvalDecideSchema = z.object({
+  action: z.enum(['approve', 'modify', 'reject', 'info']),
 });
 
-const fieldIrSchema = z.object({
-  workItem: z.string().min(1),
-  drawingRef: z.string().min(1),
+const projectRefFields = {
+  projectId: z.string().min(1).optional(),
   arProj: z.string().min(1).optional(),
   enProj: z.string().min(1).optional(),
+};
+
+function withProjectRef<T extends z.ZodRawShape>(shape: T) {
+  return z.object({ ...shape, ...projectRefFields }).refine(
+    (body) => Boolean(body.projectId) || (Boolean(body.arProj) && Boolean(body.enProj)),
+    { message: 'projectId is required' }
+  );
+}
+
+const taskSchema = withProjectRef({
+  empId: z.string().min(1),
+  title: z.string().min(1),
 });
 
-const dailySchema = z.object({
+const fieldIrSchema = withProjectRef({
+  workItem: z.string().min(1),
+  drawingRef: z.string().min(1),
+});
+
+const dailySchema = withProjectRef({
   workers: z.number().int().nonnegative(),
   weather: z.string().min(1),
   activities: z.string().min(1),
-  arProj: z.string().min(1).optional(),
-  enProj: z.string().min(1).optional(),
 });
 
-const materialSchema = z.object({
+const materialSchema = withProjectRef({
   material: z.string().min(1),
   qty: z.number().positive(),
-  arProj: z.string().min(1).optional(),
-  enProj: z.string().min(1).optional(),
 });
 
 const moduleEnum = z.enum([
@@ -156,6 +173,7 @@ router.get(
   '/state',
   requirePermission('erp.state.read'),
   asyncRoute(async (_req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     res.json(await erp.getState());
   })
 );
@@ -196,7 +214,8 @@ router.post(
   '/approvals/:id/decide',
   requirePermission('approvals.decide'),
   asyncRoute(async (req, res) => {
-    res.json(await erp.decideApproval(routeId(req)));
+    const body = parse(approvalDecideSchema, req.body ?? {});
+    res.json(await erp.decideApproval(routeId(req), body.action));
   })
 );
 
@@ -204,7 +223,24 @@ router.post(
   '/leads',
   requirePermission('leads.create'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads');
     res.status(201).json(await erp.addLead(parse(leadSchema, req.body)));
+  })
+);
+
+router.put(
+  '/leads/:id',
+  requirePermission('leads.update'),
+  asyncRoute(async () => {
+    throw gone('Use PATCH /api/crm/leads/:id', { successor: '/api/crm/leads/:id' });
+  })
+);
+
+router.delete(
+  '/leads/:id',
+  requirePermission('leads.archive'),
+  asyncRoute(async () => {
+    throw gone('Use POST /api/crm/leads/:id/archive', { successor: '/api/crm/leads/:id/archive' });
   })
 );
 
@@ -221,6 +257,7 @@ router.post(
   '/leads/:id/follow-ups',
   requirePermission('leads.follow_up'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads/:id/follow-ups');
     const body = parse(followUpSchema, req.body);
     res.status(201).json(await erp.addLeadFollowUp(routeId(req), body.note));
   })
@@ -228,10 +265,14 @@ router.post(
 
 router.post(
   '/leads/:id/convert',
-  requirePermission('leads.convert'),
+  requirePermission('projects.create'),
   asyncRoute(async (req, res) => {
+    markDeprecated(res, '/api/crm/leads/:id/initialize-project');
+    if (req.body && typeof req.body === 'object' && 'pmKey' in req.body && req.body.pmKey != null) {
+      throw badRequest('pmKey is removed. Pass managerUserId of an active user.');
+    }
     const body = parse(convertSchema, req.body);
-    res.json(await erp.convertLeadToProject(routeId(req), body.pmKey));
+    res.json(await erp.convertLeadToProject(routeId(req), body.managerUserId));
   })
 );
 
@@ -239,6 +280,10 @@ router.post(
   '/projects',
   requirePermission('projects.create'),
   asyncRoute(async (req, res) => {
+    const raw = (req.body || {}) as Record<string, unknown>;
+    if (raw.commercialStatus === 'contracted' || raw.commercial_status === 'contracted') {
+      throw badRequest('POST /api/projects creates a preliminary project. Confirm a contract with POST /api/crm/leads/:id/confirm-contract');
+    }
     res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
   })
 );
@@ -275,7 +320,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(fieldIrSchema, req.body);
     res.status(201).json(
-      await erp.submitFieldIR(body.workItem, body.drawingRef, body.arProj, body.enProj)
+      await erp.submitFieldIR(body.workItem, body.drawingRef, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );
@@ -301,7 +350,13 @@ router.post(
   requirePermission('tasks.assign'),
   asyncRoute(async (req, res) => {
     const body = parse(taskSchema, req.body);
-    res.status(201).json(await erp.assignTask(body.empId, body.title, body.arProj, body.enProj));
+    res.status(201).json(
+      await erp.assignTask(body.empId, body.title, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
+    );
   })
 );
 
@@ -319,7 +374,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(dailySchema, req.body);
     res.status(201).json(
-      await erp.submitDailyReport(body.workers, body.weather, body.activities, body.arProj, body.enProj)
+      await erp.submitDailyReport(body.workers, body.weather, body.activities, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );
@@ -338,7 +397,11 @@ router.post(
   asyncRoute(async (req, res) => {
     const body = parse(materialSchema, req.body);
     res.status(201).json(
-      await erp.submitMaterialRequest(body.material, body.qty, body.arProj, body.enProj)
+      await erp.submitMaterialRequest(body.material, body.qty, {
+        projectId: body.projectId,
+        arProj: body.arProj,
+        enProj: body.enProj,
+      })
     );
   })
 );

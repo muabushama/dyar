@@ -4,12 +4,19 @@
  * Output is written to backups/<timestamp>/ (gitignored).
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import pg from 'pg';
 
-dotenv.config({ path: path.resolve('d:/PIXEL01/DYAR/zip/server/.env') });
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverDir = path.resolve(here, '..');
+const rootDir = path.resolve(serverDir, '..');
+const SUPABASE_CA_PATH = path.join(serverDir, 'certs', 'supabase-2021-ca.pem');
+
+dotenv.config({ path: path.join(serverDir, '.env') });
 
 function describeUrl(raw) {
   const parsed = new URL(raw);
@@ -32,7 +39,12 @@ function poolFromUrl(raw) {
     user: decodeURIComponent(parsed.username),
     password: decodeURIComponent(parsed.password),
     database: parsed.pathname.replace(/^\//, '') || 'postgres',
-    ssl: { rejectUnauthorized: false },
+    ssl: {
+      rejectUnauthorized: true,
+      minVersion: 'TLSv1.2',
+      servername: parsed.hostname,
+      ca: readFileSync(SUPABASE_CA_PATH, 'utf8'),
+    },
     max: 1,
     connectionTimeoutMillis: 20000,
   });
@@ -53,6 +65,7 @@ function canonical(value) {
 
 async function connect() {
   const candidates = [];
+  if (process.env.DATABASE_MIGRATION_URL) candidates.push(process.env.DATABASE_MIGRATION_URL);
   if (process.env.DATABASE_URL) candidates.push(process.env.DATABASE_URL);
   if (process.env.DATABASE_URL_POOLER) candidates.push(process.env.DATABASE_URL_POOLER);
   const attempts = [];
@@ -84,7 +97,7 @@ async function main() {
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outDir = path.resolve('d:/PIXEL01/DYAR/zip/backups', stamp);
+  const outDir = path.join(rootDir, 'backups', stamp);
   await mkdir(path.join(outDir, 'data'), { recursive: true });
 
   const identity = await pool.query(`

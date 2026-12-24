@@ -24,8 +24,10 @@
 | 006_finance | Applied |
 | 007_runtime_hardening | Applied — `dyar_runtime` LOGIN role, CREATE revoked, reporting indexes |
 | 008_crm_phase3 | Applied — CRM lookups, phones, conversion/follow-up events, preliminary vs contracted projects, `own_assigned` scope |
+| 009_crm_phase35_gaps | Applied — `leads.archived_at` and `leads.archive` |
+| 010_crm_owner_corrections | Prepared, not applied — customer campaign attribution, campaign description, follow-up time/channel/assignee |
 
-Post-apply: required versions `000`–`008` on `jhifebtucmakeugwophu`. Request-time connections use `dyar_runtime`. Demo password is always rejected. Root login is enabled via gitignored `DYAR_BOOTSTRAP_ADMIN_PASSWORD`.
+`010_crm_owner_corrections` is additive and does not rewrite historical business rows. Apply only after owner approval with `npm run migrate --prefix server`. Startup now requires `000`–`010`.
 
 ## Compatibility
 

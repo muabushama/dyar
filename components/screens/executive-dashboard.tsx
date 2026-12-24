@@ -3,20 +3,17 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Home, CheckCircle2 } from 'lucide-react';
 import { useDyar } from '@/lib/dyar-context';
-import { moneyAdd, moneyFromInput, moneyMul, moneySub } from '@/lib/money';
-import { MONTHLY_CHART_12M } from '@/lib/dyar-data';
+import { moneyAdd, moneyFromInput } from '@/lib/money';
 import { DyarIcon } from '../dyar-icon';
+import { unavailableLabel, UnavailableNote } from './gated';
 
 export function ExecutiveDashboardScreen() {
-  const { lang, state, fmtNum, fmtCurrency, fmtDate, decideApproval, showToast, setActiveModule, activeAccount } =
+  const { lang, state, session, fmtNum, fmtCurrency, fmtDate, decideApproval, showToast, setActiveModule } =
     useDyar();
 
   const [dateRange, setDateRange] = useState<'q4' | 'ytd' | 'month'>('q4');
   const [projectFilter, setProjectFilter] = useState<string>('all');
-  const [chartWindow, setChartWindow] = useState<'3m' | '6m' | '12m'>('6m');
   const [tableSearch, setTableSearch] = useState('');
-
-  const scaleFactor = dateRange === 'month' ? 0.34 : dateRange === 'q4' ? 1 : 1.45;
 
   const filteredProjects = useMemo(() => {
     const q = tableSearch.trim().toLowerCase();
@@ -45,62 +42,51 @@ export function ExecutiveDashboardScreen() {
         return '0';
       }
     };
-    let totalContract = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.contract)), '0');
-    if (projectFilter === 'all') totalContract = moneyAdd(totalContract, '29550000');
+    const hasContract = baseProjects.some((p) => p.contract != null && p.contract !== '');
+    const hasCost = baseProjects.some((p) => p.cost != null && p.cost !== '');
+    const hasProfit = baseProjects.some((p) => p.profit != null && p.profit !== '');
+    const totalContract = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.contract)), '0');
     const actualExpenses = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.cost)), '0');
     const realizedProfit = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.profit)), '0');
-    const collected = moneyMul(totalContract, '0.634');
-    const outstanding = moneySub(totalContract, collected);
-    const scale = dateRange === 'month' ? '0.25' : '1';
     const delayedCount = baseProjects.filter((p) => p.status === 'delayed').length;
     return {
-      contract: moneyMul(totalContract, scale),
-      collected: moneyMul(collected, scale),
-      outstanding: moneyMul(outstanding, scale),
-      expenses: moneyMul(actualExpenses, scale),
-      profit: moneyMul(realizedProfit, scale),
-      activeCount: baseProjects.length + (projectFilter === 'all' ? 7 : 0),
+      contract: hasContract ? totalContract : null,
+      collected: null as string | null,
+      outstanding: null as string | null,
+      expenses: hasCost ? actualExpenses : null,
+      profit: hasProfit ? realizedProfit : null,
+      activeCount: baseProjects.length,
       delayedCount,
     };
-  }, [state.projects, projectFilter, dateRange]);
+  }, [state.projects, projectFilter]);
 
   const qcStats = useMemo(() => {
     const pending = state.irs.filter((i) => i.status === 'pending').length;
-    const approved = state.irs.filter((i) => i.status === 'approved' || i.status === 'comments').length;
+    const approved = state.irs.filter((i) => i.status === 'approved').length;
+    const comments = state.irs.filter((i) => i.status === 'comments').length;
     const rejected = state.irs.filter((i) => i.status === 'rejected').length;
-    const total = 137 + state.irs.length;
-    const rejRate = (((11 + rejected) / total) * 100).toFixed(1);
+    const total = state.irs.length;
+    const rejRate = total ? ((rejected / total) * 100).toFixed(1) : '0.0';
     return {
       total,
-      pending: 12 + pending,
-      approved: 106 + approved,
-      rejected: 11 + rejected,
-      reinspections: 8,
+      pending,
+      approved: approved + comments,
+      rejected,
+      reinspections: state.irs.filter((i) => Boolean(i.reinspectionDate)).length,
       rejRate,
     };
   }, [state.irs]);
 
   const salesStats = useMemo(() => {
-    const totalLeads = state.leads.length;
-    const contracted = state.leads.filter((l) => l.status === 'contracted').length;
     return {
-      newLeads: 10 + totalLeads,
-      scheduledVisits: 8 + state.leads.filter((l) => l.status === 'visit').length,
-      completedVisits: 11,
-      quotationsSent: 7 + state.leads.filter((l) => l.status === 'negotiation').length,
-      contractsWon: 3 + contracted,
-      pipelineValue: 38400000,
+      newLeads: state.leads.length,
+      scheduledVisits: state.leads.filter((l) => l.status === 'visit').length,
+      completedVisits: null as number | null,
+      quotationsSent: state.leads.filter((l) => l.status === 'negotiation').length,
+      contractsWon: state.leads.filter((l) => l.status === 'contracted').length,
+      pipelineValue: null as number | null,
     };
   }, [state.leads]);
-
-  const chartData = useMemo(() => {
-    const sliceCount = chartWindow === '3m' ? 3 : chartWindow === '6m' ? 6 : 12;
-    return MONTHLY_CHART_12M.slice(-sliceCount).map((m) => ({
-      ...m,
-      planned: Number((m.planned * (dateRange === 'ytd' ? 1.08 : 1)).toFixed(1)),
-      actual: Number((m.actual * (dateRange === 'ytd' ? 1.06 : 1)).toFixed(1)),
-    }));
-  }, [chartWindow, dateRange]);
 
   const handleExportCsv = () => {
     const headers = ['Project ID', 'Project Name', 'Client', 'PM', 'Contract Value', 'Actual Cost', 'Profit', 'Completion %', 'Status', 'Deadline'];
@@ -135,53 +121,61 @@ export function ExecutiveDashboardScreen() {
     {
       key: 'contract',
       label: lang === 'ar' ? 'إجمالي قيمة التعاقدات' : 'Total Contract Value',
-      val: fmtCurrency(totals.contract),
+      val: totals.contract == null ? unavailableLabel(lang) : fmtCurrency(totals.contract),
       icon: 'contract',
       tone: 'bg-accent-container text-on-accent-container',
-      trend: lang === 'ar' ? '▲ +12.4% عن الربع السابق' : '▲ +12.4% vs last quarter',
+      trend:
+        lang === 'ar' ? 'من المشاريع الظاهرة في النطاق الحالي' : 'From projects in the current scope',
       trendColor: 'text-on-success-container',
       wide: false,
     },
     {
       key: 'collected',
       label: lang === 'ar' ? 'إجمالي المتحصلات' : 'Collected Payments',
-      val: fmtCurrency(totals.collected),
+      val: unavailableLabel(lang),
       icon: 'payments',
       tone: 'bg-success-container text-on-success-container',
-      trend: lang === 'ar' ? '▲ +8.2% نسبة التحصيل 63%' : '▲ +8.2% (63% collected)',
+      trend:
+        lang === 'ar'
+          ? 'لا توجد واجهة متحصلات في هذه المرحلة'
+          : 'No collections API in this phase',
       trendColor: 'text-on-success-container',
       wide: false,
     },
     {
       key: 'outstanding',
       label: lang === 'ar' ? 'مستحقات لدى العملاء' : 'Outstanding Payments',
-      val: fmtCurrency(totals.outstanding),
+      val: unavailableLabel(lang),
       icon: 'pending_actions',
       tone: 'bg-warning-container text-on-warning-container',
-      trend: lang === 'ar' ? '▼ -3.1% عن الشهر الماضي' : '▼ -3.1% vs last month',
+      trend:
+        lang === 'ar' ? 'لا توجد واجهة مستحقات في هذه المرحلة' : 'No receivables API in this phase',
       trendColor: 'text-accent',
       wide: false,
     },
     {
       key: 'expenses',
       label: lang === 'ar' ? 'المصروفات الفعلية' : 'Actual Expenses',
-      val: fmtCurrency(totals.expenses),
+      val: totals.expenses == null ? unavailableLabel(lang) : fmtCurrency(totals.expenses),
       icon: 'receipt_long',
       tone: 'bg-info-container text-on-info-container',
-      trend: lang === 'ar' ? '▲ +4.5% ضمن الميزانية' : '▲ +4.5% within budget',
-      trendColor: 'text-on-success-container',
+      trend:
+        lang === 'ar'
+          ? 'من تكلفة المشاريع الظاهرة — بدون نسبة تقديرية'
+          : 'From visible project costs — no estimated variance',
+      trendColor: 'text-on-surface-variant',
       wide: false,
     },
     {
       key: 'actProfit',
       label: lang === 'ar' ? 'الربح الفعلي المحقق' : 'Actual Realized Profit',
-      val: fmtCurrency(totals.profit),
+      val: totals.profit == null ? unavailableLabel(lang) : fmtCurrency(totals.profit),
       icon: 'trending_up',
       tone: 'bg-success-container text-on-success-container',
       trend:
         lang === 'ar'
-          ? 'الربح المتوقع: 34,200,000 ج.م • هامش ربح 23.8%'
-          : 'Expected Profit: 34,200,000 EGP • 23.8% Margin',
+          ? 'من المشاريع الظاهرة فقط — بدون أرقام تقديرية'
+          : 'From visible projects only — no estimated figures',
       trendColor: 'text-on-surface-variant',
       wide: true,
     },
@@ -235,8 +229,8 @@ export function ExecutiveDashboardScreen() {
           <div className="flex flex-col gap-0.5">
             <h1 className="font-headline text-headline-lg text-primary">
               {lang === 'ar'
-                ? `مرحباً، ${activeAccount?.arName || 'م. محمد فوزي'} — لوحة التحكم التنفيذية`
-                : `Welcome, ${activeAccount?.enName || 'Eng. Mohamed Fawzy'} — Executive Dashboard`}
+                ? `مرحباً${session?.arName ? `، ${session.arName}` : ''} — لوحة التحكم التنفيذية`
+                : `Welcome${session?.enName ? `, ${session.enName}` : ''} — Executive Dashboard`}
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
               {lang === 'ar'
@@ -249,7 +243,16 @@ export function ExecutiveDashboardScreen() {
             <select
               value={dateRange}
               onChange={(e) => setDateRange(e.target.value as 'q4' | 'ytd' | 'month')}
-              aria-label="Date Range"
+              aria-label={
+                lang === 'ar'
+                  ? 'تسمية فترة التصدير فقط — لا تُصفّى الأرقام هنا'
+                  : 'Export period label only — figures are not filtered here'
+              }
+              title={
+                lang === 'ar'
+                  ? 'يُستخدم في اسم ملف التصدير فقط. لا توجد واجهة سلسلة زمنية لتصفية هذه المؤشرات.'
+                  : 'Used in the export filename only. No time-series API filters these KPIs.'
+              }
               className="rounded-full border border-outline-variant bg-surface px-4 py-2 text-body-sm text-on-surface focus:border-accent focus:outline-none"
             >
               <option value="q4">{lang === 'ar' ? 'الربع الرابع 2026' : 'Q4 2026'}</option>
@@ -267,8 +270,8 @@ export function ExecutiveDashboardScreen() {
             >
               <option value="all">
                 {lang === 'ar'
-                  ? `جميع المشاريع (${fmtNum(state.projects.length + 7)})`
-                  : `All Projects (${state.projects.length + 7})`}
+                  ? `جميع المشاريع (${fmtNum(state.projects.length)})`
+                  : `All Projects (${state.projects.length})`}
               </option>
               {state.projects.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -328,88 +331,19 @@ export function ExecutiveDashboardScreen() {
                   : 'Monthly comparison in Million EGP'}
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="inline-flex rounded-full border border-outline-variant bg-surface-container-low p-0.5 text-label-sm font-label">
-                {(['3m', '6m', '12m'] as const).map((win) => (
-                  <button
-                    key={win}
-                    type="button"
-                    onClick={() => setChartWindow(win)}
-                    className={`px-2.5 py-1 rounded-full uppercase transition-colors ${
-                      chartWindow === win
-                        ? 'bg-accent text-on-accent'
-                        : 'text-on-surface-variant hover:text-primary'
-                    }`}
-                  >
-                    {win}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3 text-label-md font-label">
-                <span className="inline-flex items-center gap-1.5 text-on-surface">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary" />
-                  <span>{lang === 'ar' ? 'المخطط' : 'Planned'}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-on-surface">
-                  <span className="w-2.5 h-2.5 rounded-full bg-accent" />
-                  <span>{lang === 'ar' ? 'الفعلي' : 'Actual'}</span>
-                </span>
-              </div>
-            </div>
           </header>
-
-          {/* Bar Comparison Chart with Y-Axis */}
-          <div className="w-full pt-2 flex gap-3">
-            <div className="flex flex-col justify-between text-label-sm font-mono text-on-surface-variant pb-7 select-none">
-              <span>20M</span>
-              <span>15M</span>
-              <span>10M</span>
-              <span>5M</span>
-              <span>0</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="w-full h-56 flex items-end justify-between gap-2 sm:gap-3 border-b border-outline-variant pb-2 px-1 sm:px-2">
-                {chartData.map((item) => {
-                  const maxVal = 18;
-                  const hPlanned = Math.min(100, Math.round((item.planned / maxVal) * 100));
-                  const hActual = Math.min(100, Math.round((item.actual / maxVal) * 100));
-                  return (
-                    <div
-                      key={item.en}
-                      className="flex-1 h-full flex items-end justify-center gap-1 sm:gap-1.5 group relative"
-                    >
-                      <div
-                        className="w-3.5 sm:w-5 bg-primary rounded-t transition-all duration-150 group-hover:opacity-85"
-                        style={{ height: `${hPlanned}%` }}
-                        title={`${lang === 'ar' ? 'المخطط' : 'Planned'}: ${item.planned}M`}
-                      />
-                      <div
-                        className="w-3.5 sm:w-5 bg-accent rounded-t transition-all duration-150 group-hover:opacity-85"
-                        style={{ height: `${hActual}%` }}
-                        title={`${lang === 'ar' ? 'الفعلي' : 'Actual'}: ${item.actual}M`}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="w-full flex items-center justify-between gap-2 sm:gap-3 pt-2 px-1 sm:px-2 text-label-md text-on-surface-variant">
-                {chartData.map((item) => (
-                  <div key={item.en} className="flex-1 text-center font-label text-label-sm sm:text-label-md truncate">
-                    {lang === 'ar' ? item.ar : item.en}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* AR / AP Summary Strip */}
+          <UnavailableNote
+            lang={lang}
+            ar="لا سلسلة زمنية شهرية للمصروفات في واجهات هذه المرحلة"
+            en="No monthly expense time-series API in this phase"
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-outline-variant">
             <div className="flex items-center justify-between bg-surface-container-low border border-outline-variant/40 rounded p-3 gap-2">
               <span className="font-body text-body-sm text-on-surface-variant">
                 {lang === 'ar' ? 'حسابات العملاء المستحقة' : 'Accounts Receivable'}
               </span>
               <span className="font-headline text-title-md text-primary tabular-nums whitespace-nowrap">
-                {fmtCurrency(Math.round(18420000 * scaleFactor))}
+                {unavailableLabel(lang)}
               </span>
             </div>
             <div className="flex items-center justify-between bg-surface-container-low border border-outline-variant/40 rounded p-3 gap-2">
@@ -419,7 +353,7 @@ export function ExecutiveDashboardScreen() {
                   : 'Accounts Payable'}
               </span>
               <span className="font-headline text-title-md text-on-danger-container tabular-nums whitespace-nowrap">
-                {fmtCurrency(Math.round(7150000 * scaleFactor))}
+                {unavailableLabel(lang)}
               </span>
             </div>
           </div>
@@ -523,8 +457,8 @@ export function ExecutiveDashboardScreen() {
             >
               {lang === 'ar' ? 'تحليلات مراقبة الجودة' : 'Quality Control Analytics'}
             </button>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap">
-              {lang === 'ar' ? 'متوسط الاعتماد: 4.2 ساعة' : 'Avg Approval: 4.2 hrs'}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm whitespace-nowrap tabular-nums">
+              {fmtNum(qcStats.total)}
             </span>
           </header>
           <div className="grid grid-cols-2 gap-2.5">
@@ -580,8 +514,8 @@ export function ExecutiveDashboardScreen() {
             >
               {lang === 'ar' ? 'تحليلات المبيعات وخط الأنابيب' : 'Sales & Pipeline Analytics'}
             </button>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm tabular-nums whitespace-nowrap">
-              {lang === 'ar' ? 'معدل التحويل: 26.7%' : 'Conversion Rate: 26.7%'}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label text-label-sm whitespace-nowrap tabular-nums">
+              {fmtNum(salesStats.newLeads)}
             </span>
           </header>
           <div className="grid grid-cols-2 gap-2.5">
@@ -598,7 +532,7 @@ export function ExecutiveDashboardScreen() {
               },
               {
                 label: lang === 'ar' ? 'معاينات مكتملة' : 'Completed Visits',
-                val: fmtNum(salesStats.completedVisits),
+                val: unavailableLabel(lang),
                 tone: 'text-primary',
               },
               {
@@ -613,7 +547,7 @@ export function ExecutiveDashboardScreen() {
               },
               {
                 label: lang === 'ar' ? 'قيمة الفرص' : 'Pipeline Value',
-                val: fmtCurrency(salesStats.pipelineValue),
+                val: unavailableLabel(lang),
                 tone: 'text-primary',
               },
             ].map((item) => (
@@ -634,64 +568,11 @@ export function ExecutiveDashboardScreen() {
               {lang === 'ar' ? 'توزيع التعاقدات حسب القطاع' : 'Contracts by Sector'}
             </h2>
           </header>
-          <div className="flex items-center justify-between gap-4 my-auto">
-            <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#ECEEF2" strokeWidth="4.5" />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="14"
-                  fill="none"
-                  stroke="#C8191E"
-                  strokeWidth="4.5"
-                  strokeDasharray="52 100"
-                  strokeLinecap="round"
-                />
-                <circle
-                  cx="18"
-                  cy="18"
-                  r="14"
-                  fill="none"
-                  stroke="#121417"
-                  strokeWidth="4.5"
-                  strokeDasharray="30 100"
-                  strokeDashoffset="-55"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="font-headline text-title-md text-primary tabular-nums">148.5M</span>
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  {lang === 'ar' ? 'ج.م' : 'EGP'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5 flex-1 text-body-sm font-body">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-accent" />
-                  <span>{lang === 'ar' ? 'تشطيبات سكنية' : 'Residential Finishing'}</span>
-                </span>
-                <span className="font-label tabular-nums">52%</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary" />
-                  <span>{lang === 'ar' ? 'مشاريع تجارية' : 'Commercial Projects'}</span>
-                </span>
-                <span className="font-label tabular-nums">30%</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-surface-container-high" />
-                  <span>{lang === 'ar' ? 'مكاتب إدارية' : 'Admin Offices'}</span>
-                </span>
-                <span className="font-label tabular-nums">18%</span>
-              </div>
-            </div>
-          </div>
+          <UnavailableNote
+            lang={lang}
+            ar="لا تصنيف قطاعي للتعاقدات في واجهات هذه المرحلة"
+            en="No contract-by-sector API in this phase"
+          />
         </article>
       </section>
 

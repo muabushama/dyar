@@ -15,6 +15,7 @@ import {
 } from '../auth/session.js';
 import { query } from '../db.js';
 import { badRequest, forbidden, unauthorized } from '../errors.js';
+import { loginRateKey } from '../http/client-ip.js';
 
 const GENERIC = 'Invalid credentials';
 
@@ -26,7 +27,7 @@ export async function login(input: {
   requestId?: string;
 }): Promise<{ token: string; user: Awaited<ReturnType<typeof loadAuthUser>> }> {
   const username = input.username.trim().toLowerCase();
-  const rateKey = `${input.ip || 'unknown'}:${username || 'blank'}`;
+  const rateKey = loginRateKey(input.ip, username);
   if (!consumeLoginAttempt(rateKey)) {
     await writeAudit({
       action: 'auth.login',

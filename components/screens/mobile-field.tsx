@@ -12,8 +12,10 @@ import {
   Package,
   Smartphone,
 } from 'lucide-react';
+import { Button, ComboboxField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { DyarLogo } from '../dyar-logo';
+import { UnavailableNote } from './gated';
 
 type FieldTab = 'ir' | 'dsr' | 'snag' | 'mr';
 
@@ -22,6 +24,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
     lang,
     toggleLang,
     state,
+    session,
     fmtNum,
     submitFieldIR,
     submitDailyReport,
@@ -40,7 +43,6 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
       : 'Gypsum Board Framing — Floor 1'
   );
   const [irDrawing, setIrDrawing] = useState('DWG-ARC-104 (Rev 03 — Approved)');
-  const [photoCount, setPhotoCount] = useState(3);
 
   const [dsrWorkers, setDsrWorkers] = useState('24');
   const [dsrWeather, setDsrWeather] = useState(lang === 'ar' ? 'مشمس 23°م' : 'Sunny 23°C');
@@ -61,23 +63,33 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
     state.projects.find((project) => project.id === selectedProjectId) || state.projects[0];
 
   const projectSelect = (
-    <label className="flex flex-col gap-1">
-      <span className="font-label text-label-md text-on-surface">
-        {lang === 'ar' ? 'المشروع / الموقع' : 'Project / Site'}
-      </span>
-      <select
-        value={selectedProject?.id || ''}
-        onChange={(e) => setSelectedProjectId(e.target.value)}
-        className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm text-on-surface"
-      >
-        {state.projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.id} — {lang === 'ar' ? project.arName : project.enName}
-          </option>
-        ))}
-      </select>
-    </label>
+    <ComboboxField
+      label={lang === 'ar' ? 'المشروع / الموقع' : 'Project / Site'}
+      value={selectedProject?.id || ''}
+      onChange={setSelectedProjectId}
+      options={state.projects.map((project) => ({
+        value: project.id,
+        label: `${project.id} — ${lang === 'ar' ? project.arName : project.enName}`,
+      }))}
+      placeholder={lang === 'ar' ? 'ابحث عن مشروع' : 'Search projects'}
+      searchPlaceholder={lang === 'ar' ? 'بحث' : 'Search'}
+      emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
+    />
   );
+  const engineerLabel = session
+    ? lang === 'ar'
+      ? session.arName
+      : session.enName
+    : lang === 'ar'
+      ? 'مهندس موقع'
+      : 'Site Engineer';
+  const siteLabel = selectedProject
+    ? lang === 'ar'
+      ? selectedProject.arName
+      : selectedProject.enName
+    : lang === 'ar'
+      ? 'لا مشروع محدد'
+      : 'No project selected';
 
   const openSnagsCount = state.snags.filter((s) => s.status === 'open').length;
 
@@ -144,9 +156,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                   {lang === 'ar' ? 'ديار الميداني' : 'DYAR Field'}
                 </span>
                 <span className="font-label text-label-sm text-accent-container opacity-90">
-                  {lang === 'ar'
-                    ? 'مهندس موقع • فيلا ميفيدا 42'
-                    : 'Site Engineer • Mivida Villa 42'}
+                  {`${engineerLabel} • ${siteLabel}`}
                 </span>
               </div>
             </div>
@@ -283,39 +293,25 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                     </option>
                   </select>
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhotoCount((c) => c + 1);
-                    showToast(
-                      lang === 'ar'
-                        ? `تم إرفاق ${fmtNum(photoCount + 1)} صور بنجاح`
-                        : `${photoCount + 1} site photos attached`
-                    );
-                  }}
-                  className="w-full py-2.5 px-3 rounded border border-dashed border-accent bg-accent-container/40 text-on-accent-container flex items-center justify-center gap-2 font-label text-label-md"
-                >
-                  <Camera className="w-4.5 h-4.5" />
-                  <span>
-                    {lang === 'ar'
-                      ? `إرفاق صور من الكاميرا (${fmtNum(photoCount)} صور)`
-                      : `Attach Camera Photos (${photoCount})`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    submitFieldIR(
-                      irWorkItem,
-                      irDrawing,
-                      selectedProject?.arName,
-                      selectedProject?.enName
-                    )
-                  }
-                  className="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg hover:opacity-90"
+                <div className="rounded border border-dashed border-outline-variant p-3">
+                  <div className="flex items-center justify-center gap-2 font-label text-label-md text-on-surface-variant">
+                    <Camera className="w-4.5 h-4.5" />
+                    <span>{lang === 'ar' ? 'صور الكاميرا' : 'Camera photos'}</span>
+                  </div>
+                  <UnavailableNote
+                    lang={lang}
+                    ar="لا واجهة رفع ميداني للصور في هذه المرحلة"
+                    en="No field photo upload API in this phase"
+                  />
+                </div>
+                <Button
+                  variant="accent"
+                  className="w-full"
+                  disabled={!selectedProjectId || !irWorkItem.trim()}
+                  onClick={() => submitFieldIR(irWorkItem, irDrawing, selectedProjectId)}
                 >
                   {lang === 'ar' ? 'إرسال لمهندس الجودة' : 'Submit to QC Engineer'}
-                </button>
+                </Button>
               </section>
             )}
 
@@ -361,21 +357,15 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                     className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm"
                   />
                 </label>
-                <button
-                  type="button"
+                <Button
+                  className="w-full"
+                  disabled={!selectedProjectId}
                   onClick={() =>
-                    submitDailyReport(
-                      Number(dsrWorkers) || 20,
-                      dsrWeather,
-                      dsrActivities,
-                      selectedProject?.arName,
-                      selectedProject?.enName
-                    )
+                    submitDailyReport(Number(dsrWorkers) || 0, dsrWeather, dsrActivities, selectedProjectId)
                   }
-                  className="w-full py-2.5 rounded bg-primary text-on-primary font-label text-label-lg"
                 >
                   {lang === 'ar' ? 'حفظ وإرسال التقرير' : 'Save & Submit Report'}
-                </button>
+                </Button>
               </section>
             )}
 
@@ -456,9 +446,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                 </label>
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-on-surface">
-                    {lang === 'ar'
-                      ? 'الكمية (متاح بالمقايسة: 180 لوح)'
-                      : 'Quantity (BOQ Available: 180)'}
+                    {lang === 'ar' ? 'الكمية' : 'Quantity'}
                   </span>
                   <input
                     type="number"
@@ -467,20 +455,14 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                     className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm tabular-nums"
                   />
                 </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    submitMaterialRequest(
-                      mrMaterial,
-                      Number(mrQty) || 50,
-                      selectedProject?.arName,
-                      selectedProject?.enName
-                    )
-                  }
-                  className="w-full py-2.5 rounded bg-accent text-on-accent font-label text-label-lg"
+                <Button
+                  variant="accent"
+                  className="w-full"
+                  disabled={!selectedProjectId || !mrMaterial.trim()}
+                  onClick={() => submitMaterialRequest(mrMaterial, Number(mrQty) || 0, selectedProjectId)}
                 >
                   {lang === 'ar' ? 'إرسال للمكتب الفني' : 'Send to Technical Office'}
-                </button>
+                </Button>
               </section>
             )}
           </div>

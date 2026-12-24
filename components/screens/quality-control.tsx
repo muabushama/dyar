@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { FileCheck2, Lock, LockOpen, Search } from 'lucide-react';
+import { DatePickerField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { CheckVal, IRStatus } from '@/lib/dyar-types';
 
@@ -17,10 +18,10 @@ export function QualityControlScreen() {
   } = useDyar();
 
   const [search, setSearch] = useState('');
-  const [selectedIrId, setSelectedIrId] = useState<string>(state.irs[0]?.id || 'IR-2026-0842');
+  const [selectedIrId, setSelectedIrId] = useState<string>(state.irs[0]?.id || '');
   const [showSnagBox, setShowSnagBox] = useState(false);
   const [snagReason, setSnagReason] = useState('');
-  const [snagDate, setSnagDate] = useState('2026-12-12');
+  const [snagDate, setSnagDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const checklistLabels =
     lang === 'ar'
@@ -84,27 +85,27 @@ export function QualityControlScreen() {
   const kpis = [
     {
       label: lang === 'ar' ? 'إجمالي الطلبات' : 'Total IRs',
-      val: fmtNum(137 + state.irs.length),
+      val: fmtNum(state.irs.length),
     },
     {
       label: lang === 'ar' ? 'قيد الانتظار' : 'Pending',
-      val: fmtNum(12 + state.irs.filter((i) => i.status === 'pending').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'pending').length),
     },
     {
       label: lang === 'ar' ? 'معتمد' : 'Approved',
-      val: fmtNum(107 + state.irs.filter((i) => i.status === 'approved').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'approved').length),
     },
     {
       label: lang === 'ar' ? 'معتمد بملاحظات' : 'With Comments',
-      val: fmtNum(11 + state.irs.filter((i) => i.status === 'comments').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'comments').length),
     },
     {
       label: lang === 'ar' ? 'مرفوض' : 'Rejected',
-      val: fmtNum(7 + state.irs.filter((i) => i.status === 'rejected').length),
+      val: fmtNum(state.irs.filter((i) => i.status === 'rejected').length),
     },
     {
       label: lang === 'ar' ? 'إعادة استلام' : 'Re-inspections',
-      val: fmtNum(8),
+      val: fmtNum(state.irs.filter((i) => Boolean(i.reinspectionDate)).length),
     },
   ];
 
@@ -362,17 +363,13 @@ export function QualityControlScreen() {
                     className="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-md text-on-danger-container">
-                    {lang === 'ar' ? 'تاريخ إعادة الاستلام *' : 'Re-inspection Date *'}
-                  </span>
-                  <input
-                    type="date"
-                    value={snagDate}
-                    onChange={(e) => setSnagDate(e.target.value)}
-                    className="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface"
-                  />
-                </label>
+                <DatePickerField
+                  lang={lang}
+                  required
+                  label={lang === 'ar' ? 'تاريخ إعادة الاستلام' : 'Re-inspection Date'}
+                  value={snagDate}
+                  onChange={setSnagDate}
+                />
               </div>
             )}
 

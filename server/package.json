@@ -15,9 +15,11 @@
     "backup": "node scripts/backup-database.mjs",
     "verify:db": "tsx scripts/verify-connection.ts",
     "test:auth": "tsx scripts/auth-security.test.ts",
+    "test:client-ip": "tsx scripts/client-ip.test.ts",
     "test:phase2": "tsx scripts/phase2-runtime.test.ts",
     "test:phase3": "tsx scripts/phase3-crm.test.ts",
-    "test": "tsx scripts/auth-security.test.ts && tsx scripts/phase2-runtime.test.ts && tsx scripts/phase3-crm.test.ts"
+    "test:phase35": "tsx scripts/phase35-crm-apis.test.ts",
+    "test": "tsx scripts/auth-security.test.ts && tsx scripts/client-ip.test.ts && tsx scripts/phase2-runtime.test.ts && tsx scripts/phase3-crm.test.ts && tsx scripts/phase35-crm-apis.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -31,7 +31,13 @@ export async function listUsers(user: AuthUser, search = '') {
               (select json_agg(json_build_object('id', r.id, 'code', r.code, 'arName', r.ar_name, 'enName', r.en_name))
                from public.user_roles ur join public.roles r on r.id = ur.role_id
                where ur.user_id = u.id), '[]'::json
-            ) as roles
+            ) as roles,
+            coalesce(
+              (select json_agg(json_build_object(
+                'id', s.id, 'scopeType', s.scope_type, 'resourceId', s.resource_id
+              ) order by s.scope_type)
+               from public.user_access_scopes s where s.user_id = u.id), '[]'::json
+            ) as scopes
      from public.users u
      left join public.departments d on d.id = u.department_id
      where u.is_synthetic = false
@@ -480,7 +486,12 @@ export async function effectiveForUser(actorUser: AuthUser, userId: string) {
   const deny = overrides.rows.filter((row) => row.effect === 'deny').map((row) => row.code);
   const extra = overrides.rows.filter((row) => row.effect === 'grant').map((row) => row.code);
   const effective = [...new Set([...inherited, ...extra])].filter((code) => !deny.includes(code)).sort();
-  return { inherited, grants: extra, denials: deny, effective };
+  const scopes = await query<{ id: string; scopeType: string; resourceId: string | null }>(
+    `select id, scope_type as "scopeType", resource_id as "resourceId"
+     from public.user_access_scopes where user_id = $1 order by scope_type`,
+    [userId]
+  );
+  return { inherited, grants: extra, denials: deny, effective, scopes: scopes.rows };
 }
 
 void looksLikeDemoPassword;

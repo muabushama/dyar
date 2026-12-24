@@ -19,7 +19,7 @@
 | crm_lookup_values | Configurable classification, source, unit type, finishing, platform values |
 | customer_phones | Additional numbers; original display preserved; match on phone_normalized |
 | lead_conversion_events | Confirmed contract events only; unique per lead |
-| lead_follow_up_events | Schedule/complete/cancel history |
+| lead_follow_up_events | Schedule/complete/cancel/reschedule history |
 | customer_merge_events | Authorized merge audit; loser archived |
 | stock_locations | Warehouses and sites; WH-OCT / WH-TAG seeded |
 | gl_accounts | Chart of accounts (ERD name `accounts`) |

@@ -5,8 +5,12 @@ Phase 3 does not implement engineering, procurement, inventory, or accounting mo
 ## Customer to project
 
 - `POST /api/crm/leads/:id/initialize-project` creates a **preliminary** `projects` row (`commercial_status = preliminary`) with null contract/cost/profit/deadline.
+- Body requires `managerUserId` (active `users.id`). `manager_user_id`, `ar_pm`, and `en_pm` come from that user. Hardcoded PM name maps are not accepted.
 - It does not set lead `contracted` or customer `actual`.
 - Site surveys, drawing requests, BOQ, and quotations attach to that project before any contract.
+- `POST /api/projects` also inserts `commercial_status = preliminary` and stores `profit` as null. Client profit and `commercial_status = contracted` are rejected. Contracted status is only written by `confirm-contract`.
+- Project creation requires `customerId` and `managerUserId`. Optional `unitId` must belong to that customer. Optional `leadId` reuses `initialize-project`. Typed customer names are not accepted as a substitute for those relationships.
+- Customer acquisition stores `customers.campaign_id` when the source is an advertising campaign. Later opportunity campaigns do not overwrite the original customer attribution.
 
 ## Confirmed contract
 
@@ -26,6 +30,7 @@ Phase 3 does not implement engineering, procurement, inventory, or accounting mo
 ## Drawing requests
 
 - Existing `POST /api/leads/:id/drawing-requests` remains. Revisions stay with the engineering module.
+- Leftover `/api/leads` create, follow-up, and convert routes are deprecated (`Deprecation` + `Link` successor headers). They wrap `/api/crm/leads`. `PUT`/`DELETE /api/leads/:id` return 410. Convert requires `managerUserId` and only initializes a preliminary project; it does not confirm a contract.
 
 ## Approved quotations
 
