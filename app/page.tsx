@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { ThemeProvider } from '@/components/theme-provider';
 import { DyarProvider, useDyar } from '@/lib/dyar-context';
 import { DyarShell } from '@/components/dyar-shell';
 import { ExecutiveDashboardScreen } from '@/components/screens/executive-dashboard';
@@ -129,8 +130,10 @@ function DyarWorkspace() {
 
 export default function HomePage() {
   return (
-    <DyarProvider>
-      <DyarWorkspace />
-    </DyarProvider>
+    <ThemeProvider>
+      <DyarProvider>
+        <DyarWorkspace />
+      </DyarProvider>
+    </ThemeProvider>
   );
 }

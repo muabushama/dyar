@@ -76,7 +76,7 @@ export function Dialog({
     <div className="crm-workspace fixed inset-0 z-[60] flex items-center justify-center p-4">
       <button
         type="button"
-        className="crm-drawer-backdrop absolute inset-0 bg-[rgba(23,25,31,0.45)]"
+        className="crm-drawer-backdrop absolute inset-0"
         aria-label={closeLabel}
         onClick={onClose}
       />

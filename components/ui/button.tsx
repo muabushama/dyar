@@ -5,15 +5,15 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonStyles = cva(
-  'inline-flex items-center justify-center gap-2 rounded font-label text-label-md transition-opacity duration-[var(--duration-fast)] disabled:opacity-60 disabled:cursor-not-allowed',
+  'inline-flex items-center justify-center gap-2 rounded font-label text-label-md transition-colors duration-[var(--duration-fast)] disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-70 disabled:cursor-not-allowed',
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-on-primary hover:opacity-90',
-        secondary: 'bg-secondary text-on-secondary hover:opacity-90',
-        accent: 'bg-accent text-on-accent hover:opacity-90',
-        outline: 'border border-outline-variant bg-surface text-on-surface hover:bg-surface-container',
-        ghost: 'bg-transparent text-on-surface-variant hover:bg-surface-container',
+        primary: 'bg-accent text-on-accent hover:bg-accent-hover',
+        secondary: 'bg-surface-container text-on-surface hover:bg-surface-container-high',
+        accent: 'bg-accent text-on-accent hover:bg-accent-hover',
+        outline: 'border border-outline bg-surface text-on-surface hover:bg-surface-subtle',
+        ghost: 'bg-transparent text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
         danger: 'bg-danger text-on-danger hover:opacity-90',
       },
       size: {

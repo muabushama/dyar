@@ -6,7 +6,7 @@ export function Skeleton({ className }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={cn('crm-skeleton animate-pulse rounded bg-surface-container-high', className ?? 'h-4 w-full')}
+      className={cn('crm-skeleton animate-pulse rounded bg-skeleton', className ?? 'h-4 w-full')}
     />
   );
 }

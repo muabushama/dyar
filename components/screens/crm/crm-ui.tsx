@@ -443,7 +443,7 @@ export function ViewToggle({
 }
 
 export const STAGE_DOT: Record<string, string> = {
-  new: 'bg-[#667085]',
+  new: 'bg-on-surface-variant',
   visit: 'bg-info',
   drawings: 'bg-warning',
   negotiation: 'bg-primary',

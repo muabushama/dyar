@@ -4,7 +4,7 @@ export const controlText = 'font-body text-body-md text-on-surface text-start';
 
 export function controlClass(invalid?: boolean, className?: string) {
   return cn(
-    'w-full min-h-[var(--control-height-md)] px-3 py-2 rounded border bg-surface-container-low',
+    'w-full min-h-[var(--control-height-md)] px-3 py-2 rounded border bg-input',
     'placeholder:text-on-surface-variant',
     invalid
       ? 'border-danger aria-invalid:border-danger'

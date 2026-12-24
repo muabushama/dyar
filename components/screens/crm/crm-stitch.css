@@ -8,52 +8,24 @@
 }
 
 .crm-workspace {
-  --color-primary: #c8102e;
-  --color-on-primary: #ffffff;
-  --color-primary-hover: #92001c;
-  --color-primary-container: #ffedeb;
-  --color-on-primary-container: #680011;
-  --color-accent: #c8102e;
-  --color-on-accent: #ffffff;
-  --color-accent-container: #ffedeb;
-  --color-on-accent-container: #680011;
-  --color-background: #f5f6f8;
-  --color-on-background: #182230;
-  --color-surface: #ffffff;
-  --color-on-surface: #182230;
-  --color-surface-subtle: #f9fafb;
-  --color-on-surface-subtle: #475467;
-  --color-surface-container-low: #f9fafb;
-  --color-surface-container: #f2f4f7;
-  --color-surface-container-high: #e4e7ec;
-  --color-on-surface-variant: #667085;
-  --color-outline: #d0d5dd;
-  --color-outline-variant: #e4e7ec;
-  --color-success: #067647;
-  --color-on-success: #ffffff;
-  --color-success-container: #ecfdf3;
-  --color-on-success-container: #067647;
-  --color-warning: #b54708;
-  --color-on-warning: #ffffff;
-  --color-warning-container: #fffbeb;
-  --color-on-warning-container: #b54708;
-  --color-danger: #b42318;
-  --color-on-danger: #ffffff;
-  --color-danger-container: #fef3f2;
-  --color-on-danger-container: #b42318;
-  --color-info: #175cd3;
-  --color-on-info: #ffffff;
-  --color-info-container: #eff8ff;
-  --color-on-info-container: #175cd3;
+  --color-primary: var(--dyar-accent);
+  --color-on-primary: var(--dyar-on-accent);
+  --color-primary-hover: var(--dyar-accent-hover);
+  --color-primary-container: var(--dyar-accent-container);
+  --color-on-primary-container: var(--dyar-on-accent-container);
+  --color-accent: var(--dyar-accent);
+  --color-on-accent: var(--dyar-on-accent);
+  --color-accent-container: var(--dyar-accent-container);
+  --color-on-accent-container: var(--dyar-on-accent-container);
   --font-display: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
   --font-headline: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
   --font-title: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
   --font-body: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
   --font-label: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
   --font-mono: var(--font-inter), "Inter", sans-serif;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04);
-  --shadow-md: 0 4px 12px rgb(16 24 40 / 0.08);
-  --shadow-lg: 0 20px 24px -4px rgb(16 24 40 / 0.1);
+  --shadow-sm: var(--dyar-shadow-sm);
+  --shadow-md: var(--dyar-shadow-md);
+  --shadow-lg: var(--dyar-shadow-lg);
   --control-height-sm: 36px;
   --control-height-md: 40px;
   --control-height-lg: 44px;
@@ -261,7 +233,7 @@
 .crm-drawer-backdrop {
   position: absolute;
   inset: 0;
-  background: rgb(24 34 48 / 0.4);
+  background: var(--color-overlay);
   animation: crm-fade 200ms ease-out;
 }
 
@@ -297,7 +269,7 @@
 }
 
 .crm-skeleton {
-  background: linear-gradient(90deg, #f2f4f7 0%, #e4e7ec 50%, #f2f4f7 100%);
+  background: linear-gradient(90deg, var(--color-skeleton) 0%, var(--color-skeleton-shine) 50%, var(--color-skeleton) 100%);
   background-size: 200% 100%;
   animation: crm-shimmer 1.2s ease-in-out infinite;
 }

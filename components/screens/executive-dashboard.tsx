@@ -283,7 +283,7 @@ export function ExecutiveDashboardScreen() {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary hover:bg-secondary font-label text-label-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-on-accent hover:bg-accent-hover font-label text-label-md transition-colors whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
               <span>{lang === 'ar' ? 'عرض التقرير' : 'Export Report'}</span>

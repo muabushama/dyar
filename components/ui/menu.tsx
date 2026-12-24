@@ -37,7 +37,7 @@ export function ActionMenu({
       </Button>
       {open ? (
         <div
-          className="absolute end-0 z-40 mt-1 min-w-52 rounded-md border border-outline-variant bg-surface py-1 shadow-lg"
+          className="absolute end-0 z-40 mt-1 min-w-52 rounded-md border border-outline-variant bg-popover py-1 shadow-lg"
           onClick={() => setOpen(false)}
         >
           {children}

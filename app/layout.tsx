@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Cairo, IBM_Plex_Mono, IBM_Plex_Sans_Arabic, Inter } from 'next/font/google';
+import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 const cairo = Cairo({
@@ -50,8 +51,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} ${ibmPlexMono.variable} ${ibmPlexArabic.variable} ${inter.variable}`}>
+    <html
+      lang="ar"
+      dir="rtl"
+      suppressHydrationWarning
+      className={`${cairo.variable} ${ibmPlexMono.variable} ${ibmPlexArabic.variable} ${inter.variable}`}
+    >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
         <link
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap"

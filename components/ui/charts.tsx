@@ -4,7 +4,17 @@ import { useId, useState } from 'react';
 
 export type ChartItem = { id?: string; label: string; value: number; color?: string };
 
-const COLORS = ['#C8102E', '#175CD3', '#067647', '#B54708', '#667085', '#7A5AF8'];
+const COLORS = [
+  'var(--dyar-chart-1)',
+  'var(--dyar-chart-2)',
+  'var(--dyar-chart-3)',
+  'var(--dyar-chart-4)',
+  'var(--dyar-chart-5)',
+  'var(--dyar-chart-6)',
+];
+const GRID = 'var(--dyar-outline-variant)';
+const AXIS = 'var(--dyar-on-surface-variant)';
+const PLOT_FILL = 'var(--dyar-surface)';
 
 function rowKey(prefix: string, index: number) {
   return `${prefix}-${index}`;
@@ -90,32 +100,32 @@ export function LineChart({
       <svg viewBox={`0 0 ${width} ${height}`} className="h-[220px] w-full" role="img">
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#C8102E" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#C8102E" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--dyar-chart-1)" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="var(--dyar-chart-1)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {ticks.map((tick, index) => {
           const y = pad.t + innerH - (tick / max) * innerH;
           return (
             <g key={rowKey('tick', index)}>
-              <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke="#E4E7EC" strokeDasharray="4 4" />
-              <text x={pad.l - 8} y={y + 4} textAnchor="end" fill="#667085" fontSize="11" fontFamily="Inter">
+              <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke={GRID} strokeDasharray="4 4" />
+              <text x={pad.l - 8} y={y + 4} textAnchor="end" fill={AXIS} fontSize="11" fontFamily="Inter">
                 {formatTick(tick)}
               </text>
             </g>
           );
         })}
         <path d={area} fill={`url(#${gid})`} />
-        <path d={path} fill="none" stroke="#C8102E" strokeWidth="2.5" />
-        {secondaryPath ? <path d={secondaryPath} fill="none" stroke="#067647" strokeWidth="2.5" /> : null}
+        <path d={path} fill="none" stroke="var(--dyar-chart-1)" strokeWidth="2.5" />
+        {secondaryPath ? <path d={secondaryPath} fill="none" stroke="var(--dyar-chart-3)" strokeWidth="2.5" /> : null}
         {coords.map((item, index) => (
           <circle
             key={rowKey('pt', index)}
             cx={item.x}
             cy={item.y}
             r={hover === index ? 5 : 3.5}
-            fill="#fff"
-            stroke="#C8102E"
+            fill={PLOT_FILL}
+            stroke="var(--dyar-chart-1)"
             strokeWidth="2"
             onMouseEnter={() => setHover(index)}
             onMouseLeave={() => setHover(null)}
@@ -124,18 +134,18 @@ export function LineChart({
           </circle>
         ))}
         {secondaryCoords.map((item, index) => (
-          <circle key={rowKey('spt', index)} cx={item.x} cy={item.y} r={3} fill="#fff" stroke="#067647" strokeWidth="2">
+          <circle key={rowKey('spt', index)} cx={item.x} cy={item.y} r={3} fill={PLOT_FILL} stroke="var(--dyar-chart-3)" strokeWidth="2">
             <title>{`${item.label}: ${item.value}`}</title>
           </circle>
         ))}
         {points.length === 1 ? (
-          <text x={coords[0].x} y={coords[0].y - 10} textAnchor="middle" fill="#667085" fontSize="11">
+          <text x={coords[0].x} y={coords[0].y - 10} textAnchor="middle" fill={AXIS} fontSize="11">
             {points[0].value}
           </text>
         ) : null}
         {active ? (
           <g>
-            <line x1={active.x} x2={active.x} y1={pad.t} y2={pad.t + innerH} stroke="#D0D5DD" />
+            <line x1={active.x} x2={active.x} y1={pad.t} y2={pad.t + innerH} stroke={GRID} />
           </g>
         ) : null}
       </svg>
@@ -170,7 +180,7 @@ export function FunnelChart({
 }) {
   if (!steps.length) return <p className="font-body text-body-sm text-on-surface-variant">{empty}</p>;
   const first = steps[0]?.value || 0;
-  const colors = ['#175CD3', '#B54708', '#C8102E', '#067647', '#667085'];
+  const colors = COLORS;
   return (
     <div className="flex flex-col gap-4">
       {steps.map((step, index) => {
@@ -238,7 +248,7 @@ export function DonutChart({
           );
         })}
         {centerLabel ? (
-          <text x="60" y="64" textAnchor="middle" fill="#182230" fontSize="18" fontFamily="Inter" fontWeight="600">
+          <text x="60" y="64" textAnchor="middle" fill="var(--dyar-on-surface)" fontSize="18" fontFamily="Inter" fontWeight="600">
             {centerLabel}
           </text>
         ) : null}
@@ -289,8 +299,8 @@ export function GroupedBarChart({
           const y = pad.t + innerH - (tick / max) * innerH;
           return (
             <g key={rowKey('gt', index)}>
-              <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke="#E4E7EC" strokeDasharray="4 4" />
-              <text x={pad.l - 8} y={y + 4} textAnchor="end" fill="#667085" fontSize="11" fontFamily="Inter">
+              <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke={GRID} strokeDasharray="4 4" />
+              <text x={pad.l - 8} y={y + 4} textAnchor="end" fill={AXIS} fontSize="11" fontFamily="Inter">
                 {formatTick(tick)}
               </text>
             </g>
@@ -315,7 +325,7 @@ export function GroupedBarChart({
             x={pad.l + index * groupW + groupW / 2}
             y={height - 8}
             textAnchor="middle"
-            fill="#667085"
+            fill={AXIS}
             fontSize="11"
           >
             {category}

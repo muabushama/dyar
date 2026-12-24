@@ -357,17 +357,17 @@ export function AnalyticsPanel({
                     series={[
                       {
                         label: t('عملاء جدد', 'New customers'),
-                        color: '#175CD3',
+                        color: 'var(--dyar-chart-2)',
                         values: categories.map((bucket) => acquisition.find((item) => item.bucket === bucket)?.count || 0),
                       },
                       {
                         label: t('فرص مبيعات', 'Opportunities'),
-                        color: '#C8102E',
+                        color: 'var(--dyar-chart-1)',
                         values: categories.map((bucket) => Number(trend.find((item) => item.bucket === bucket)?.captured || 0)),
                       },
                       {
                         label: t('تعاقدات', 'Contracts'),
-                        color: '#067647',
+                        color: 'var(--dyar-chart-3)',
                         values: categories.map((bucket) => Number(trend.find((item) => item.bucket === bucket)?.periodConversions || 0)),
                       },
                     ]}
@@ -445,12 +445,12 @@ export function AnalyticsPanel({
                 series={[
                   {
                     label: t('ملتقطة', 'Captured'),
-                    color: '#175CD3',
+                    color: 'var(--dyar-chart-2)',
                     values: ((data.campaignConversion as Array<{ campaignId: string | null; captured: number }>) || []).filter((item) => item.campaignId).map((item) => item.captured),
                   },
                   {
                     label: t('متعاقدة', 'Contracted'),
-                    color: '#067647',
+                    color: 'var(--dyar-chart-3)',
                     values: ((data.campaignConversion as Array<{ campaignId: string | null; contractedInCohort: number }>) || []).filter((item) => item.campaignId).map((item) => Number(item.contractedInCohort || 0)),
                   },
                 ]}

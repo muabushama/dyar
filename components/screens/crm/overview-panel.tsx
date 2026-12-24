@@ -84,7 +84,13 @@ export function OverviewPanel({
       id: status,
       label: stageLabel(status, lang, true),
       value: Number(pipeline[status] || 0),
-      color: { new: '#175CD3', visit: '#B54708', drawings: '#C8102E', negotiation: '#C8102E', contracted: '#067647' }[status],
+      color: {
+        new: 'var(--dyar-chart-2)',
+        visit: 'var(--dyar-chart-4)',
+        drawings: 'var(--dyar-chart-1)',
+        negotiation: 'var(--dyar-chart-5)',
+        contracted: 'var(--dyar-chart-3)',
+      }[status],
     }));
 
   return (
