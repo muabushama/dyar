@@ -87,9 +87,21 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
   const result = await sendDyarRequest<T>(path, rest);
   if (method !== 'GET') {
     invalidateMutationFamily(path);
-    if (path.startsWith('/api/projects') || path.startsWith('/api/crm')) {
-      invalidateMutationFamily('/api/crm');
-      invalidateMutationFamily('/api/projects');
+    if (path.startsWith('/api/crm')) {
+      invalidateQueryCache('/api/crm/overview');
+      invalidateQueryCache('/api/crm/analytics');
+      if (path.includes('/customers')) {
+        invalidateQueryCache('/api/crm/units');
+        invalidateQueryCache('/api/crm/leads');
+        invalidateQueryCache('/api/crm/follow-ups');
+      }
+      if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
+        invalidateQueryCache('/api/crm/customers');
+      }
+    }
+    if (path.startsWith('/api/projects')) {
+      invalidateQueryCache('/api/crm/leads');
+      invalidateQueryCache('/api/crm/overview');
     }
   }
   return result;

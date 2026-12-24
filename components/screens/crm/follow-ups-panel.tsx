@@ -26,6 +26,7 @@ import {
   type CrmFollowUp,
   type CrmLead,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import type { Lang } from '@/lib/dyar-types';
 import {
   CrmIcon,
@@ -61,9 +62,10 @@ export function FollowUpsPanel({
 }) {
   const t = tFor(lang);
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmFollowUp[]>([]);
+  const initialFollow = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit: 25, offset: 0, status: 'today' });
+  const [loading, setLoading] = useState(!initialFollow);
+  const [rows, setRows] = useState<CrmFollowUp[]>(initialFollow?.value.items ?? []);
   const [calendarRows, setCalendarRows] = useState<CrmFollowUp[]>([]);
   const [total, setTotal] = useState(0);
   const [view, setView] = useState<View>('agenda');
@@ -87,25 +89,34 @@ export function FollowUpsPanel({
   const limit = 25;
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const status = bucket === 'completed' || bucket === 'cancelled' ? bucket : bucket || undefined;
+    const cached = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const status = bucket === 'completed' || bucket === 'cancelled' ? bucket : bucket || undefined;
-      const page = await listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
-      setRows(page.items);
-      setTotal(page.total);
       const from = `${month}-01`;
       const toDate = new Date(`${month}-01T00:00:00`);
       toDate.setMonth(toDate.getMonth() + 1);
       toDate.setDate(0);
-      const calendar = await listFollowUps({
-        limit: 100,
-        offset: 0,
-        from,
-        to: toDate.toISOString().slice(0, 10),
-        customerId: presetCustomerId,
-        leadId: presetLeadId,
-      });
+      const [page, calendar] = await Promise.all([
+        listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId }),
+        listFollowUps({
+          limit: 100,
+          offset: 0,
+          from,
+          to: toDate.toISOString().slice(0, 10),
+          customerId: presetCustomerId,
+          leadId: presetLeadId,
+        }),
+      ]);
+      setRows(page.items);
+      setTotal(page.total);
       setCalendarRows(calendar.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));

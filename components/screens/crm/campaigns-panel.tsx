@@ -34,6 +34,7 @@ import {
   type CrmCampaign,
   type CrmLookup,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { optionalDate, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -106,10 +107,11 @@ export function CampaignsPanel({
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmCampaign[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialCampaigns = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit: 25, offset: 0 });
+  const [loading, setLoading] = useState(!initialCampaigns);
+  const [rows, setRows] = useState<CrmCampaign[]>(initialCampaigns?.value.items ?? []);
+  const [total, setTotal] = useState(initialCampaigns?.value.total ?? 0);
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
@@ -145,7 +147,14 @@ export function CampaignsPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const page = await listCampaigns({ q, limit, offset });

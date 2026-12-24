@@ -22,7 +22,7 @@ async function main() {
   assert.equal(shouldCacheGet('/api/backup'), false);
   assert.equal(ttlMsFor('/api/crm/lookups'), 5 * 60_000);
   assert.equal(ttlMsFor('/api/crm/leads'), 30_000);
-  assert.equal(cacheFamily('/api/crm/leads/abc/archive'), '/api/crm');
+  assert.equal(cacheFamily('/api/crm/leads/abc/archive'), '/api/crm/leads');
   assert.equal(cacheFamily('/api/projects?limit=25'), '/api/projects');
 
   for (const moduleId of OWN_API_MODULES) {
@@ -67,6 +67,12 @@ async function main() {
   invalidateMutationFamily('/api/crm/leads/1');
   assert.equal(peekQueryCache('/api/crm/leads?q=x'), undefined);
   assert.ok(peekQueryCache('/api/admin/users'));
+
+  setQueryCache('stale', 'old', Date.now() - 60_000);
+  assert.equal(peekQueryCache<string>('stale')?.value, 'old');
+  const stale = await withQueryCache('stale', async () => 'fresh', { ttlMs: 1_000 });
+  assert.equal(stale, 'fresh');
+  assert.equal(peekQueryCache<string>('stale')?.value, 'fresh');
 
   setQueryCacheIdentity('user-a');
   setQueryCache('/api/crm/leads', { items: ['a-secret'] });

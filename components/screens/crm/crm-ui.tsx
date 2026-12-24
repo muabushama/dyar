@@ -26,8 +26,13 @@ export function tFor(lang: Lang): Translate {
 }
 
 export function later(run: () => void): () => void {
-  const id = window.setTimeout(run, 0);
-  return () => window.clearTimeout(id);
+  let cancelled = false;
+  queueMicrotask(() => {
+    if (!cancelled) run();
+  });
+  return () => {
+    cancelled = true;
+  };
 }
 
 export const STAGE_OPTIONS: Array<{ value: string; ar: string; en: string; shortAr: string; shortEn: string }> = [

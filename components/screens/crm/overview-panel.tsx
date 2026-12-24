@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
 import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
+import { peekQueryCache } from '@/lib/query-cache';
 import type { Lang } from '@/lib/dyar-types';
 import {
   ChartSkeleton,
@@ -36,21 +37,26 @@ export function OverviewPanel({
   onOpenCustomer: (id: string) => void;
 }) {
   const t = tFor(lang);
-  const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const cachedOverview = peekQueryCache<Record<string, unknown>>('/api/crm/overview');
+  const [data, setData] = useState<Record<string, unknown> | null>(cachedOverview?.value ?? null);
   const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedOverview);
 
   const load = useCallback(async () => {
+    if (peekQueryCache('/api/crm/overview')) setLoading(false);
+    else setLoading(true);
     setError(null);
     try {
-      setData(await getCrmOverview());
-      if (can('crm.analytics.read')) {
-        const today = new Date().toISOString().slice(0, 10);
-        setAnalytics(await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }));
-      } else {
-        setAnalytics(null);
-      }
+      const today = new Date().toISOString().slice(0, 10);
+      const [overview, analyticsPage] = await Promise.all([
+        getCrmOverview(),
+        can('crm.analytics.read')
+          ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' })
+          : Promise.resolve(null),
+      ]);
+      setData(overview);
+      setAnalytics(analyticsPage);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {

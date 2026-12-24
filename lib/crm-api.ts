@@ -92,6 +92,8 @@ export interface CrmFollowUp {
   customer_code?: string | null;
   assigned_ar?: string | null;
   assigned_en?: string | null;
+  lead_id?: string | null;
+  unit_id?: string | null;
 }
 
 export interface CrmUnit {

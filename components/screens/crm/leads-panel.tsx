@@ -43,6 +43,7 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { optionalDate, optionalText, optionalUuid, positiveDecimal, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -128,11 +129,12 @@ export function LeadsPanel({
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmLead[]>([]);
-  const [pipeline, setPipeline] = useState<CrmLead[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialLeads = peekPage<CrmLead>('/api/crm/leads', { q, limit: 25, offset: 0 });
+  const [loading, setLoading] = useState(!initialLeads);
+  const [rows, setRows] = useState<CrmLead[]>(initialLeads?.value.items ?? []);
+  const [pipeline, setPipeline] = useState<CrmLead[]>(peekPage<CrmLead>('/api/crm/leads', { q, limit: 100, offset: 0 })?.value.items ?? []);
+  const [total, setTotal] = useState(initialLeads?.value.total ?? 0);
   const [statusFilter, setStatusFilter] = useState('');
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
@@ -166,13 +168,23 @@ export function LeadsPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const params = { q, limit, offset, status: statusFilter || undefined };
+    const cached = peekPage<CrmLead>('/api/crm/leads', params);
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const page = await listLeads({ q, limit, offset, status: statusFilter || undefined });
+      const [page, board] = await Promise.all([
+        listLeads(params),
+        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }),
+      ]);
       setRows(page.items);
       setTotal(page.total);
-      const board = await listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined });
       setPipeline(board.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
@@ -506,7 +518,7 @@ export function LeadsPanel({
                       {items.length}
                     </span>
                   </header>
-                  {items.map((item) => (
+                  {items.length ? items.map((item) => (
                     <article key={item.id} className="crm-card flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <button type="button" className="min-w-0 text-start" onClick={() => void open(item, 'detail')}>
@@ -535,7 +547,11 @@ export function LeadsPanel({
                         </span>
                       </div>
                     </article>
-                  ))}
+                  )) : (
+                    <p className="rounded-md border border-dashed border-outline-variant px-3 py-6 text-center font-body text-body-sm text-on-surface-variant">
+                      {t('لا فرص في هذه المرحلة', 'No opportunities in this stage')}
+                    </p>
+                  )}
                 </div>
               );
             })}

@@ -869,7 +869,8 @@ export async function getCustomerProfile(id: string, user: AuthUser = currentUse
     ),
     query(
       `select l.id::text, l.code, l.ar_name, l.en_name, l.status, l.source, l.campaign_id::text, l.assigned_user_id::text,
-              l.unit_id::text, l.follow_up::text, l.preliminary_project_id::text, l.converted_project_id::text,
+              l.unit_id::text, l.follow_up::text, l.ar_loc, l.en_loc, l.area, l.ar_finish, l.en_finish, l.lost_reason,
+              l.preliminary_project_id::text, l.converted_project_id::text,
               pre.code as preliminary_project_code, conv.code as converted_project_code, l.created_at::text
        from public.leads l
        left join public.projects pre on pre.id = l.preliminary_project_id
@@ -884,7 +885,8 @@ export async function getCustomerProfile(id: string, user: AuthUser = currentUse
       [customer.id]
     ),
     query(
-      `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note, l.code as lead_code
+      `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note,
+              l.id::text as lead_id, l.code as lead_code, l.unit_id::text as unit_id
        from public.lead_follow_ups f
        join public.leads l on l.id = f.lead_id
        where l.customer_id = $1::uuid

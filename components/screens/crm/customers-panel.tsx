@@ -29,6 +29,7 @@ import {
   type CrmCustomer,
   type CrmLookup,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { DyarApiError, downloadCsv } from '@/lib/dyar-api';
 import { toQuery } from '@/lib/module-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
@@ -92,6 +93,7 @@ export function CustomersPanel({
   onToast,
   onOpenProfile,
   onQuery,
+  onStartIntake,
 }: {
   lang: Lang;
   q: string;
@@ -103,14 +105,16 @@ export function CustomersPanel({
   onToast: (msg: string) => void;
   onOpenProfile: (id: string) => void;
   onQuery?: (value: string) => void;
+  onStartIntake?: () => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmCustomer[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialPage = peekPage<CrmCustomer>('/api/crm/customers', { q, limit: 25, offset: 0, status: '', customerType: '', source: '', campaignId: '', assignedUserId: '', sort: 'created_at', dir: 'desc' });
+  const [loading, setLoading] = useState(!initialPage);
+  const [rows, setRows] = useState<CrmCustomer[]>(initialPage?.value.items ?? []);
+  const [total, setTotal] = useState(initialPage?.value.total ?? 0);
   const [filters, setFilters] = useState({ status: '', customerType: '', source: '', campaignId: '', assignedUserId: '', sort: 'created_at', dir: 'desc' });
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -135,7 +139,14 @@ export function CustomersPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const page = await listCustomers({ q, limit, offset, ...filters });
@@ -237,6 +248,10 @@ export function CustomersPanel({
             {can('customers.create') ? (
               <Button
                 onClick={() => {
+                  if (onStartIntake) {
+                    onStartIntake();
+                    return;
+                  }
                   setEditing(null);
                   setForm(emptyForm);
                   setOpen(true);

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Cluster, ComboboxField, DataTable, DatePickerField, DonutChart, ErrorState, FunnelChart, GroupedBarChart, LineChart, Stack, Surface, TextField } from '@/components/ui';
 import { getCrmAnalytics, listAssignees, listCampaigns, type CrmAssignee, type CrmCampaign, type CrmLookup } from '@/lib/crm-api';
+import { peekGet } from '@/lib/crm-cache';
+import { toQuery } from '@/lib/module-api';
 import type { Lang } from '@/lib/dyar-types';
 import { ChartSkeleton, CrmIcon, FilterChip, MetricCard, MetricSkeleton, PageIntro, ViewToggle, formatCrmMoney, formatPercent, later, lookupCombobox, lookupLabel, stageLabel, tFor } from './crm-ui';
 
@@ -94,7 +96,13 @@ export function AnalyticsPanel({
   );
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
+    if (cached) {
+      setData(cached.value);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       setData(await getCrmAnalytics(params));

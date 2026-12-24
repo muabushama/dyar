@@ -211,6 +211,7 @@
 
 .crm-search input {
   width: 100%;
+  padding-inline-start: 0.75rem;
   padding-inline-end: 2.5rem;
 }
 

@@ -28,6 +28,7 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { optionalPositiveDecimal, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -92,10 +93,11 @@ export function UnitsPanel({
   const optional = t('اختياري', 'Optional');
   const [search, setSearch] = useState(q);
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmUnit[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialUnits = peekPage<CrmUnit>('/api/crm/units', { q, limit: 25, offset: 0 });
+  const [loading, setLoading] = useState(!initialUnits);
+  const [rows, setRows] = useState<CrmUnit[]>(initialUnits?.value.items ?? []);
+  const [total, setTotal] = useState(initialUnits?.value.total ?? 0);
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
   const [form, setForm] = useState({ ...emptyForm, customerId: presetCustomerId || '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -122,7 +124,22 @@ export function UnitsPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const params = {
+      q: search,
+      limit,
+      offset,
+      unitType: filters.unitType || undefined,
+      location: filters.location || undefined,
+      finishingStatus: filters.finishingStatus || undefined,
+    };
+    const cached = peekPage<CrmUnit>('/api/crm/units', params);
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const page = await listUnits({
