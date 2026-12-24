@@ -4,6 +4,7 @@ export { SelectField, type SelectOption } from './select';
 export { ComboboxField, type ComboboxOption } from './combobox';
 export { Drawer } from './drawer';
 export { DatePickerField } from './date-picker';
+export { DateTimePickerField, MonthPickerField, TimePickerField } from './time-picker';
 export { PhoneField } from './phone-input';
 export { CurrencyField, NumberField } from './currency-input';
 export { ActionMenu, ActionMenuItem } from './menu';

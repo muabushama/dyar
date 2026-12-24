@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { controlClass } from './control-styles';
 import { Field, useFieldError } from './field';
@@ -39,6 +39,16 @@ export function DatePickerField({
   const selected = value ? new Date(`${value}T00:00:00`) : null;
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(() => selected || new Date());
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
   const firstDay = new Date(year, month, 1).getDay();
@@ -59,7 +69,7 @@ export function DatePickerField({
   return (
     <Field label={label} hint={hint} error={shown} name={name} required={required} optionalLabel={optionalLabel}>
       {({ id, describedBy }) => (
-        <div className="relative">
+        <div ref={rootRef} className="relative">
           <button
             id={id}
             type="button"
@@ -73,6 +83,15 @@ export function DatePickerField({
             <span className={value ? '' : 'text-on-surface-variant'}>{value || (lang === 'ar' ? 'اختر التاريخ' : 'Select date')}</span>
             <span aria-hidden="true">📅</span>
           </button>
+          {value && !required ? (
+            <button
+              type="button"
+              className="mt-1 font-body text-body-sm text-on-surface-variant"
+              onClick={() => onChange('')}
+            >
+              {lang === 'ar' ? 'مسح التاريخ' : 'Clear date'}
+            </button>
+          ) : null}
           {open ? (
             <div className="absolute z-50 mt-1 w-72 rounded-md border border-outline-variant bg-surface p-3 shadow-lg">
               <div className="mb-2 flex items-center justify-between">

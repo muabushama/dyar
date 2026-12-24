@@ -7,6 +7,7 @@ import { useDyar } from '@/lib/dyar-context';
 import { staffNet } from '@/lib/money';
 import { NAV_MODULES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
+import { DatePickerField } from '@/components/ui';
 import { later } from './crm/crm-ui';
 import { unavailableLabel } from './gated';
 
@@ -793,24 +794,8 @@ export function ReportsScreen() {
           ))}
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-on-surface-variant">{t('من تاريخ', 'From date')}</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-              className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-label-sm text-on-surface-variant">{t('إلى تاريخ', 'To date')}</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-              className="rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm"
-            />
-          </label>
+          <DatePickerField lang={lang} label={t('من تاريخ', 'From date')} value={fromDate} onChange={setFromDate} />
+          <DatePickerField lang={lang} label={t('إلى تاريخ', 'To date')} value={toDate} onChange={setToDate} />
           <label className="md:col-span-2 flex flex-col gap-1">
             <span className="font-label text-label-sm text-on-surface-variant">{t('بحث', 'Search')}</span>
             <div className="relative">

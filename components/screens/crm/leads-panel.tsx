@@ -10,6 +10,7 @@ import {
   ComboboxField,
   DataTable,
   DatePickerField,
+  DateTimePickerField,
   Drawer,
   FieldErrorsProvider,
   NumberField,
@@ -18,6 +19,7 @@ import {
   Surface,
   TextAreaField,
   TextField,
+  TimePickerField,
   validateForm,
 } from '@/components/ui';
 import {
@@ -712,7 +714,7 @@ export function LeadsPanel({
         {active && kind === 'follow' ? (
           <Stack>
             <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={followDate} onChange={setFollowDate} />
-            <TextField type="time" label={t('الوقت', 'Time')} hint={optional} value={followTime} onChange={(event) => setFollowTime(event.target.value)} />
+            <TimePickerField lang={lang} label={t('الوقت', 'Time')} optionalLabel={optional} value={followTime} onChange={setFollowTime} />
             <ComboboxField
               label={t('طريقة التواصل', 'Communication method')}
               value={followChannel}
@@ -732,7 +734,7 @@ export function LeadsPanel({
         ) : null}
         {active && kind === 'survey' ? (
           <Stack>
-            <TextField name="scheduledAt" type="datetime-local" required label={t('موعد المعاينة', 'Survey time')} error={errors.scheduledAt} value={surveyAt} onChange={(event) => setSurveyAt(event.target.value)} />
+            <DateTimePickerField lang={lang} name="scheduledAt" required label={t('موعد المعاينة', 'Survey time')} error={errors.scheduledAt} value={surveyAt} onChange={setSurveyAt} />
             <TextAreaField rows={3} label={t('ملاحظات', 'Notes')} value={surveyNotes} onChange={(event) => setSurveyNotes(event.target.value)} />
             {errors.form ? <p className="font-body text-body-sm text-danger">{errors.form}</p> : null}
           </Stack>

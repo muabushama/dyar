@@ -10,11 +10,12 @@ import {
   DataTable,
   DatePickerField,
   Drawer,
+  MonthPickerField,
   Stack,
   StatusBadge,
   Surface,
   TextAreaField,
-  TextField,
+  TimePickerField,
 } from '@/components/ui';
 import {
   cancelFollowUp,
@@ -214,7 +215,7 @@ export function FollowUpsPanel({
 
       {view === 'calendar' ? (
         <Stack>
-          <TextField type="month" label={t('الشهر', 'Month')} value={month} onChange={(event) => setMonth(event.target.value)} />
+          <MonthPickerField lang={lang} label={t('الشهر', 'Month')} value={month} onChange={setMonth} />
           <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
             {days.map((day) => (
               <Surface key={day.iso} padding="sm">
@@ -366,7 +367,7 @@ export function FollowUpsPanel({
             emptyText={t('لا فرص لهذا العميل', 'No opportunities for this customer')}
           />
           <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={form.date} onChange={(value) => setForm({ ...form, date: value })} />
-          <TextField type="time" label={t('الوقت', 'Time')} hint={t('اختياري', 'Optional')} value={form.time} onChange={(event) => setForm({ ...form, time: event.target.value })} />
+          <TimePickerField lang={lang} label={t('الوقت', 'Time')} optionalLabel={t('اختياري', 'Optional')} value={form.time} onChange={(value) => setForm({ ...form, time: value })} />
           <ComboboxField
             label={t('طريقة التواصل', 'Communication method')}
             value={form.channel}

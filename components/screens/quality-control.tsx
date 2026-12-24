@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { FileCheck2, Lock, LockOpen, Search } from 'lucide-react';
+import { DatePickerField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { CheckVal, IRStatus } from '@/lib/dyar-types';
 
@@ -362,17 +363,13 @@ export function QualityControlScreen() {
                     className="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-md text-on-danger-container">
-                    {lang === 'ar' ? 'تاريخ إعادة الاستلام *' : 'Re-inspection Date *'}
-                  </span>
-                  <input
-                    type="date"
-                    value={snagDate}
-                    onChange={(e) => setSnagDate(e.target.value)}
-                    className="rounded border border-outline-variant bg-surface px-3 py-1.5 text-body-sm text-on-surface"
-                  />
-                </label>
+                <DatePickerField
+                  lang={lang}
+                  required
+                  label={lang === 'ar' ? 'تاريخ إعادة الاستلام' : 'Re-inspection Date'}
+                  value={snagDate}
+                  onChange={setSnagDate}
+                />
               </div>
             )}
 
