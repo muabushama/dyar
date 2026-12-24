@@ -43,17 +43,27 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { optionalDate, optionalText, optionalUuid, positiveDecimal, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
   AssigneeField,
+  CrmIcon,
+  FormSection,
+  MetricSkeleton,
   PageIntro,
+  STAGE_DOT,
   STAGE_OPTIONS,
+  ViewToggle,
   confirmDiscard,
+  formatArea,
   later,
   ListState,
   Pager,
+  assigneeName,
+  campaignStatusLabel,
   lookupCombobox,
+  lookupLabel,
   stageLabel,
   tFor,
   type Translate,
@@ -95,6 +105,8 @@ export function LeadsPanel({
   can,
   lookups,
   assignees,
+  assigneesLoading,
+  assigneesError,
   managers,
   onToast,
   onProjectsChanged,
@@ -106,6 +118,8 @@ export function LeadsPanel({
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
+  assigneesLoading?: boolean;
+  assigneesError?: string | null;
   managers: CrmAssignee[];
   onToast: (msg: string) => void;
   onProjectsChanged: () => void;
@@ -115,12 +129,12 @@ export function LeadsPanel({
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmLead[]>([]);
-  const [pipeline, setPipeline] = useState<CrmLead[]>([]);
-  const [total, setTotal] = useState(0);
-  const [view, setView] = useState<'table' | 'pipeline'>('table');
+  const initialLeads = peekPage<CrmLead>('/api/crm/leads', { q, limit: 25, offset: 0 });
+  const [loading, setLoading] = useState(!initialLeads);
+  const [rows, setRows] = useState<CrmLead[]>(initialLeads?.value.items ?? []);
+  const [pipeline, setPipeline] = useState<CrmLead[]>(peekPage<CrmLead>('/api/crm/leads', { q, limit: 100, offset: 0 })?.value.items ?? []);
+  const [total, setTotal] = useState(initialLeads?.value.total ?? 0);
   const [statusFilter, setStatusFilter] = useState('');
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
@@ -142,6 +156,7 @@ export function LeadsPanel({
   const [surveyAt, setSurveyAt] = useState('');
   const [surveyNotes, setSurveyNotes] = useState('');
   const [confirmAck, setConfirmAck] = useState(false);
+  const [view, setView] = useState<'kanban' | 'table'>('kanban');
   const [edit, setEdit] = useState({ location: '', area: '', finishing: '', assignedUserId: '', campaignId: '', source: '', unitId: '', followUp: '' });
   const limit = 25;
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
@@ -153,13 +168,23 @@ export function LeadsPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const params = { q, limit, offset, status: statusFilter || undefined };
+    const cached = peekPage<CrmLead>('/api/crm/leads', params);
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const page = await listLeads({ q, limit, offset, status: statusFilter || undefined });
+      const [page, board] = await Promise.all([
+        listLeads(params),
+        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }),
+      ]);
       setRows(page.items);
       setTotal(page.total);
-      const board = await listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined });
       setPipeline(board.items);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
@@ -389,18 +414,21 @@ export function LeadsPanel({
     <Stack>
       <PageIntro
         title={t('فرص المبيعات', 'Sales opportunities')}
+        count={`${total} ${t('فرصة', 'opportunities')}`}
         description={t(
-          'كل فرصة تمثل طلباً محتملاً من عميل جديد أو قائم. يمكن للعميل أن يكون لديه أكثر من فرصة.',
-          'Each opportunity is a potential request from a new or existing customer. One customer may have several opportunities.'
+          'متابعة مراحل طلبات التشطيب والإنشاءات من الطلب الأولي حتى تأكيد التعاقد والمشروع التمهيدي.',
+          'Track finishing and construction requests from first inquiry through contract confirmation and the preliminary project.'
         )}
         actions={
           <Cluster>
-            <Button size="sm" variant={view === 'table' ? 'primary' : 'outline'} onClick={() => setView('table')}>
-              {t('جدول', 'Table')}
-            </Button>
-            <Button size="sm" variant={view === 'pipeline' ? 'primary' : 'outline'} onClick={() => setView('pipeline')}>
-              {t('المسار', 'Pipeline')}
-            </Button>
+            <ViewToggle
+              value={view}
+              onChange={(id) => setView(id as 'kanban' | 'table')}
+              options={[
+                { id: 'kanban', label: t('لوحة المراحل', 'Pipeline board'), icon: 'view_kanban' },
+                { id: 'table', label: t('عرض الجدول', 'Table view'), icon: 'table_rows' },
+              ]}
+            />
             {can('leads.create') ? (
               <Button
                 onClick={() => {
@@ -408,70 +436,167 @@ export function LeadsPanel({
                   setCreateOpen(true);
                 }}
               >
+                <CrmIcon name="add" />
                 {t('إضافة فرصة بيع', 'Add sales opportunity')}
               </Button>
             ) : null}
           </Cluster>
         }
       />
-      <ComboboxField
-        label={t('المرحلة', 'Stage')}
-        value={statusFilter}
-        onChange={(value) => {
-          setStatusFilter(value);
-          setOffset(0);
-        }}
-        options={STAGE_OPTIONS.map((item) => ({ value: item.value, label: lang === 'ar' ? item.ar : item.en }))}
-        placeholder={t('كل المراحل', 'All stages')}
-        searchPlaceholder={t('بحث', 'Search')}
-        emptyText={t('لا نتائج', 'No matches')}
-      />
 
-      {view === 'pipeline' ? (
-        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {STAGE_OPTIONS.map((stage) => (
-            <Surface key={stage.value} padding="sm">
-              <p className="font-label text-label-sm text-on-surface-variant">{lang === 'ar' ? stage.ar : stage.en}</p>
-              <div className="mt-2 flex flex-col gap-2">
-                {pipeline
-                  .filter((item) => item.status === stage.value)
-                  .map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="rounded border border-outline-variant p-2 text-start"
-                      onClick={() => void open(item, 'detail')}
-                    >
-                      <p className="font-label text-label-sm">{item.code}</p>
-                      <p className="font-body text-body-sm">{lang === 'ar' ? item.ar_name : item.en_name}</p>
-                    </button>
-                  ))}
-              </div>
-            </Surface>
-          ))}
-        </div>
+      {kind === 'detail' && active ? (
+        <Surface>
+          <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
+            <button type="button" className="text-primary" onClick={close}>
+              {t('فرص المبيعات', 'Sales opportunities')}
+            </button>
+            <span>/</span>
+            <span>{active.code}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-headline text-[24px] font-bold text-on-surface">
+                {lang === 'ar' ? active.ar_name : active.en_name}
+              </h2>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {active.code} · {stageLabel(active.status, lang)}
+              </p>
+            </div>
+            <Cluster>
+              <Button size="sm" variant="outline" onClick={close}>
+                {t('العودة', 'Back')}
+              </Button>
+              {can('leads.follow_up') ? <Button size="sm" onClick={() => void open(active, 'follow')}>{t('جدولة متابعة', 'Schedule follow-up')}</Button> : null}
+              {can('projects.create') && !active.preliminary_project_id && !active.converted_project_id ? (
+                <Button size="sm" variant="outline" onClick={() => void open(active, 'prelim')}>
+                  {t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
+                </Button>
+              ) : null}
+            </Cluster>
+          </div>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <p className="font-body text-body-sm">{t('الموقع', 'Location')}: {lang === 'ar' ? active.ar_loc : active.en_loc}</p>
+            <p className="font-body text-body-sm">{t('المساحة', 'Area')}: {formatArea(active.area, lang)}</p>
+            <p className="font-body text-body-sm">{t('الخدمة', 'Service')}: {lang === 'ar' ? active.ar_finish : active.en_finish}</p>
+            <p className="font-body text-body-sm">{t('المصدر', 'Source')}: {lookupLabel(lookups, 'acquisition_source', active.source, lang)}</p>
+            <p className="font-body text-body-sm">{t('المسؤول', 'Owner')}: {assigneeName(assignees, active.assigned_user_id, lang)}</p>
+            <p className="font-body text-body-sm">
+              {t('المشروع', 'Project')}: {active.converted_project_code || active.preliminary_project_code || '—'}
+            </p>
+          </div>
+          <h3 className="mt-4 font-headline text-[15px] font-semibold">{t('السجل', 'Timeline')}</h3>
+          {(detail?.history || []).length ? (
+            (detail?.history || []).map((item, index) => {
+              const row = item as Record<string, unknown>;
+              return (
+                <p key={index} className="mt-2 font-body text-body-sm">
+                  {stageLabel(String(row.old_status || ''), lang)} → {stageLabel(String(row.new_status || ''), lang)} · {String(row.changed_at || row.occurred_at || '').slice(0, 10)}
+                </p>
+              );
+            })
+          ) : (
+            <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا سجل بعد', 'No history yet')}</p>
+          )}
+        </Surface>
       ) : (
         <>
-          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')}>
+        {view === 'kanban' ? (
+          loading && !pipeline.length ? (
+            <MetricSkeleton count={5} />
+          ) : (
+          <section aria-label={t('لوحة مراحل فرص المبيعات', 'Sales opportunity pipeline')} className="crm-kanban">
+            {STAGE_OPTIONS.filter((stage) => stage.value !== 'lost').map((stage) => {
+              const items = pipeline.filter((item) => item.status === stage.value);
+              return (
+                <div key={stage.value} className="crm-kanban-col">
+                  <header className="flex items-center justify-between gap-2 px-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${STAGE_DOT[stage.value] || 'bg-outline'}`} />
+                      <h2 className="truncate font-headline text-[15px] font-semibold text-on-surface">{lang === 'ar' ? stage.shortAr : stage.shortEn}</h2>
+                    </div>
+                    <span className="rounded-full border border-outline-variant bg-surface px-2 py-0.5 font-label text-label-sm text-on-surface-variant tabular-nums">
+                      {items.length}
+                    </span>
+                  </header>
+                  {items.length ? items.map((item) => (
+                    <article key={item.id} className="crm-card flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <button type="button" className="min-w-0 text-start" onClick={() => void open(item, 'detail')}>
+                          <p className="font-label text-label-md font-semibold text-on-surface">
+                            {(lang === 'ar' ? item.ar_finish : item.en_finish) || item.code}
+                          </p>
+                        </button>
+                        {actionsFor(item)}
+                      </div>
+                      <p className="font-body text-body-sm text-on-surface">{lang === 'ar' ? item.ar_name : item.en_name}</p>
+                      <p className="font-body text-body-sm text-on-surface-variant">
+                        {(lang === 'ar' ? item.ar_loc : item.en_loc) || '—'}
+                        {item.area ? ` · ${formatArea(item.area, lang)}` : ''}
+                      </p>
+                      {item.preliminary_project_code || item.converted_project_code ? (
+                        <span className={`w-fit rounded px-2 py-0.5 font-label text-[12px] ${item.converted_project_code ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}`}>
+                          {item.converted_project_code
+                            ? `${t('تم التعاقد', 'Contracted')} · ${item.converted_project_code}`
+                            : `${t('مشروع تمهيدي', 'Preliminary project')}: ${item.preliminary_project_code}`}
+                        </span>
+                      ) : null}
+                      <div className="flex items-center justify-between border-t border-outline-variant pt-2 font-body text-body-sm text-on-surface-variant">
+                        <span>{assigneeName(assignees, item.assigned_user_id, lang)}</span>
+                        <span className="font-mono text-mono-sm tabular-nums" dir="ltr">
+                          {item.follow_up ? item.follow_up.slice(0, 10) : item.code}
+                        </span>
+                      </div>
+                    </article>
+                  )) : (
+                    <p className="rounded-md border border-dashed border-outline-variant px-3 py-6 text-center font-body text-body-sm text-on-surface-variant">
+                      {t('لا فرص في هذه المرحلة', 'No opportunities in this stage')}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+          )
+        ) : (
+          <>
+          <div className="crm-toolbar">
+            <ComboboxField
+              label={t('المرحلة', 'Stage')}
+              value={statusFilter}
+              onChange={(value) => {
+                setStatusFilter(value);
+                setOffset(0);
+              }}
+              options={STAGE_OPTIONS.map((item) => ({ value: item.value, label: lang === 'ar' ? item.ar : item.en }))}
+              placeholder={t('كل المراحل', 'All stages')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+            />
+          </div>
+          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
             <DataTable
               empty={t('لا فرص بيع', 'No sales opportunities')}
               rowKey={(row) => row.id}
               rows={rows}
               columns={[
-                { key: 'code', header: t('الكود', 'Code') },
-                { key: 'name', header: t('العميل', 'Customer'), render: (row) => (lang === 'ar' ? row.ar_name : row.en_name) },
-                { key: 'unit', header: t('الوحدة', 'Unit'), render: (row) => row.unit_id || '—' },
+                { key: 'name', header: t('العميل', 'Customer'), render: (row) => (
+                  <button type="button" className="text-start" onClick={() => void open(row, 'detail')}>
+                    <span className="block">{lang === 'ar' ? row.ar_name : row.en_name}</span>
+                    <span className="font-mono text-mono-sm text-on-surface-variant" dir="ltr">{row.code}</span>
+                  </button>
+                ) },
+                { key: 'unit', header: t('الوحدة العقارية', 'Property unit'), render: (row) => (lang === 'ar' ? row.ar_loc : row.en_loc) || '—' },
                 { key: 'service', header: t('الخدمة المطلوبة', 'Requested service'), render: (row) => (lang === 'ar' ? row.ar_finish : row.en_finish) },
                 {
                   key: 'status',
-                  header: t('المرحلة', 'Stage'),
+                  header: t('المرحلة الحالية', 'Current stage'),
                   render: (row) => <StatusBadge>{stageLabel(row.status, lang)}</StatusBadge>,
                 },
-                { key: 'source', header: t('المصدر / الحملة', 'Source / campaign'), render: (row) => row.source || '—' },
-                { key: 'follow', header: t('المتابعة التالية', 'Next follow-up'), render: (row) => row.follow_up?.slice(0, 10) || '—' },
+                { key: 'owner', header: t('المسؤول', 'Owner'), render: (row) => assigneeName(assignees, row.assigned_user_id, lang) },
+                { key: 'follow', header: t('المتابعة القادمة', 'Next follow-up'), render: (row) => row.follow_up?.slice(0, 10) || '—' },
                 {
                   key: 'project',
-                  header: t('المشروع', 'Project'),
+                  header: t('المشروع المرتبط', 'Related project'),
                   render: (row) => row.converted_project_code || row.preliminary_project_code || '—',
                 },
                 { key: 'actions', header: t('إجراءات', 'Actions'), render: actionsFor },
@@ -479,6 +604,8 @@ export function LeadsPanel({
             />
           </ListState>
           <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+          </>
+        )}
         </>
       )}
 
@@ -489,8 +616,10 @@ export function LeadsPanel({
           setCreateOpen(false);
         }}
         wide
+        icon={<CrmIcon name="add" />}
         title={t('إضافة فرصة بيع', 'Add sales opportunity')}
         closeLabel={t('إغلاق', 'Close')}
+        footerHint={t('تُحفظ الفرصة على العميل القائم دون اختراع عميل جديد.', 'The opportunity is saved on an existing customer without creating a new one.')}
         footer={
           <>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
@@ -503,6 +632,7 @@ export function LeadsPanel({
         }
       >
         <FieldErrorsProvider errors={errors}>
+          <FormSection title={t('بيانات فرصة البيع', 'Opportunity details')}>
           <div className="grid gap-4 md:grid-cols-2">
             <ComboboxField
               name="customerId"
@@ -548,7 +678,12 @@ export function LeadsPanel({
                 label={t('الحملة الإعلانية', 'Advertising campaign')}
                 value={form.campaignId}
                 onChange={(value) => setForm({ ...form, campaignId: value })}
-                options={campaigns.map((item) => ({ value: item.id, label: `${item.name} · ${item.platform || ''}`, hint: item.status }))}
+                options={campaigns.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                  badge: campaignStatusLabel(item.status, lang),
+                  hint: lookupLabel(lookups, 'campaign_platform', item.platform, lang),
+                }))}
                 placeholder={t('ابحث عن الحملة', 'Search campaigns')}
                 searchPlaceholder={t('بحث', 'Search')}
                 emptyText={t('لا حملات', 'No campaigns')}
@@ -562,6 +697,8 @@ export function LeadsPanel({
                 value={form.assignedUserId}
                 onChange={(value) => setForm({ ...form, assignedUserId: value })}
                 assignees={assignees}
+                loading={assigneesLoading}
+                error={assigneesError}
                 lang={lang}
               />
             ) : null}
@@ -570,11 +707,12 @@ export function LeadsPanel({
               <TextAreaField name="notes" rows={3} label={t('ملاحظات', 'Notes')} hint={optional} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
             </div>
           </div>
+          </FormSection>
         </FieldErrorsProvider>
       </Drawer>
 
       <Drawer
-        open={Boolean(kind && active)}
+        open={Boolean(kind && active && kind !== 'detail')}
         onClose={close}
         wide
         title={
@@ -651,7 +789,7 @@ export function LeadsPanel({
             <TextField label={t('الموقع', 'Location')} value={edit.location} onChange={(event) => setEdit({ ...edit, location: event.target.value })} />
             <NumberField label={t('المساحة م²', 'Area m²')} value={edit.area} onChange={(value) => setEdit({ ...edit, area: value })} />
             <TextField label={t('التشطيب', 'Finishing')} value={edit.finishing} onChange={(event) => setEdit({ ...edit, finishing: event.target.value })} />
-            <AssigneeField name="assignedUserId" label={t('موظف المبيعات المسؤول', 'Assigned sales employee')} value={edit.assignedUserId} onChange={(value) => setEdit({ ...edit, assignedUserId: value })} assignees={assignees} lang={lang} />
+            <AssigneeField name="assignedUserId" label={t('موظف المبيعات المسؤول', 'Assigned sales employee')} value={edit.assignedUserId} onChange={(value) => setEdit({ ...edit, assignedUserId: value })} assignees={assignees} loading={assigneesLoading} error={assigneesError} lang={lang} />
             <DatePickerField lang={lang} label={t('المتابعة', 'Follow-up')} value={edit.followUp} onChange={(value) => setEdit({ ...edit, followUp: value })} />
           </div>
         ) : null}

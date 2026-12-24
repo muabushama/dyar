@@ -24,12 +24,20 @@ export function ActionMenu({
 
   return (
     <div ref={rootRef} className="relative">
-      <Button size="sm" variant="outline" onClick={() => setOpen((current) => !current)}>
-        {label}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-8 w-8 min-h-8 px-0"
+        aria-label={label}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+          more_vert
+        </span>
       </Button>
       {open ? (
         <div
-          className="absolute end-0 z-40 mt-1 min-w-52 rounded-md border border-outline-variant bg-surface py-1 shadow-lg"
+          className="absolute end-0 z-40 mt-1 min-w-52 rounded-md border border-outline-variant bg-popover py-1 shadow-lg"
           onClick={() => setOpen(false)}
         >
           {children}

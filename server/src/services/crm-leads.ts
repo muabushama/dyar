@@ -173,7 +173,7 @@ export async function listUnits(raw: Record<string, unknown> = {}, user: AuthUse
     i += 1;
   }
   if (page.q) {
-    clauses.push(`(u.address ilike $${i} or u.area_name ilike $${i} or u.unit_type ilike $${i})`);
+    clauses.push(`(u.address ilike $${i} or u.area_name ilike $${i} or u.unit_type ilike $${i} or c.full_name ilike $${i} or c.code ilike $${i})`);
     params.push(`%${page.q}%`);
     i += 1;
   }
@@ -185,7 +185,12 @@ export async function listUnits(raw: Record<string, unknown> = {}, user: AuthUse
   const sort = ['created_at', 'unit_type', 'area_m2'].includes(page.sort) ? page.sort : 'created_at';
   const rows = await query(
     `select u.id::text, u.customer_id::text, u.address, u.area_name, u.unit_type, u.area_m2::text,
-            u.finishing_status, u.requested_work, u.survey_notes, u.created_at::text, c.code as customer_code
+            u.finishing_status, u.requested_work, u.survey_notes, u.created_at::text, c.code as customer_code,
+            c.full_name as customer_name,
+            (select count(*)::text from public.leads l where l.unit_id = u.id and l.archived_at is null) as lead_count,
+            (select count(*)::text from public.projects p
+              join public.leads l on l.id = p.lead_id
+              where l.unit_id = u.id) as project_count
      from public.units u
      join public.customers c on c.id = u.customer_id
      where ${where}
@@ -1014,10 +1019,12 @@ export async function listFollowUps(raw: Record<string, unknown> = {}, user: Aut
   );
   const rows = await query(
     `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note,
-            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code
+            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code,
+            au.ar_name as assigned_ar, au.en_name as assigned_en
      from public.lead_follow_ups f
      join public.leads l on l.id = f.lead_id
      left join public.customers c on c.id = l.customer_id
+     left join public.users au on au.id = coalesce(f.assigned_user_id, l.assigned_user_id)
      where ${where}
      order by f.follow_date ${page.dir}
      limit $${i} offset $${i + 1}`,

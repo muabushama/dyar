@@ -5,13 +5,14 @@ import { z } from 'zod';
 import {
   ActionMenu,
   ActionMenuItem,
-  BarChart,
   Button,
   Cluster,
   ComboboxField,
   CurrencyField,
   DataTable,
+  type DataColumn,
   DatePickerField,
+  DonutChart,
   Drawer,
   FieldErrorsProvider,
   Stack,
@@ -20,28 +21,39 @@ import {
   TextAreaField,
   TextField,
   validateForm,
+  StackedCompare,
 } from '@/components/ui';
 import {
   archiveCampaign,
   createCampaign,
   getCampaignPerformance,
+  getCrmAnalytics,
   listCampaigns,
   patchCampaign,
   type CrmAssignee,
   type CrmCampaign,
   type CrmLookup,
 } from '@/lib/crm-api';
+import { peekPage } from '@/lib/crm-cache';
 import { optionalDate, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
   AssigneeField,
+  CrmIcon,
+  FormSection,
+  MetricCard,
   PageIntro,
+  campaignStatusLabel,
   confirmDiscard,
-  customerLifecycleLabel,
+  LifecycleBadge,
+  formatPercent,
   later,
   ListState,
+  MetricSkeleton,
   Pager,
+  formatCrmMoney,
   lookupCombobox,
+  lookupLabel,
   stageLabel,
   tFor,
   type Translate,
@@ -95,10 +107,11 @@ export function CampaignsPanel({
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [offset, setOffset] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmCampaign[]>([]);
-  const [total, setTotal] = useState(0);
+  const initialCampaigns = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit: 25, offset: 0 });
+  const [loading, setLoading] = useState(!initialCampaigns);
+  const [rows, setRows] = useState<CrmCampaign[]>(initialCampaigns?.value.items ?? []);
+  const [total, setTotal] = useState(initialCampaigns?.value.total ?? 0);
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
@@ -117,6 +130,8 @@ export function CampaignsPanel({
     convertedFrom: '',
   });
   const [busy, setBusy] = useState(false);
+  const [analytics, setAnalytics] = useState<Record<string, unknown> | null>(null);
+  const [activeTotal, setActiveTotal] = useState(0);
   const limit = 25;
   const platforms = lookupCombobox(lookups, 'campaign_platform', lang);
   const types = lookupCombobox(lookups, 'customer_classification', lang);
@@ -132,18 +147,39 @@ export function CampaignsPanel({
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
+    if (cached) {
+      setRows(cached.value.items);
+      setTotal(cached.value.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const page = await listCampaigns({ q, limit, offset });
       setRows(page.items);
       setTotal(page.total);
+      try {
+        const activePage = await listCampaigns({ status: 'active', limit: 1 });
+        setActiveTotal(activePage.total);
+      } catch {
+        setActiveTotal(page.items.filter((row) => row.status === 'active').length);
+      }
+      if (can('crm.analytics.read')) {
+        const today = new Date().toISOString().slice(0, 10);
+        try {
+          setAnalytics(await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }));
+        } catch {
+          setAnalytics(null);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
       setLoading(false);
     }
-  }, [offset, q, t]);
+  }, [can, offset, q, t]);
 
   useEffect(() => later(() => void load()), [load]);
 
@@ -244,7 +280,7 @@ export function CampaignsPanel({
           <ListState loading error={null} emptyText="">{null}</ListState>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 [t('عملاء فريدون', 'Unique customers'), performance.uniqueCustomers, { status: '' }],
                 [t('عملاء متعاقدون', 'Converted customers'), performance.convertedCustomers, { status: 'actual' }],
@@ -264,11 +300,11 @@ export function CampaignsPanel({
                 [t('مشاريع متعاقدة', 'Contracted projects'), performance.contractedProjects, {}],
                 ...(canFinanceRead
                   ? [
-                      [t('الميزانية', 'Budget'), performance.budgetAmount ?? '—', {}],
-                      [t('الإنفاق الفعلي', 'Actual spend'), performance.actualSpend ?? '—', {}],
-                      [t('تكلفة العميل المكتسب', 'Cost per acquired customer'), performance.costPerAcquiredCustomer ?? '—', {}],
-                      [t('تكلفة العميل المتعاقد', 'Cost per converted customer'), performance.costPerConvertedCustomer ?? '—', {}],
-                      [t('تكلفة فرصة البيع', 'Cost per opportunity'), performance.costPerOpportunity ?? '—', {}],
+                      [t('الميزانية', 'Budget'), formatCrmMoney(performance.budgetAmount, lang), {}],
+                      [t('الإنفاق الفعلي', 'Actual spend'), formatCrmMoney(performance.actualSpend, lang), {}],
+                      [t('تكلفة العميل المكتسب', 'Cost per acquired customer'), formatCrmMoney(performance.costPerAcquiredCustomer, lang), {}],
+                      [t('تكلفة العميل المتعاقد', 'Cost per converted customer'), formatCrmMoney(performance.costPerConvertedCustomer, lang), {}],
+                      [t('تكلفة فرصة البيع', 'Cost per opportunity'), formatCrmMoney(performance.costPerOpportunity, lang), {}],
                     ]
                   : []),
               ].map(([label, value, next]) => (
@@ -278,10 +314,7 @@ export function CampaignsPanel({
                   className="text-start"
                   onClick={() => setFilters({ ...filters, ...(next as Record<string, string>) })}
                 >
-                  <Surface padding="sm">
-                    <p className="font-label text-label-sm text-on-surface-variant">{String(label)}</p>
-                    <p className="font-headline text-title-md text-primary">{value == null || value === '' ? '—' : String(value)}</p>
-                  </Surface>
+                  <MetricCard label={String(label)} value={value == null || value === '' ? '—' : String(value)} />
                 </button>
               ))}
             </div>
@@ -348,10 +381,11 @@ export function CampaignsPanel({
                 {t('إعادة التصفية', 'Reset filters')}
               </Button>
             </Cluster>
-            <BarChart
+            <DonutChart
               empty={t('لا تصنيفات', 'No classifications')}
               items={((performance.classificationBreakdown as Array<{ classification: string | null; count: number }>) || []).map((item) => ({
-                label: item.classification || t('غير محدد', 'Unspecified'),
+                id: item.classification || 'unspecified',
+                label: item.classification ? lookupLabel(lookups, 'customer_classification', item.classification, lang) : t('غير محدد', 'Unspecified'),
                 value: item.count,
               }))}
             />
@@ -372,11 +406,11 @@ export function CampaignsPanel({
                   ),
                 },
                 { key: 'phone', header: t('الهاتف', 'Phone') },
-                { key: 'customer_type', header: t('التصنيف', 'Classification'), render: (row) => String(row.customer_type || '—') },
+                { key: 'customer_type', header: t('التصنيف', 'Classification'), render: (row) => lookupLabel(lookups, 'customer_classification', String(row.customer_type || ''), lang) },
                 {
                   key: 'status',
                   header: t('دورة الحياة', 'Lifecycle'),
-                  render: (row) => customerLifecycleLabel(String(row.status), lang),
+                  render: (row) => <LifecycleBadge status={String(row.status)} lang={lang} />,
                 },
                 { key: 'created_at', header: t('التسجيل', 'Registered'), render: (row) => String(row.created_at || '').slice(0, 10) },
               ]}
@@ -432,45 +466,182 @@ export function CampaignsPanel({
                 setOpen(true);
               }}
             >
+              <CrmIcon name="campaign" />
               {t('إنشاء حملة إعلانية', 'Create advertising campaign')}
             </Button>
           ) : null
         }
       />
-      <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا حملات', 'No campaigns')}>
+      {loading && !rows.length ? (
+        <MetricSkeleton />
+      ) : (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <MetricCard icon="campaign" label={t('إجمالي الحملات', 'Total campaigns')} value={String(total)} />
+        <MetricCard icon="play_circle" iconTone="success" label={t('الحملات النشطة', 'Active campaigns')} value={String(activeTotal)} tone="success" hint={t('تعمل الآن', 'Running now')} />
+        <MetricCard
+          icon="group_add"
+          label={t('فرص مرتبطة بحملات', 'Campaign-attributed opportunities')}
+          value={
+            analytics
+              ? String(
+                  ((analytics.campaignConversion as Array<{ campaignId: string | null; captured: number }>) || [])
+                    .filter((item) => item.campaignId)
+                    .reduce((sum, item) => sum + item.captured, 0)
+                )
+              : '—'
+          }
+          hint={t('لا يشمل العملاء أو الفرص غير المرتبطة بحملة', 'Excludes customers and opportunities not linked to a campaign')}
+        />
+        <MetricCard
+          icon="handshake"
+          iconTone="success"
+          label={t('فرص متعاقدة من الحملات', 'Campaign-converted opportunities')}
+          value={
+            analytics
+              ? String(
+                  ((analytics.campaignConversion as Array<{ campaignId: string | null; contractedInCohort: number }>) || [])
+                    .filter((item) => item.campaignId)
+                    .reduce((sum, item) => sum + Number(item.contractedInCohort || 0), 0)
+                )
+              : '—'
+          }
+          tone="success"
+        />
+        <MetricCard
+          icon="percent"
+          iconTone="primary"
+          label={t('معدل تحويل فرص الحملات', 'Campaign opportunity conversion')}
+          value={(() => {
+            const attributed = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number }>) || []).filter(
+              (item) => item.campaignId
+            );
+            const captured = attributed.reduce((sum, item) => sum + item.captured, 0);
+            const converted = attributed.reduce((sum, item) => sum + Number(item.contractedInCohort || 0), 0);
+            return captured ? formatPercent(converted / captured) : '—';
+          })()}
+        />
+        {canFinanceRead ? (
+          <MetricCard
+            icon="payments"
+            label={t('الإنفاق الفعلي المعتمد', 'Approved actual spend')}
+            value="—"
+            hint={t('يظهر إنفاق كل حملة في صفها. إجمالي القائمة غير متاح بدون مجموع إنفاق الفترة.', 'Each campaign row shows its spend. A list-wide total is unavailable without period spend.')}
+          />
+        ) : (
+          <MetricCard icon="payments" label={t('الإنفاق الفعلي المعتمد', 'Approved actual spend')} value="—" hint={t('غير متاح بدون صلاحية مالية', 'Unavailable without financial permission')} />
+        )}
+      </div>
+      )}
+      {analytics ? (
+        <Surface>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('مقارنة أداء الحملات والمنصات', 'Campaign and platform performance')}</h3>
+              <p className="mt-1 font-body text-body-sm text-on-surface-variant">
+                {t('فرص مرتبطة بحملة مقابل الفرص المتعاقدة من نفس الحملة. الصفوف بدون حملة مستبعدة.', 'Campaign-attributed opportunities versus contracted opportunities from the same campaign. Rows without a campaign are excluded.')}
+              </p>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant"><span className="h-2 w-2 rounded-full bg-success" />{t('متعاقدة', 'Contracted')}</span>
+              <span className="inline-flex items-center gap-1 font-label text-label-sm text-on-surface-variant"><span className="h-2 w-2 rounded-full bg-info" />{t('مفتوحة', 'Open')}</span>
+            </div>
+          </div>
+          <StackedCompare
+            empty={t('لا بيانات مقارنة', 'No comparison data')}
+            leftLabel={t('متعاقدة', 'Contracted')}
+            rightLabel={t('مفتوحة', 'Open')}
+            items={((analytics.campaignConversion as Array<{ campaignId: string | null; campaignName: string | null; captured: number; contractedInCohort: number }>) || [])
+              .filter((item) => item.campaignId)
+              .map((item) => ({
+                id: item.campaignId || undefined,
+                label: item.campaignName || t('حملة', 'Campaign'),
+                left: Number(item.contractedInCohort || 0),
+                right: Math.max(0, item.captured - Number(item.contractedInCohort || 0)),
+              }))}
+          />
+        </Surface>
+      ) : (
+        <Surface>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            {can('crm.analytics.read')
+              ? t('مقارنة أداء الحملات غير متاحة حالياً.', 'Campaign performance comparison is currently unavailable.')
+              : t('مقارنة أداء الحملات تتطلب صلاحية التحليلات.', 'Campaign performance comparison requires analytics permission.')}
+          </p>
+        </Surface>
+      )}
+      <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا حملات', 'No campaigns')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
         <DataTable
           empty={t('لا حملات', 'No campaigns')}
           rowKey={(row) => row.id}
           rows={rows}
           columns={[
             {
-              key: 'code',
-              header: t('الكود', 'Code'),
+              key: 'name',
+              header: t('اسم الحملة والمنصة', 'Campaign name and platform'),
               render: (row) => (
-                <button type="button" className="font-mono text-mono-sm text-primary" onClick={() => setDetailId(row.id)}>
-                  {row.code}
+                <button type="button" className="text-start" onClick={() => setDetailId(row.id)}>
+                  <span className="block font-label text-label-md">{row.name}</span>
+                  <span className="font-body text-body-sm text-on-surface-variant">
+                    {lookupLabel(lookups, 'campaign_platform', row.platform, lang)} · {row.code}
+                  </span>
                 </button>
               ),
             },
             {
-              key: 'name',
-              header: t('الاسم', 'Name'),
+              key: 'status',
+              header: t('الحالة', 'Status'),
               render: (row) => (
-                <button type="button" className="text-start" onClick={() => setDetailId(row.id)}>
-                  {row.name}
-                </button>
+                <StatusBadge tone={row.status === 'active' ? 'success' : row.status === 'draft' ? 'warning' : 'neutral'}>
+                  {campaignStatusLabel(row.status, lang)}
+                </StatusBadge>
               ),
             },
-            { key: 'platform', header: t('المنصة', 'Platform'), render: (row) => row.platform || '—' },
-            { key: 'status', header: t('الحالة', 'Status'), render: (row) => <StatusBadge>{row.status}</StatusBadge> },
-            { key: 'starts_on', header: t('البداية', 'Starts'), render: (row) => row.starts_on || '—' },
-            { key: 'ends_on', header: t('النهاية', 'Ends'), render: (row) => row.ends_on || '—' },
+            {
+              key: 'dates',
+              header: t('تاريخ البداية والنهاية', 'Start and end dates'),
+              render: (row) => (
+                <span className="font-mono text-body-sm text-on-surface-variant tabular-nums" dir="ltr">
+                  {row.starts_on || '—'} → {row.ends_on || '—'}
+                </span>
+              ),
+            },
+            {
+              key: 'owner',
+              header: t('المسؤول', 'Owner'),
+              render: (row) => assignees.find((item) => item.id === row.owner_user_id)?.[lang === 'ar' ? 'arName' : 'enName'] || '—',
+            },
+            {
+              key: 'attributed',
+              header: t('فرص مرتبطة / متعاقدة', 'Attributed / converted opportunities'),
+              render: (row) => {
+                const stats = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number }>) || []).find(
+                  (item) => item.campaignId === row.id
+                );
+                if (!stats) return '—';
+                return `${stats.captured} ${t('مرتبطة', 'attributed')} · ${Number(stats.contractedInCohort || 0)} ${t('متعاقدة', 'converted')}`;
+              },
+            },
+            {
+              key: 'rate',
+              header: t('نسبة تحويل الفرص', 'Opportunity conversion'),
+              render: (row) => {
+                const stats = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number; conversionRate: number | null }>) || []).find(
+                  (item) => item.campaignId === row.id
+                );
+                return stats?.conversionRate == null ? (
+                  '—'
+                ) : (
+                  <span className="font-semibold text-success">{formatPercent(stats.conversionRate)}</span>
+                );
+              },
+            },
             ...(canFinanceRead
               ? [
                   {
-                    key: 'actual_spend',
-                    header: t('الإنفاق', 'Spend'),
-                    render: (row: CrmCampaign) => (row.actual_spend == null || row.actual_spend === '' ? '—' : String(row.actual_spend)),
+                    key: 'spend',
+                    header: t('الإنفاق الفعلي / الميزانية', 'Actual spend / budget'),
+                    render: (row: CrmCampaign) =>
+                      `${formatCrmMoney(row.actual_spend, lang)} / ${formatCrmMoney(row.budget_amount, lang)}`,
                   },
                 ]
               : []),
@@ -520,7 +691,7 @@ export function CampaignsPanel({
                 </ActionMenu>
               ),
             },
-          ]}
+          ] as DataColumn<CrmCampaign>[]}
         />
       </ListState>
       <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
@@ -580,8 +751,10 @@ function CampaignDrawer({
       open={open}
       onClose={onClose}
       wide
+      icon={<CrmIcon name="campaign" />}
       title={editing ? t('تعديل الحملة', 'Edit campaign') : t('إنشاء حملة إعلانية', 'Create advertising campaign')}
       closeLabel={t('إغلاق', 'Close')}
+      footerHint={t('الإنفاق والميزانية يظهران فقط للصلاحيات المالية المعتمدة.', 'Spend and budget appear only with authorized financial permission.')}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -594,6 +767,7 @@ function CampaignDrawer({
       }
     >
       <FieldErrorsProvider errors={errors}>
+        <FormSection title={t('بيانات الحملة', 'Campaign details')} meta={t('الحقول المميزة بـ * مطلوبة', 'Fields marked * are required')}>
         <div className="grid gap-4 md:grid-cols-2">
           <TextField name="name" required label={t('اسم الحملة', 'Campaign name')} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
           <ComboboxField
@@ -645,6 +819,7 @@ function CampaignDrawer({
             <TextAreaField name="notes" rows={3} label={t('ملاحظات', 'Notes')} hint={optional} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
           </div>
         </div>
+        </FormSection>
       </FieldErrorsProvider>
     </Drawer>
   );

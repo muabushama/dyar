@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { ThemeProvider } from '@/components/theme-provider';
 import { DyarProvider, useDyar } from '@/lib/dyar-context';
 import { DyarShell } from '@/components/dyar-shell';
 import { ExecutiveDashboardScreen } from '@/components/screens/executive-dashboard';
@@ -112,12 +113,12 @@ function DyarWorkspace() {
 
   return (
     <DyarShell onQuickAction={handleQuickAction}>
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false}>
         <motion.div
           key={activeModule}
-          initial={{ opacity: 0, y: 6 }}
+          initial={false}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
         >
           {renderModule()}
@@ -129,8 +130,10 @@ function DyarWorkspace() {
 
 export default function HomePage() {
   return (
-    <DyarProvider>
-      <DyarWorkspace />
-    </DyarProvider>
+    <ThemeProvider>
+      <DyarProvider>
+        <DyarWorkspace />
+      </DyarProvider>
+    </ThemeProvider>
   );
 }

@@ -1,24 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ErrorState, Page, Skeleton, Surface } from '@/components/ui';
 import {
-  Button,
-  Cluster,
-  ComboboxField,
-  EmptyState,
-  ErrorState,
-  Page,
-  Skeleton,
-  Stack,
-  Surface,
-  TextAreaField,
-  TextField,
-} from '@/components/ui';
-import {
-  addCustomerInteraction,
   getCustomerProfile,
   listAssignees,
+  listCampaigns,
   listCrmLookups,
+  listCustomers,
+  listFollowUps,
+  listLeads,
+  listUnits,
   type CrmAssignee,
   type CrmCustomer,
   type CrmFollowUp,
@@ -26,26 +18,32 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import { peekGet } from '@/lib/crm-cache';
 import { useDyar } from '@/lib/dyar-context';
 import { AnalyticsPanel } from './crm/analytics-panel';
 import { CampaignsPanel } from './crm/campaigns-panel';
+import { CustomerIntakeDrawer } from './crm/customer-intake';
+import { CustomerWorkspace } from './crm/customer-workspace';
 import { CustomersPanel } from './crm/customers-panel';
 import { FollowUpsPanel } from './crm/follow-ups-panel';
 import { LeadsPanel } from './crm/leads-panel';
 import { OverviewPanel } from './crm/overview-panel';
 import { UnitsPanel } from './crm/units-panel';
-import { customerLifecycleLabel, later, stageLabel, tFor } from './crm/crm-ui';
+import { later, tFor } from './crm/crm-ui';
 
 type Tab = 'overview' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
 
 export function CrmShell() {
-  const { lang, session, showToast, retryApi, setActiveModule } = useDyar();
+  const { lang, session, showToast, setActiveModule } = useDyar();
   const t = tFor(lang);
-  const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
+  const can = useCallback((code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)), [session]);
   const [tab, setTab] = useState<Tab>('overview');
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['overview']));
   const [q, setQ] = useState('');
-  const [lookups, setLookups] = useState<CrmLookup[]>([]);
+  const [lookups, setLookups] = useState<CrmLookup[]>(() => peekGet<{ items: CrmLookup[] }>('/api/crm/lookups')?.value.items ?? []);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
+  const [assigneesLoading, setAssigneesLoading] = useState(false);
+  const [assigneesError, setAssigneesError] = useState<string | null>(null);
   const [managers, setManagers] = useState<CrmAssignee[]>([]);
   const [campaignManagers, setCampaignManagers] = useState<CrmAssignee[]>([]);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -59,11 +57,17 @@ export function CrmShell() {
     interactions: Array<Record<string, unknown>>;
     lifecycleHistory: Array<Record<string, unknown>>;
   } | null>(null);
-  const [interactionNote, setInteractionNote] = useState('');
-  const [interactionChannel, setInteractionChannel] = useState('call');
   const [presetCustomerId, setPresetCustomerId] = useState<string | undefined>();
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
 
   const canAssign = can('leads.update');
+
+  if (!visited.has(tab)) {
+    const next = new Set(visited);
+    next.add(tab);
+    setVisited(next);
+  }
 
   useEffect(
     () =>
@@ -71,7 +75,7 @@ export function CrmShell() {
         if (!can('customers.read')) return;
         void listCrmLookups()
           .then((data) => setLookups(data.items))
-          .catch(() => setLookups([]));
+          .catch(() => setLookups((current) => current));
       }),
     [can]
   );
@@ -80,9 +84,15 @@ export function CrmShell() {
     () =>
       later(() => {
         if (canAssign) {
+          setAssigneesLoading(true);
+          setAssigneesError(null);
           void listAssignees('', 'sales')
             .then((data) => setAssignees(data.items))
-            .catch(() => setAssignees([]));
+            .catch((err: unknown) => {
+              setAssignees([]);
+              setAssigneesError(err instanceof Error ? err.message : 'assignees');
+            })
+            .finally(() => setAssigneesLoading(false));
         }
         if (can('projects.create') || can('leads.update')) {
           void listAssignees('', 'project_manager')
@@ -101,7 +111,13 @@ export function CrmShell() {
   const openProfile = async (id: string) => {
     setProfileId(id);
     setTab('profile');
-    setProfileLoading(true);
+    const cached = peekGet<NonNullable<typeof profile>>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
+    if (cached) {
+      setProfile(cached.value);
+      setProfileLoading(false);
+    } else {
+      setProfileLoading(true);
+    }
     try {
       setProfile(await getCustomerProfile(id));
     } catch (err) {
@@ -109,6 +125,14 @@ export function CrmShell() {
     } finally {
       setProfileLoading(false);
     }
+  };
+
+  const prefetchTab = (id: Tab) => {
+    if (id === 'customers' && can('customers.read')) void listCustomers({ limit: 25, offset: 0 });
+    if (id === 'leads' && can('leads.read')) void listLeads({ limit: 25, offset: 0 });
+    if (id === 'units' && can('customers.read')) void listUnits({ limit: 25, offset: 0 });
+    if (id === 'calendar' && can('leads.follow_up')) void listFollowUps({ limit: 25, offset: 0 });
+    if (id === 'campaigns' && can('advertising.read')) void listCampaigns({ limit: 25, offset: 0 });
   };
 
   const tabs: Array<{ id: Tab; ar: string; en: string; show: boolean }> = [
@@ -125,305 +149,164 @@ export function CrmShell() {
     return <ErrorState message={t('ليست لديك صلاحية عرض إدارة العملاء.', 'You do not have permission to view CRM.')} />;
   }
 
+  const show = (id: Tab) => visited.has(id) || tab === id;
+
   return (
-    <Page>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Stack gap="sm">
-          <h1 className="font-headline text-headline-lg text-primary">{t('المبيعات وإدارة العملاء', 'Sales and customer management')}</h1>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            {t(
-              'إدارة العملاء وفرص المبيعات والمتابعات والحملات من مكان واحد.',
-              'Manage customers, sales opportunities, follow-ups, and campaigns in one place.'
-            )}
-          </p>
-        </Stack>
-        <TextField
-          value={q}
-          onChange={(event) => setQ(event.target.value)}
-          placeholder={t('بحث بالاسم أو الهاتف', 'Search name or phone')}
-          aria-label={t('بحث', 'Search')}
-        />
-      </div>
-      <Cluster>
-        {tabs
-          .filter((item) => item.show)
-          .map((item) => (
-            <Button
-              key={item.id}
-              size="sm"
-              variant={tab === item.id ? 'primary' : 'outline'}
-              onClick={() => {
-                setPresetCustomerId(undefined);
-                setTab(item.id);
-              }}
-            >
-              {lang === 'ar' ? item.ar : item.en}
-            </Button>
-          ))}
-      </Cluster>
+    <Page className="crm-workspace crm-page crm-enter">
+      {tab !== 'profile' ? (
+        <div className="crm-tabs" role="tablist">
+          {tabs
+            .filter((item) => item.show)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className="crm-tab"
+                onMouseEnter={() => prefetchTab(item.id)}
+                onFocus={() => prefetchTab(item.id)}
+                onClick={() => {
+                  setPresetCustomerId(undefined);
+                  setTab(item.id);
+                }}
+              >
+                {lang === 'ar' ? item.ar : item.en}
+              </button>
+            ))}
+        </div>
+      ) : null}
 
-      {tab === 'overview' && (
-        <OverviewPanel
-          lang={lang}
-          can={can}
-          onOpenTab={(next) => setTab(next)}
-          onOpenCustomer={(id) => void openProfile(id)}
-        />
-      )}
+      {show('overview') ? (
+        <div hidden={tab !== 'overview'} className={tab === 'overview' ? 'crm-enter' : undefined}>
+          <OverviewPanel
+            lang={lang}
+            can={can}
+            lookups={lookups}
+            onOpenTab={(next) => setTab(next)}
+            onOpenCustomer={(id) => void openProfile(id)}
+          />
+        </div>
+      ) : null}
 
-      {tab === 'customers' && (
-        <CustomersPanel
+      {show('customers') ? (
+        <div hidden={tab !== 'customers'} className={tab === 'customers' ? 'crm-enter' : undefined}>
+          <CustomersPanel
+            lang={lang}
+            q={q}
+            can={can}
+            lookups={lookups}
+            assignees={canAssign ? assignees : []}
+            assigneesLoading={canAssign ? assigneesLoading : false}
+            assigneesError={canAssign ? assigneesError : null}
+            onToast={showToast}
+            onOpenProfile={(id) => void openProfile(id)}
+            onQuery={setQ}
+            onStartIntake={can('customers.create') ? () => setIntakeOpen(true) : undefined}
+          />
+        </div>
+      ) : null}
+
+      {show('leads') ? (
+        <div hidden={tab !== 'leads'} className={tab === 'leads' ? 'crm-enter' : undefined}>
+          <LeadsPanel
+            lang={lang}
+            q={q}
+            can={can}
+            lookups={lookups}
+            assignees={canAssign ? assignees : []}
+            assigneesLoading={canAssign ? assigneesLoading : false}
+            assigneesError={canAssign ? assigneesError : null}
+            managers={managers}
+            onToast={showToast}
+            onProjectsChanged={() => {
+              if (profileId) void openProfile(profileId);
+            }}
+            onOpenProject={() => setActiveModule('projects')}
+            presetCustomerId={presetCustomerId}
+          />
+        </div>
+      ) : null}
+
+      {show('units') ? (
+        <div hidden={tab !== 'units'} className={tab === 'units' ? 'crm-enter' : undefined}>
+          <UnitsPanel lang={lang} q={q} can={can} lookups={lookups} onToast={showToast} presetCustomerId={presetCustomerId} />
+        </div>
+      ) : null}
+
+      {show('calendar') ? (
+        <div hidden={tab !== 'calendar'} className={tab === 'calendar' ? 'crm-enter' : undefined}>
+          <FollowUpsPanel lang={lang} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
+        </div>
+      ) : null}
+
+      {show('campaigns') ? (
+        <div hidden={tab !== 'campaigns'} className={tab === 'campaigns' ? 'crm-enter' : undefined}>
+          <CampaignsPanel
+            lang={lang}
+            q={q}
+            can={can}
+            lookups={lookups}
+            assignees={campaignManagers}
+            onToast={showToast}
+            onOpenCustomer={(id) => void openProfile(id)}
+          />
+        </div>
+      ) : null}
+
+      {show('analytics') ? (
+        <div hidden={tab !== 'analytics'} className={tab === 'analytics' ? 'crm-enter' : undefined}>
+          <AnalyticsPanel lang={lang} can={can} lookups={lookups} />
+        </div>
+      ) : null}
+
+      {tab === 'profile' && profileLoading && !profile ? (
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Surface className="lg:col-span-4">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="mt-3 h-4 w-32" />
+            <Skeleton className="mt-6 h-24 w-full" />
+          </Surface>
+          <Surface className="lg:col-span-8">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="mt-4 h-40 w-full" />
+          </Surface>
+        </div>
+      ) : null}
+
+      {tab === 'profile' && profile ? (
+        <CustomerWorkspace
           lang={lang}
-          q={q}
           can={can}
           lookups={lookups}
           assignees={canAssign ? assignees : []}
-          onToast={showToast}
-          onOpenProfile={(id) => void openProfile(id)}
-        />
-      )}
-
-      {tab === 'leads' && (
-        <LeadsPanel
-          lang={lang}
-          q={q}
-          can={can}
-          lookups={lookups}
-          assignees={canAssign ? assignees : []}
+          assigneesLoading={canAssign ? assigneesLoading : false}
+          assigneesError={canAssign ? assigneesError : null}
           managers={managers}
+          profile={profile}
+          highlightedId={highlightLeadId}
+          onBack={() => setTab('customers')}
           onToast={showToast}
-          onProjectsChanged={retryApi}
+          onRefresh={() => profileId ? openProfile(profileId) : undefined}
           onOpenProject={() => setActiveModule('projects')}
-          presetCustomerId={presetCustomerId}
         />
-      )}
+      ) : null}
 
-      {tab === 'units' && (
-        <UnitsPanel lang={lang} q={q} can={can} lookups={lookups} onToast={showToast} presetCustomerId={presetCustomerId} />
-      )}
-
-      {tab === 'calendar' && (
-        <FollowUpsPanel lang={lang} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
-      )}
-
-      {tab === 'campaigns' && (
-        <CampaignsPanel
-          lang={lang}
-          q={q}
-          can={can}
-          lookups={lookups}
-          assignees={campaignManagers}
-          onToast={showToast}
-          onOpenCustomer={(id) => void openProfile(id)}
-        />
-      )}
-
-      {tab === 'analytics' && <AnalyticsPanel lang={lang} can={can} lookups={lookups} />}
-
-      {tab === 'profile' && profileLoading && (
-        <Surface>
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="mt-2 h-4 w-32" />
-        </Surface>
-      )}
-
-      {tab === 'profile' && !profileLoading && profile && (
-        <Stack>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="font-headline text-title-lg text-primary">
-                {profile.customer.fullName} · {profile.customer.code}
-              </h2>
-              <p className="font-body text-body-sm text-on-surface-variant">
-                {t('دورة الحياة', 'Lifecycle')}: {customerLifecycleLabel(profile.customer.status, lang)} · {t('التصنيف', 'Classification')}:{' '}
-                {profile.customer.customerType || '—'}
-              </p>
-            </div>
-            <Cluster>
-              {can('leads.create') ? (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setPresetCustomerId(profile.customer.id);
-                    setTab('leads');
-                  }}
-                >
-                  {t('إضافة فرصة بيع', 'Add sales opportunity')}
-                </Button>
-              ) : null}
-              {can('customers.update') ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setPresetCustomerId(profile.customer.id);
-                    setTab('units');
-                  }}
-                >
-                  {t('إضافة وحدة', 'Add unit')}
-                </Button>
-              ) : null}
-              {can('leads.follow_up') ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setPresetCustomerId(profile.customer.id);
-                    setTab('calendar');
-                  }}
-                >
-                  {t('جدولة متابعة', 'Schedule follow-up')}
-                </Button>
-              ) : null}
-              {can('projects.create') ? (
-                <Button size="sm" variant="outline" onClick={() => setActiveModule('projects')}>
-                  {t('إنشاء مشروع', 'Create project')}
-                </Button>
-              ) : null}
-            </Cluster>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('بيانات العميل', 'Customer information')}</h3>
-              <p className="mt-2 font-body text-body-sm dir-ltr">{profile.customer.phone}</p>
-              <p className="font-body text-body-sm">{profile.customer.email || '—'}</p>
-              {(profile.customer.extraPhones || []).map((item) => (
-                <p key={item.id} className="font-body text-body-sm dir-ltr">
-                  {item.phone}
-                </p>
-              ))}
-              <p className="mt-2 font-body text-body-sm">{profile.customer.notes || '—'}</p>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('مصدر الوصول', 'Acquisition')}</h3>
-              <p className="mt-2 font-body text-body-sm">
-                {t('المصدر', 'Source')}: {profile.customer.source || '—'}
-              </p>
-              <p className="font-body text-body-sm">
-                {t('الحملة', 'Campaign')}: {profile.customer.campaignName || '—'}
-              </p>
-              <p className="font-body text-body-sm">
-                {t('موظف المبيعات', 'Sales employee')}:{' '}
-                {(lang === 'ar' ? profile.customer.assignedArName : profile.customer.assignedEnName) || '—'}
-              </p>
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('الوحدات', 'Units')}</h3>
-              {profile.units.length ? (
-                profile.units.map((unit) => (
-                  <p key={unit.id} className="mt-2 font-body text-body-sm">
-                    {unit.unit_type} — {unit.address}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا وحدات', 'No units')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('فرص المبيعات', 'Sales opportunities')}</h3>
-              {profile.leads.length ? (
-                profile.leads.map((lead) => (
-                  <p key={lead.id} className="mt-2 font-body text-body-sm">
-                    {lead.code} · {stageLabel(lead.status, lang)}
-                    {lead.preliminary_project_code ? ` · ${lead.preliminary_project_code}` : ''}
-                    {lead.converted_project_code ? ` · ${lead.converted_project_code}` : ''}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا فرص بيع', 'No sales opportunities')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('المشاريع', 'Projects')}</h3>
-              {profile.projects.length ? (
-                profile.projects.map((project) => (
-                  <p key={String(project.id)} className="mt-2 font-body text-body-sm">
-                    {String(project.code)} · {lang === 'ar' ? String(project.ar_name) : String(project.en_name)} ·{' '}
-                    {String(project.commercial_status || '')}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا مشاريع', 'No projects')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('المتابعات', 'Follow-ups')}</h3>
-              {profile.followUps.length ? (
-                profile.followUps.map((item) => (
-                  <p key={item.id} className="mt-2 font-body text-body-sm">
-                    {item.follow_date.slice(0, 10)} · {item.lead_code} · {item.status}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا متابعات', 'No follow-ups')} />
-              )}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('سجل التفاعل', 'Interaction history')}</h3>
-              {profile.interactions.length ? (
-                profile.interactions.map((item) => (
-                  <p key={String(item.id)} className="mt-2 font-body text-body-sm">
-                    {String(item.channel)} · {String(item.notes || '')}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا تفاعلات', 'No interactions')} />
-              )}
-              {can('interactions.create') && profileId ? (
-                <form
-                  className="mt-3 flex flex-col gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!interactionNote.trim()) return;
-                    void addCustomerInteraction({
-                      customerId: profileId,
-                      channel: interactionChannel,
-                      notes: interactionNote.trim(),
-                    })
-                      .then(() => {
-                        showToast(t('تم تسجيل التفاعل', 'Interaction logged'));
-                        setInteractionNote('');
-                        void openProfile(profileId);
-                      })
-                      .catch((err: Error) => showToast(err.message));
-                  }}
-                >
-                  <ComboboxField
-                    label={t('طريقة التواصل', 'Communication method')}
-                    value={interactionChannel}
-                    onChange={setInteractionChannel}
-                    options={[
-                      { value: 'call', label: t('مكالمة', 'Call') },
-                      { value: 'visit', label: t('زيارة', 'Visit') },
-                      { value: 'whatsapp', label: t('واتساب', 'WhatsApp') },
-                      { value: 'email', label: t('بريد', 'Email') },
-                    ]}
-                    placeholder={t('اختر الطريقة', 'Select method')}
-                    searchPlaceholder={t('بحث', 'Search')}
-                    emptyText={t('لا نتائج', 'No matches')}
-                  />
-                  <TextAreaField required rows={2} label={t('ملاحظة', 'Note')} value={interactionNote} onChange={(event) => setInteractionNote(event.target.value)} />
-                  <Button type="submit" size="sm">
-                    {t('إضافة تفاعل', 'Add interaction')}
-                  </Button>
-                </form>
-              ) : null}
-            </Surface>
-            <Surface>
-              <h3 className="font-headline text-title-md text-primary">{t('سجل دورة الحياة', 'Lifecycle history')}</h3>
-              {profile.lifecycleHistory.length ? (
-                profile.lifecycleHistory.map((item) => (
-                  <p key={String(item.id)} className="mt-2 font-body text-body-sm">
-                    {String(item.old_status || '—')} → {String(item.new_status)} · {String(item.occurred_at || '').slice(0, 10)}
-                  </p>
-                ))
-              ) : (
-                <EmptyState message={t('لا سجل بعد', 'No history yet')} />
-              )}
-            </Surface>
-          </div>
-        </Stack>
-      )}
+      <CustomerIntakeDrawer
+        open={intakeOpen}
+        lang={lang}
+        can={can}
+        lookups={lookups}
+        assignees={canAssign ? assignees : []}
+        assigneesLoading={canAssign ? assigneesLoading : false}
+        assigneesError={canAssign ? assigneesError : null}
+        onClose={() => setIntakeOpen(false)}
+        onToast={showToast}
+        onComplete={(id) => {
+          setHighlightLeadId(null);
+          void openProfile(id);
+        }}
+      />
     </Page>
   );
 }

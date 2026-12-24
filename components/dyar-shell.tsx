@@ -3,12 +3,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  ChevronDown,
   Languages,
+  LogOut,
   Menu,
   PanelLeftClose,
   FolderPlus,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
   UserPlus,
   BadgeCheck,
@@ -16,6 +19,7 @@ import {
   PackagePlus,
   X,
 } from 'lucide-react';
+import { ThemeSwitcher } from '@/components/theme-switcher';
 import { useDyar } from '@/lib/dyar-context';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
@@ -59,10 +63,13 @@ export function DyarShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const quickRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -70,9 +77,22 @@ export function DyarShell({
       if (searchRef.current && !searchRef.current.contains(target)) setSearchOpen(false);
       if (quickRef.current && !quickRef.current.contains(target)) setQuickMenuOpen(false);
       if (notifRef.current && !notifRef.current.contains(target)) setNotifOpen(false);
+      if (profileRef.current && !profileRef.current.contains(target)) setProfileOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, []);
 
   const sessionRoleCodes = useMemo(
@@ -213,7 +233,7 @@ export function DyarShell({
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
-          className="fixed inset-0 bg-primary/50 z-40 lg:hidden"
+          className="fixed inset-0 bg-overlay z-40 lg:hidden"
           onClick={() => setMobileNavOpen(false)}
           aria-hidden="true"
         />
@@ -223,7 +243,7 @@ export function DyarShell({
       <aside
         className={`${
           sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'
-        } fixed inset-y-0 start-0 z-50 w-64 shrink-0 bg-primary text-on-primary min-h-screen flex flex-col border-e border-secondary transition-transform duration-200 lg:static lg:translate-x-0 ${
+        } fixed inset-y-0 start-0 z-50 w-64 shrink-0 bg-sidebar text-on-sidebar min-h-screen flex flex-col border-e border-sidebar-border transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileNavOpen
             ? 'translate-x-0'
             : lang === 'ar'
@@ -232,15 +252,15 @@ export function DyarShell({
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-secondary">
+        <div className="h-16 px-4 flex items-center justify-between border-b border-sidebar-border">
           <div className="flex items-center gap-2.5 min-w-0">
             <DyarLogo />
             {!sidebarCollapsed && (
               <div className="flex flex-col min-w-0">
-                <span className="font-headline text-title-md text-on-primary leading-tight truncate">
+                <span className="font-headline text-title-md text-on-sidebar leading-tight truncate">
                   {lang === 'ar' ? 'ديار' : 'DYAR'}
                 </span>
-                <span className="font-label text-label-sm text-accent-container opacity-90 truncate">
+                <span className="font-label text-label-sm text-sidebar-muted truncate">
                   {lang === 'ar' ? 'إدارة الإنشاءات والتشطيبات' : 'Construction & Finishing ERP'}
                 </span>
               </div>
@@ -250,7 +270,7 @@ export function DyarShell({
             type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
             aria-label="Toggle Sidebar"
-            className="hidden lg:inline-flex p-1.5 rounded hover:bg-secondary text-on-primary/80 hover:text-on-primary transition-colors"
+            className="hidden lg:inline-flex p-1.5 rounded hover:bg-sidebar-hover text-on-sidebar/80 hover:text-on-sidebar transition-colors"
           >
             <PanelLeftClose className="w-5 h-5 flip-rtl" />
           </button>
@@ -258,7 +278,7 @@ export function DyarShell({
             type="button"
             onClick={() => setMobileNavOpen(false)}
             aria-label="Close Menu"
-            className="lg:hidden p-1.5 rounded hover:bg-secondary text-on-primary/80 hover:text-on-primary"
+            className="lg:hidden p-1.5 rounded hover:bg-sidebar-hover text-on-sidebar/80 hover:text-on-sidebar"
           >
             <X className="w-5 h-5" />
           </button>
@@ -280,7 +300,7 @@ export function DyarShell({
                 className={`w-full flex items-center gap-3 px-3 py-2 rounded text-start transition-colors duration-150 whitespace-nowrap ${
                   isActive
                     ? 'bg-accent text-on-accent font-semibold'
-                    : 'text-on-primary/80 hover:bg-secondary hover:text-on-primary'
+                    : 'text-on-sidebar/80 hover:bg-sidebar-hover hover:text-on-sidebar'
                 }`}
               >
                 <DyarIcon name={m.icon} className="w-5 h-5 shrink-0" />
@@ -295,13 +315,13 @@ export function DyarShell({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="p-3 border-t border-secondary">
-          <div className="flex items-center gap-2.5 px-2 py-2 rounded bg-secondary/60">
+        <div className="p-3 border-t border-sidebar-border">
+          <div className="flex items-center gap-2.5 px-2 py-2 rounded bg-sidebar-hover">
             <ShieldCheck className="w-4.5 h-4.5 text-accent shrink-0" />
             {!sidebarCollapsed && (
               <div className="flex flex-col min-w-0">
-                <span className="font-label text-label-md text-on-primary truncate">{roleLabel}</span>
-                <span className="font-label text-label-sm text-on-primary/70 truncate">{roleScope}</span>
+                <span className="font-label text-label-md text-on-sidebar truncate">{roleLabel}</span>
+                <span className="font-label text-label-sm text-sidebar-muted truncate">{roleScope}</span>
               </div>
             )}
           </div>
@@ -310,23 +330,24 @@ export function DyarShell({
 
       {/* Main Content Column */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        {/* Global Topbar */}
-        <header className="h-16 bg-surface border-b border-outline-variant px-4 lg:px-6 flex items-center justify-between gap-3 sticky top-0 z-20">
-          <div className="flex items-center gap-2.5 flex-1 min-w-0">
-            <DyarLogo size="sm" />
+        <header className="h-14 bg-surface/95 backdrop-blur-sm border-b border-outline-variant px-3 lg:px-5 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <span className="lg:hidden">
+              <DyarLogo size="sm" />
+            </span>
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="Open Navigation"
-              className="lg:hidden p-2 rounded border border-outline-variant text-primary hover:bg-surface-container shrink-0"
+              aria-label={lang === 'ar' ? 'فتح القائمة' : 'Open navigation'}
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-md text-on-surface hover:bg-surface-container shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            {/* Global Search */}
-            <div ref={searchRef} className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-outline absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div ref={searchRef} className="relative flex-1 max-w-lg">
+              <Search className="w-4 h-4 text-on-surface-variant absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={searchQuery}
                 onFocus={() => setSearchOpen(true)}
@@ -336,14 +357,17 @@ export function DyarShell({
                 }}
                 placeholder={
                   lang === 'ar'
-                    ? 'ابحث في العملاء، المشاريع، طلبات الاستلام، أوامر الشراء...'
-                    : 'Search clients, projects, IRs, purchase orders...'
+                    ? 'بحث في العملاء والمشاريع والطلبات...'
+                    : 'Search clients, projects, requests...'
                 }
-                className="w-full rounded border border-outline-variant bg-surface-subtle ps-9 pe-3 py-2 text-body-sm text-on-surface placeholder:text-outline focus:border-accent focus:bg-surface focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full h-9 rounded-md border border-transparent bg-input ps-9 pe-14 text-body-sm text-on-surface placeholder:text-on-surface-variant focus:border-ring focus:bg-surface focus:outline-none"
               />
+              <kbd className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 hidden sm:inline-flex h-6 items-center rounded border border-outline-variant bg-surface px-1.5 font-mono text-[10px] text-on-surface-variant">
+                ⌘K
+              </kbd>
 
               {searchOpen && searchQuery.trim().length > 0 && (
-                <div className="absolute top-full start-0 end-0 mt-1.5 bg-surface border border-outline-variant rounded-md shadow-lg z-30 max-h-96 overflow-y-auto p-2">
+                <div className="absolute top-full start-0 end-0 mt-1.5 bg-popover border border-outline-variant rounded-md shadow-md z-30 max-h-96 overflow-y-auto p-1.5">
                   {searchResults.length > 0 ? (
                     searchResults.map((res) => (
                       <button
@@ -354,11 +378,9 @@ export function DyarShell({
                           setSearchOpen(false);
                           setSearchQuery('');
                         }}
-                        className="w-full px-3 py-2 rounded hover:bg-surface-container-low cursor-pointer flex items-center justify-between gap-2 text-start"
+                        className="w-full px-3 py-2 rounded-md hover:bg-surface-container cursor-pointer flex items-center justify-between gap-2 text-start"
                       >
-                        <span className="font-body text-body-md text-on-surface truncate">
-                          {res.label}
-                        </span>
+                        <span className="font-body text-body-md text-on-surface truncate">{res.label}</span>
                         <span className="px-2 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm shrink-0">
                           {res.typeLabel}
                         </span>
@@ -374,89 +396,35 @@ export function DyarShell({
             </div>
           </div>
 
-          {/* Topbar Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden md:flex items-center gap-1.5 bg-surface-container-low border border-outline-variant rounded px-2.5 py-1.5 max-w-56">
-              <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-              <span className="text-label-md font-label text-on-surface truncate">
-                {userName}
-              </span>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                className="font-label text-label-sm text-accent shrink-0"
-              >
-                {lang === 'ar' ? 'خروج' : 'Logout'}
-              </button>
-            </div>
-
-            {/* Quick Create */}
+          <div className="flex items-center gap-1 shrink-0">
             <div ref={quickRef} className="relative">
               <button
                 type="button"
                 onClick={() => setQuickMenuOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded bg-accent text-on-accent font-label text-label-md hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                className="inline-flex h-9 items-center gap-1.5 px-3 rounded-md bg-accent text-on-accent font-label text-label-md hover:bg-accent-hover transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
-                <span className="hidden sm:inline">
-                  {lang === 'ar' ? 'إنشاء سريع' : 'Quick Create'}
-                </span>
+                <span className="hidden sm:inline">{lang === 'ar' ? 'إنشاء' : 'Create'}</span>
               </button>
-
               {quickMenuOpen && (
-                <div className="absolute end-0 top-full mt-1.5 w-60 bg-surface border border-outline-variant rounded-md shadow-lg z-30 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      onQuickAction?.('newProject');
-                    }}
-                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
-                  >
+                <div className="absolute end-0 top-full mt-1.5 w-60 bg-popover border border-outline-variant rounded-md shadow-md z-30 py-1">
+                  <button type="button" onClick={() => { setQuickMenuOpen(false); onQuickAction?.('newProject'); }} className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container text-body-sm text-on-surface">
                     <FolderPlus className="w-4 h-4 text-accent" />
                     <span>{lang === 'ar' ? 'مشروع جديد' : 'New Project'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      onQuickAction?.('newLead');
-                    }}
-                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
-                  >
+                  <button type="button" onClick={() => { setQuickMenuOpen(false); onQuickAction?.('newLead'); }} className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container text-body-sm text-on-surface">
                     <UserPlus className="w-4 h-4 text-accent" />
                     <span>{lang === 'ar' ? 'عميل محتمل جديد (CRM)' : 'New CRM Lead'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      onQuickAction?.('newIR');
-                    }}
-                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
-                  >
-                    <BadgeCheck className="w-4 h-4 text-primary" />
+                  <button type="button" onClick={() => { setQuickMenuOpen(false); onQuickAction?.('newIR'); }} className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container text-body-sm text-on-surface">
+                    <BadgeCheck className="w-4 h-4 text-info" />
                     <span>{lang === 'ar' ? 'طلب استلام جديد (IR)' : 'New Inspection Request'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      onQuickAction?.('newTask');
-                    }}
-                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
-                  >
+                  <button type="button" onClick={() => { setQuickMenuOpen(false); onQuickAction?.('newTask'); }} className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container text-body-sm text-on-surface">
                     <ClipboardPlus className="w-4 h-4 text-info" />
                     <span>{lang === 'ar' ? 'تكليف مهندس بمهمة' : 'Assign Engineer Task'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQuickMenuOpen(false);
-                      onQuickAction?.('newMR');
-                    }}
-                    className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container-low text-body-sm text-on-surface"
-                  >
+                  <button type="button" onClick={() => { setQuickMenuOpen(false); onQuickAction?.('newMR'); }} className="w-full px-3.5 py-2 text-start flex items-center gap-2.5 hover:bg-surface-container text-body-sm text-on-surface">
                     <PackagePlus className="w-4 h-4 text-warning" />
                     <span>{lang === 'ar' ? 'طلب خامات موقع (MR)' : 'Site Material Request'}</span>
                   </button>
@@ -464,85 +432,123 @@ export function DyarShell({
               )}
             </div>
 
-            {/* Notifications */}
+            <ThemeSwitcher lang={lang} compact />
+
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
+              className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-sm"
+            >
+              <Languages className="w-4 h-4" />
+              <span className="hidden sm:inline">{lang === 'ar' ? 'EN' : 'AR'}</span>
+            </button>
+
             <div ref={notifRef} className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((v) => !v)}
-                aria-label="Notifications"
-                className="relative inline-flex items-center justify-center w-9 h-9 rounded border border-outline-variant bg-surface text-on-surface-variant hover:bg-surface-container shrink-0"
+                aria-label={lang === 'ar' ? 'الإشعارات' : 'Notifications'}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
                 <Bell className="w-4.5 h-4.5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-4 h-4 px-1 rounded-full bg-danger text-on-danger text-label-sm font-label flex items-center justify-center tabular-nums">
+                  <span className="absolute top-1 end-1 min-w-4 h-4 px-1 rounded-full bg-accent text-on-accent text-[10px] font-label flex items-center justify-center tabular-nums">
                     {fmtNum(unreadCount)}
                   </span>
                 )}
               </button>
-
               {notifOpen && (
-                <div className="absolute end-0 top-full mt-1.5 w-80 bg-surface border border-outline-variant rounded-md shadow-lg z-30 p-3 flex flex-col gap-2">
-                  <div className="flex items-center justify-between pb-2 border-b border-outline-variant/40">
-                    <span className="font-headline text-title-md text-primary">
+                <div className="absolute end-0 top-full mt-1.5 w-80 bg-popover border border-outline-variant rounded-md shadow-md z-30 p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between pb-2 border-b border-outline-variant">
+                    <span className="font-headline text-title-md text-on-surface">
                       {lang === 'ar' ? 'الإشعارات' : 'Notifications'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={markAllNotificationsRead}
-                      className="text-label-sm font-label text-accent hover:underline"
-                    >
-                      {lang === 'ar' ? 'تحديد الكل كمقروء' : 'Mark all read'}
-                    </button>
+                    {state.notifications.length > 0 ? (
+                      <button type="button" onClick={markAllNotificationsRead} className="text-label-sm font-label text-accent hover:underline">
+                        {lang === 'ar' ? 'تحديد الكل كمقروء' : 'Mark all read'}
+                      </button>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto">
-                    {state.notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveModule(n.module);
-                          setNotifOpen(false);
-                        }}
-                        className={`p-2 rounded text-start hover:bg-surface-container-low transition-colors ${
-                          n.read ? 'opacity-70' : 'bg-surface-container-low'
-                        }`}
-                      >
-                        <p className="font-body text-body-sm text-on-surface">
-                          {lang === 'ar' ? n.arText : n.enText}
-                        </p>
-                        <span className="font-label text-label-sm text-on-surface-variant">
-                          {lang === 'ar' ? n.timeAr : n.timeEn}
-                        </span>
-                      </button>
-                    ))}
+                    {state.notifications.length === 0 ? (
+                      <p className="px-1 py-6 text-center font-body text-body-sm text-on-surface-variant">
+                        {lang === 'ar' ? 'لا توجد إشعارات' : 'No notifications'}
+                      </p>
+                    ) : (
+                      state.notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveModule(n.module);
+                            setNotifOpen(false);
+                          }}
+                          className={`p-2 rounded-md text-start hover:bg-surface-container transition-colors ${
+                            n.read ? 'text-on-surface-variant' : 'bg-surface-container text-on-surface'
+                          }`}
+                        >
+                          <p className="font-body text-body-sm">{lang === 'ar' ? n.arText : n.enText}</p>
+                          <span className="font-label text-label-sm text-on-surface-variant">{lang === 'ar' ? n.timeAr : n.timeEn}</span>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Language Switcher */}
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-outline-variant bg-surface text-primary hover:bg-surface-container font-label text-label-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Languages className="w-4 h-4 text-accent" />
-              <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
-            </button>
-
-            {/* User Profile */}
-            <div className="flex items-center gap-2 ps-2 border-s border-outline-variant">
-              <div className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md font-bold shrink-0">
-                {userInitials}
-              </div>
-              <div className="hidden xl:flex flex-col">
-                <span className="font-label text-label-md text-on-surface leading-tight whitespace-nowrap">
-                  {userName}
+            <div ref={profileRef} className="relative ps-1">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+                onClick={() => setProfileOpen((v) => !v)}
+                className="inline-flex h-9 items-center gap-2 rounded-md px-1.5 hover:bg-surface-container"
+              >
+                <span className="w-8 h-8 rounded-full bg-accent-container text-on-accent-container flex items-center justify-center font-label text-label-md font-bold shrink-0">
+                  {userInitials}
                 </span>
-                <span className="font-label text-label-sm text-on-surface-variant whitespace-nowrap">
-                  {roleLabel}
+                <span className="hidden xl:flex flex-col items-start min-w-0">
+                  <span className="font-label text-label-md text-on-surface leading-tight truncate max-w-36">{userName}</span>
+                  <span className="font-label text-label-sm text-on-surface-variant leading-tight truncate max-w-36">{roleLabel}</span>
                 </span>
-              </div>
+                <ChevronDown className="hidden md:block w-4 h-4 text-on-surface-variant" />
+              </button>
+              {profileOpen ? (
+                <div role="menu" className="absolute end-0 top-full mt-1.5 w-56 bg-popover border border-outline-variant rounded-md shadow-md z-30 p-1">
+                  <div className="px-3 py-2 border-b border-outline-variant mb-1">
+                    <p className="font-label text-label-md text-on-surface truncate">{userName}</p>
+                    <p className="font-label text-label-sm text-on-surface-variant truncate">{roleLabel}</p>
+                  </div>
+                  {(hasPermission('backups.export') || hasPermission('backups.restore') || hasPermission('users.read') || Boolean(session?.isRoot)) ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center gap-2 rounded px-3 py-2 text-start font-body text-body-sm text-on-surface hover:bg-surface-container"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        setActiveModule('settings');
+                      }}
+                    >
+                      <Settings className="w-4 h-4 text-on-surface-variant" />
+                      {lang === 'ar' ? 'الإعدادات' : 'Settings'}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center gap-2 rounded px-3 py-2 text-start font-body text-body-sm text-danger hover:bg-danger-container"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      void logout();
+                    }}
+                  >
+                    <LogOut className="w-4 h-4" />
+                    {lang === 'ar' ? 'تسجيل الخروج' : 'Sign out'}
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </header>

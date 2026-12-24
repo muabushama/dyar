@@ -45,6 +45,7 @@ export function shouldCacheGet(path: string): boolean {
 
 export function cacheFamily(path: string): string {
   const segs = path.split('?')[0].split('/').filter(Boolean);
+  if (segs[0] === 'api' && segs[1] === 'crm' && segs[2]) return `/api/crm/${segs[2]}`;
   if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
   return path.split('?')[0];
 }
@@ -88,8 +89,27 @@ export function invalidateQueryCache(match?: string): number {
   return removed;
 }
 
-export function invalidateMutationFamily(path: string): void {
-  invalidateQueryCache(cacheFamily(path));
+export function invalidateMutationFamily(path: string): string {
+  const family = cacheFamily(path);
+  invalidateQueryCache(family);
+  return family;
+}
+
+function startLoad<T>(fullKey: string, loader: () => Promise<T>, identity: string, generation: number): Promise<T> {
+  const pending = inflight.get(fullKey);
+  if (pending) return pending as Promise<T>;
+  const request = (async () => {
+    const value = await loader();
+    if (identity === cacheIdentity && generation === cacheGeneration) {
+      store.set(fullKey, { value, at: Date.now(), identity, generation });
+    }
+    return value;
+  })();
+  inflight.set(fullKey, request);
+  void request.finally(() => {
+    if (inflight.get(fullKey) === request) inflight.delete(fullKey);
+  });
+  return request as Promise<T>;
 }
 
 export async function withQueryCache<T>(
@@ -103,26 +123,11 @@ export async function withQueryCache<T>(
   const generation = cacheGeneration;
   const fullKey = scopedKey(key);
   const hit = store.get(fullKey);
-  if (hit && hit.identity === identity && hit.generation === generation && now - hit.at < ttlMs) {
+  const validHit = Boolean(hit && hit.identity === identity && hit.generation === generation);
+  if (validHit && hit && now - hit.at < ttlMs) {
     return hit.value as T;
   }
-  const pending = inflight.get(fullKey);
-  if (pending) {
-    return pending as Promise<T>;
-  }
-  const request = (async () => {
-    const value = await loader();
-    if (identity === cacheIdentity && generation === cacheGeneration) {
-      store.set(fullKey, { value, at: Date.now(), identity, generation });
-    }
-    return value;
-  })();
-  inflight.set(fullKey, request);
-  try {
-    return (await request) as T;
-  } finally {
-    if (inflight.get(fullKey) === request) inflight.delete(fullKey);
-  }
+  return startLoad(fullKey, loader, identity, generation);
 }
 
 export function resetQueryCacheForTests(): void {

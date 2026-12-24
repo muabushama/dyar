@@ -1,10 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart, Button, Cluster, ComboboxField, DatePickerField, ErrorState, FunnelChart, LineChart, Skeleton, Stack, Surface, TextField } from '@/components/ui';
+import { Button, Cluster, ComboboxField, DataTable, DatePickerField, DonutChart, ErrorState, FunnelChart, GroupedBarChart, LineChart, Stack, Surface, TextField } from '@/components/ui';
 import { getCrmAnalytics, listAssignees, listCampaigns, type CrmAssignee, type CrmCampaign, type CrmLookup } from '@/lib/crm-api';
+import { peekGet } from '@/lib/crm-cache';
+import { toQuery } from '@/lib/module-api';
 import type { Lang } from '@/lib/dyar-types';
-import { PageIntro, later, lookupCombobox, stageLabel, tFor } from './crm-ui';
+import { ChartSkeleton, CrmIcon, FilterChip, MetricCard, MetricSkeleton, PageIntro, ViewToggle, formatCrmMoney, formatPercent, later, lookupCombobox, lookupLabel, stageLabel, tFor } from './crm-ui';
 
 function iso(date: Date) {
   return date.toISOString().slice(0, 10);
@@ -68,6 +70,7 @@ export function AnalyticsPanel({
   const [loading, setLoading] = useState(true);
   const [campaigns, setCampaigns] = useState<CrmCampaign[]>([]);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const types = lookupCombobox(lookups, 'customer_classification', lang);
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
   const platforms = lookupCombobox(lookups, 'campaign_platform', lang);
@@ -93,7 +96,13 @@ export function AnalyticsPanel({
   );
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const cached = peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
+    if (cached) {
+      setData(cached.value);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       setData(await getCrmAnalytics(params));
@@ -125,33 +134,80 @@ export function AnalyticsPanel({
       <PageIntro
         title={t('التقارير والتحليلات', 'Reports and analytics')}
         description={t(
-          'تحليل دورة حياة العملاء، التحويل، الحملات، وأداء الموظفين. المؤشرات مدى الحياة منفصلة عن مؤشرات الفترة المحددة.',
-          'Analyze customer lifecycle, conversion, campaigns, and employee performance. Lifetime metrics are labeled separately from the selected period.'
+          'تحليلات ذكاء الأعمال لمعدلات التحويل، أداء الحملات، وكفاءة فريق المبيعات. تحويل العملاء منفصل عن تحويل الفرص.',
+          'Business intelligence for conversion rates, campaign performance, and sales-team efficiency. Customer conversion is labeled separately from opportunity conversion.'
         )}
+        actions={
+          <Cluster>
+            <ComboboxField
+              label={t('الفترة', 'Range')}
+              value={filters.preset}
+              onChange={(value) => setFilters({ ...filters, preset: value, ...(value === 'custom' ? {} : rangeFor(value)) })}
+              options={[
+                { value: 'today', label: t('اليوم', 'Today') },
+                { value: 'yesterday', label: t('أمس', 'Yesterday') },
+                { value: 'week', label: t('هذا الأسبوع', 'This week') },
+                { value: 'month', label: t('هذا الشهر', 'This month') },
+                { value: 'lastMonth', label: t('الشهر الماضي', 'Last month') },
+                { value: 'year', label: t('هذه السنة', 'This year') },
+                { value: 'custom', label: t('فترة مخصصة', 'Custom range') },
+              ]}
+              placeholder={t('الفترة', 'Range')}
+              searchPlaceholder={t('بحث', 'Search')}
+              emptyText={t('لا نتائج', 'No matches')}
+            />
+            {filters.preset === 'custom' ? (
+              <>
+                <DatePickerField lang={lang} label={t('من', 'From')} value={filters.from} onChange={(value) => setFilters({ ...filters, from: value, preset: 'custom' })} />
+                <DatePickerField lang={lang} label={t('إلى', 'To')} value={filters.to} onChange={(value) => setFilters({ ...filters, to: value, preset: 'custom' })} />
+              </>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              className={filtersOpen || active.length ? 'border-primary bg-primary-container text-on-primary-container' : ''}
+              onClick={() => setFiltersOpen((current) => !current)}
+            >
+              <CrmIcon name="tune" />
+              {t('تصفية متقدمة', 'Advanced filters')}
+              {active.length ? ` (${active.length})` : ''}
+            </Button>
+          </Cluster>
+        }
       />
-      <Cluster>
-        {(
-          [
-            ['today', t('اليوم', 'Today')],
-            ['yesterday', t('أمس', 'Yesterday')],
-            ['week', t('هذا الأسبوع', 'This week')],
-            ['month', t('هذا الشهر', 'This month')],
-            ['lastMonth', t('الشهر الماضي', 'Last month')],
-            ['year', t('هذه السنة', 'This year')],
-            ['custom', t('فترة مخصصة', 'Custom range')],
-          ] as Array<[string, string]>
-        ).map(([id, label]) => (
-          <Button
-            key={id}
-            size="sm"
-            variant={filters.preset === id ? 'primary' : 'outline'}
-            onClick={() => setFilters({ ...filters, preset: id, ...(id === 'custom' ? {} : rangeFor(id)) })}
-          >
-            {label}
-          </Button>
-        ))}
-      </Cluster>
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-4">
+      <div className="crm-toolbar">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-label text-label-sm text-on-surface-variant">{t('الفلاتر النشطة', 'Active filters')}:</span>
+            {active.length ? (
+              active.map(([key, value]) => {
+                const campaign = campaigns.find((item) => item.id === value);
+                const person = assignees.find((item) => item.id === value);
+                const shown =
+                  campaign?.name ||
+                  (person ? (lang === 'ar' ? person.arName : person.enName) : null) ||
+                  lookupLabel(lookups, 'acquisition_source', value, lang) ||
+                  lookupLabel(lookups, 'customer_classification', value, lang) ||
+                  value;
+                return <FilterChip key={key} label={String(shown)} active onClear={() => setFilters({ ...filters, [key]: '' })} />;
+              })
+            ) : (
+              <span className="font-body text-body-sm text-on-surface-variant">{t('لا فلاتر إضافية', 'No extra filters')}</span>
+            )}
+          </div>
+          <ViewToggle
+            value={filters.grain}
+            onChange={(id) => setFilters({ ...filters, grain: id })}
+            options={[
+              { id: 'day', label: t('يومي', 'Daily'), icon: 'today' },
+              { id: 'week', label: t('أسبوعي', 'Weekly'), icon: 'date_range' },
+              { id: 'month', label: t('شهري', 'Monthly'), icon: 'calendar_month' },
+              { id: 'year', label: t('سنوي', 'Yearly'), icon: 'event' },
+            ]}
+          />
+        </div>
+      {filtersOpen ? (
+      <div className="grid gap-3 border-t border-outline-variant pt-4 md:grid-cols-3 xl:grid-cols-4">
         <DatePickerField lang={lang} label={t('من', 'From')} value={filters.from} onChange={(value) => setFilters({ ...filters, from: value, preset: 'custom' })} />
         <DatePickerField lang={lang} label={t('إلى', 'To')} value={filters.to} onChange={(value) => setFilters({ ...filters, to: value, preset: 'custom' })} />
         <ComboboxField
@@ -187,7 +243,11 @@ export function AnalyticsPanel({
           label={t('الحملة الإعلانية', 'Advertising campaign')}
           value={filters.campaignId}
           onChange={(value) => setFilters({ ...filters, campaignId: value })}
-          options={campaigns.map((item) => ({ value: item.id, label: item.name, hint: item.platform || undefined }))}
+          options={campaigns.map((item) => ({
+            value: item.id,
+            label: item.name,
+            hint: lookupLabel(lookups, 'campaign_platform', item.platform, lang),
+          }))}
           placeholder={t('الكل', 'All')}
           searchPlaceholder={t('بحث', 'Search')}
           emptyText={t('لا نتائج', 'No matches')}
@@ -231,162 +291,181 @@ export function AnalyticsPanel({
           onSearch={(query) => setFilters({ ...filters, location: query })}
         />
       </div>
-      {active.length ? (
-        <Cluster>
-          {active.map(([key, value]) => (
-            <span key={key} className="rounded bg-surface-container px-2 py-1 font-label text-label-sm">
-              {key}: {value}
-            </span>
-          ))}
-          <Button size="sm" variant="outline" onClick={() => setFilters({ ...emptyFilters, ...rangeFor('month') })}>
-            {t('إعادة التصفية', 'Reset filters')}
-          </Button>
-        </Cluster>
       ) : null}
+      </div>
 
-      {loading ? (
-        <Skeleton className="h-40 w-full" />
-      ) : error ? (
-        <ErrorState message={error} />
+      {loading && !data ? (
+        <>
+          <MetricSkeleton count={8} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartSkeleton />
+            <ChartSkeleton />
+          </div>
+        </>
+      ) : error && !data ? (
+        <ErrorState message={error} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')} />
       ) : data ? (
         <>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {[
-              [t('عملاء فريدون (مدى الحياة)', 'Unique customers (lifetime)'), data.uniqueCustomers],
-              [t('تسجيلات الفترة', 'Registrations in period'), data.newlyRegistered],
-              [t('فرص الفترة', 'Opportunities in period'), data.totalLeadsInCohort],
-              [t('تحويلات الفترة', 'Period conversions'), data.periodConversions],
-              [t('عملاء عائدون', 'Returning customers'), data.returningCustomers],
-              [t('استفسارات متكررة', 'Repeat inquiries'), data.repeatInquiries],
-              [t('عقود متكررة', 'Repeat contracts'), data.repeatContracts],
-              [t('مشاريع متعاقدة', 'Contracted projects'), data.contractedProjectCount],
-              [
-                t('معدل تحويل الفرص', 'Opportunity conversion rate'),
-                data.leadConversionRate == null ? '—' : `${Math.round(Number(data.leadConversionRate) * 1000) / 10}%`,
-              ],
-              [
-                t('معدل تحويل العملاء', 'Customer conversion rate'),
-                Number(data.uniqueCustomers) ? `${Math.round((Number(data.actualCustomers) / Number(data.uniqueCustomers)) * 1000) / 10}%` : '—',
-              ],
-            ].map(([label, value]) => (
-              <Surface key={String(label)} padding="sm">
-                <p className="font-label text-label-sm text-on-surface-variant">{String(label)}</p>
-                <p className="font-headline text-title-md text-primary">{value == null || value === '' ? '—' : String(value)}</p>
-              </Surface>
-            ))}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+            <MetricCard icon="group" label={t('عملاء فريدون (مدى الحياة)', 'Unique customers (lifetime)')} value={String(data.uniqueCustomers ?? '—')} />
+            <MetricCard icon="handshake" label={t('فرص الفترة', 'Opportunities in period')} value={String(data.totalLeadsInCohort ?? '—')} />
+            <MetricCard
+              icon="percent"
+              iconTone="success"
+              label={t('معدل تحويل العملاء', 'Customer conversion rate')}
+              value={Number(data.uniqueCustomers) ? formatPercent(Number(data.actualCustomers) / Number(data.uniqueCustomers)) : '—'}
+              tone="success"
+              hint={t('فعلي ÷ فريد مدى الحياة', 'Actual ÷ unique lifetime')}
+            />
+            <MetricCard
+              icon="trending_up"
+              iconTone="info"
+              label={t('معدل تحويل الفرص', 'Opportunity conversion rate')}
+              value={data.leadConversionRate == null ? '—' : formatPercent(Number(data.leadConversionRate))}
+              hint={t('تعاقدات الفترة ÷ فرص نفس فترة الالتقاط', 'Period contracts ÷ same capture-cohort opportunities')}
+            />
+            <MetricCard icon="replay" iconTone="primary" label={t('العملاء العائدون', 'Returning customers')} value={String(data.returningCustomers ?? '—')} tone="primary" />
+            <MetricCard icon="apartment" iconTone="success" label={t('المشاريع المتعاقدة', 'Contracted projects')} value={String(data.contractedProjectCount ?? '—')} tone="success" />
           </div>
           {can('advertising.financials.read') ? (
             <Surface>
               <h3 className="font-headline text-title-md text-primary">{t('إنفاق التسويق', 'Marketing spend')}</h3>
               <p className="mt-2 font-body text-body-sm">
-                {t('تكلفة الفرصة مدى الحياة', 'Lifetime cost per opportunity')}: {String(data.lifetimeCostPerLead ?? t('غير متاح', 'Unavailable'))}
+                {t('تكلفة الفرصة مدى الحياة', 'Lifetime cost per opportunity')}: {data.lifetimeCostPerLead == null ? t('غير متاح', 'Unavailable') : formatCrmMoney(data.lifetimeCostPerLead, lang)}
               </p>
               <p className="font-body text-body-sm">
                 {t('تكلفة العميل المكتسب مدى الحياة', 'Lifetime cost per acquired customer')}:{' '}
-                {String(data.lifetimeCostPerAcquiredCustomer ?? t('غير متاح', 'Unavailable'))}
+                {data.lifetimeCostPerAcquiredCustomer == null ? t('غير متاح', 'Unavailable') : formatCrmMoney(data.lifetimeCostPerAcquiredCustomer, lang)}
               </p>
               <p className="font-body text-body-sm text-on-surface-variant">
                 {t('تكلفة الفترة غير متاحة لأن إنفاق الفترة التاريخية غير مسجّل.', 'Period cost is unavailable because historical period spend is not recorded.')}
               </p>
             </Surface>
           ) : null}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('اتجاه اكتساب العملاء', 'Customer acquisition trend')}</h3>
-              <LineChart
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <Surface className="lg:col-span-8">
+              <h3 className="mb-1 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه الاكتساب والفرص والتحويل', 'Acquisition, opportunities, and conversion')}</h3>
+              <p className="mb-3 font-body text-body-sm text-on-surface-variant">{t('مقارنة العملاء الجدد، الفرص، والتعاقدات دون اختراع بيانات تاريخية.', 'Compare new customers, opportunities, and contracts without inventing historical points.')}</p>
+              {(() => {
+                const acquisition = ((data.acquisitionTrend as Array<{ bucket: string; count: number }>) || []);
+                const trend = ((data.trend as Array<{ bucket: string; captured: string; periodConversions?: string }>) || []);
+                const categories = (trend.length ? trend : acquisition).map((item) => item.bucket);
+                return (
+                  <GroupedBarChart
+                    empty={t('لا بيانات', 'No data')}
+                    categories={categories}
+                    series={[
+                      {
+                        label: t('عملاء جدد', 'New customers'),
+                        color: 'var(--dyar-chart-2)',
+                        values: categories.map((bucket) => acquisition.find((item) => item.bucket === bucket)?.count || 0),
+                      },
+                      {
+                        label: t('فرص مبيعات', 'Opportunities'),
+                        color: 'var(--dyar-chart-1)',
+                        values: categories.map((bucket) => Number(trend.find((item) => item.bucket === bucket)?.captured || 0)),
+                      },
+                      {
+                        label: t('تعاقدات', 'Contracts'),
+                        color: 'var(--dyar-chart-3)',
+                        values: categories.map((bucket) => Number(trend.find((item) => item.bucket === bucket)?.periodConversions || 0)),
+                      },
+                    ]}
+                  />
+                );
+              })()}
+            </Surface>
+            <Surface className="lg:col-span-4">
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('توزيع تصنيفات العملاء', 'Customer classification distribution')}</h3>
+              <DonutChart
                 empty={t('لا بيانات', 'No data')}
-                points={((data.acquisitionTrend as Array<{ bucket: string; count: number }>) || []).map((item) => ({
-                  label: item.bucket,
+                centerLabel={String(
+                  ((data.customersByClassification as Array<{ count: number }>) || []).reduce((sum, item) => sum + item.count, 0) || ''
+                )}
+                items={((data.customersByClassification as Array<{ classification: string | null; count: number }>) || []).map((item) => ({
+                  id: item.classification || 'unspecified',
+                  label: lookupLabel(lookups, 'customer_classification', item.classification, lang),
                   value: item.count,
                 }))}
               />
             </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('اتجاه فرص المبيعات', 'Sales opportunity trend')}</h3>
-              <LineChart
-                empty={t('لا بيانات', 'No data')}
-                points={((data.trend as Array<{ bucket: string; captured: string }>) || []).map((item) => ({
-                  label: item.bucket,
-                  value: Number(item.captured),
-                }))}
-              />
-            </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('قمع التحويل', 'Conversion funnel')}</h3>
+            <Surface className="lg:col-span-6">
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('قمع التحويل', 'Conversion funnel')}</h3>
               <FunnelChart
                 empty={t('لا بيانات', 'No data')}
                 steps={((data.conversionFunnel as Array<{ status: string; count: number }>) || []).map((item) => ({
+                  id: item.status,
                   label: stageLabel(item.status, lang),
                   value: item.count,
                 }))}
               />
             </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('تصنيف العملاء', 'Customer classification')}</h3>
-              <BarChart
+            <Surface className="lg:col-span-6">
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه فرص المبيعات', 'Sales opportunity trend')}</h3>
+              <LineChart
                 empty={t('لا بيانات', 'No data')}
-                items={((data.customersByClassification as Array<{ classification: string | null; count: number }>) || []).map((item) => ({
-                  label: item.classification || t('غير محدد', 'Unspecified'),
-                  value: item.count,
+                points={((data.trend as Array<{ bucket: string; captured: string }>) || []).map((item) => ({
+                  id: item.bucket,
+                  label: item.bucket,
+                  value: Number(item.captured),
                 }))}
               />
             </Surface>
+          </div>
+          <Surface>
+            <header className="mb-3 border-b border-outline-variant pb-3">
+              <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('أداء فريق المبيعات', 'Sales team performance')}</h3>
+              <p className="font-body text-body-sm text-on-surface-variant">{t('فرص الفترة حسب الموظف المسؤول. التحويل يظهر فقط إذا توفرت التعاقدات لنفس الموظف في هذه المجموعة.', 'Period opportunities by assigned employee. Conversion is shown only when contracted counts exist in this dataset.')}</p>
+            </header>
+            <DataTable
+              empty={t('لا بيانات', 'No data')}
+              rowKey={(row) => row.id}
+              rows={((data.leadsByEmployee as Array<{ assigned_user_id: string | null; n: string }>) || []).map((item) => {
+                const person = assignees.find((row) => row.id === item.assigned_user_id);
+                return {
+                  id: item.assigned_user_id || 'unassigned',
+                  name: person ? (lang === 'ar' ? person.arName : person.enName) : t('غير معيّن', 'Unassigned'),
+                  n: Number(item.n),
+                };
+              })}
+              columns={[
+                { key: 'name', header: t('الموظف المسؤول', 'Assigned employee') },
+                { key: 'n', header: t('الفرص في الفترة', 'Opportunities in period'), numeric: true },
+              ]}
+            />
+          </Surface>
+          <div className="grid gap-4 lg:grid-cols-2">
             <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('مصادر الوصول', 'Acquisition sources')}</h3>
-              <BarChart
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('مقارنة الحملات (فرص مرتبطة فقط)', 'Campaign comparison (attributed opportunities only)')}</h3>
+              <GroupedBarChart
                 empty={t('لا بيانات', 'No data')}
-                items={((data.leadsBySource as Array<{ source: string; n: string }>) || []).map((item) => ({
-                  label: item.source,
-                  value: Number(item.n),
-                }))}
+                categories={((data.campaignConversion as Array<{ campaignId: string | null; campaignName: string | null; captured: number; contractedInCohort: number }>) || [])
+                  .filter((item) => item.campaignId)
+                  .map((item) => item.campaignName || t('حملة', 'Campaign'))}
+                series={[
+                  {
+                    label: t('ملتقطة', 'Captured'),
+                    color: 'var(--dyar-chart-2)',
+                    values: ((data.campaignConversion as Array<{ campaignId: string | null; captured: number }>) || []).filter((item) => item.campaignId).map((item) => item.captured),
+                  },
+                  {
+                    label: t('متعاقدة', 'Contracted'),
+                    color: 'var(--dyar-chart-3)',
+                    values: ((data.campaignConversion as Array<{ campaignId: string | null; contractedInCohort: number }>) || []).filter((item) => item.campaignId).map((item) => Number(item.contractedInCohort || 0)),
+                  },
+                ]}
               />
             </Surface>
             <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('أداء الموظفين', 'Employee performance')}</h3>
-              <BarChart
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('أنواع الوحدات', 'Unit types')}</h3>
+              <DonutChart
                 empty={t('لا بيانات', 'No data')}
-                items={((data.leadsByEmployee as Array<{ assigned_user_id: string | null; n: string }>) || []).map((item) => ({
-                  label: item.assigned_user_id || t('غير معيّن', 'Unassigned'),
-                  value: Number(item.n),
-                }))}
-              />
-            </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('مقارنة الحملات', 'Campaign comparison')}</h3>
-              <BarChart
-                empty={t('لا بيانات', 'No data')}
-                items={((data.campaignConversion as Array<{ campaignName: string | null; captured: number }>) || []).map((item) => ({
-                  label: item.campaignName || t('بدون حملة', 'No campaign'),
-                  value: item.captured,
-                }))}
-              />
-            </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('أنواع الوحدات', 'Unit types')}</h3>
-              <BarChart
-                empty={t('لا بيانات', 'No data')}
+                centerLabel={String(
+                  ((data.unitTypeDistribution as Array<{ count: number }>) || []).reduce((sum, item) => sum + item.count, 0) || ''
+                )}
                 items={((data.unitTypeDistribution as Array<{ unitType: string; count: number }>) || []).map((item) => ({
-                  label: item.unitType,
-                  value: item.count,
-                }))}
-              />
-            </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('المواقع', 'Locations')}</h3>
-              <BarChart
-                empty={t('لا بيانات', 'No data')}
-                items={((data.locationDistribution as Array<{ location: string | null; count: number }>) || []).map((item) => ({
-                  label: item.location || t('غير محدد', 'Unspecified'),
-                  value: item.count,
-                }))}
-              />
-            </Surface>
-            <Surface>
-              <h3 className="mb-3 font-headline text-title-md text-primary">{t('حالة التشطيب', 'Finishing status')}</h3>
-              <BarChart
-                empty={t('لا بيانات', 'No data')}
-                items={((data.finishingDistribution as Array<{ finishing: string | null; count: number }>) || []).map((item) => ({
-                  label: item.finishing || t('غير محدد', 'Unspecified'),
+                  id: item.unitType,
+                  label: lookupLabel(lookups, 'unit_type', item.unitType, lang),
                   value: item.count,
                 }))}
               />

@@ -16,8 +16,10 @@ export async function crmOverview(user: AuthUser = currentUser()) {
   const followAf = crmAccessSql(access, 'l.assigned_user_id', 1);
 
   const recentCustomers = await query(
-    `select c.id::text, c.code, c.full_name, c.phone, c.status, c.created_at::text
+    `select c.id::text, c.code, c.full_name, c.phone, c.status, c.created_at::text, c.source,
+            au.ar_name as assigned_ar, au.en_name as assigned_en
      from public.customers c
+     left join public.users au on au.id = c.assigned_user_id
      where c.archived_at is null and c.merged_into_id is null and ${customerAf.sql}
      order by c.created_at desc
      limit 8`,
@@ -33,10 +35,12 @@ export async function crmOverview(user: AuthUser = currentUser()) {
     leadAf.params
   );
   const todayFollowUps = await query(
-    `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.status, l.code as lead_code, c.full_name as customer_name
+    `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.status, f.channel,
+            l.code as lead_code, c.full_name as customer_name, au.ar_name as assigned_ar, au.en_name as assigned_en
      from public.lead_follow_ups f
      join public.leads l on l.id = f.lead_id
      left join public.customers c on c.id = l.customer_id
+     left join public.users au on au.id = f.assigned_user_id
      where f.status = 'scheduled' and f.follow_date = current_date and ${followAf.sql}
      order by f.follow_time nulls last, f.id
      limit 12`,
@@ -70,9 +74,11 @@ export async function crmOverview(user: AuthUser = currentUser()) {
     leadAf.params
   );
   const campaigns = await query(
-    `select c.id::text, c.code, c.name, c.platform, c.status, c.starts_on::text, c.ends_on::text
+    `select c.id::text, c.code, c.name, c.platform, c.status, c.starts_on::text, c.ends_on::text,
+            (select count(*)::text from public.customers cu
+              where cu.campaign_id = c.id and cu.archived_at is null and cu.merged_into_id is null) as customer_count
      from public.ad_campaigns c
-     where c.archived_at is null and c.status in ('active', 'draft')
+     where c.archived_at is null and c.status = 'active'
      order by c.created_at desc
      limit 6`
   );

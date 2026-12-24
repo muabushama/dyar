@@ -1,0 +1,330 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>القوائم المنسدلة القابلة للبحث — ديار ERP &amp; CRM</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="8eec80200bc87f06===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#C8102E',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#92001C',
+        'primary-container': '#FFEDEB',
+        'on-primary-container': '#680011',
+        'sidebar': '#17191F',
+        'on-sidebar': '#FFFFFF',
+        'sidebar-muted': '#98A2B3',
+        'sidebar-hover': '#22252E',
+        'sidebar-active': '#2D161B',
+        'sidebar-border': '#2A2D37',
+        'background': '#F5F6F8',
+        'on-background': '#182230',
+        'surface': '#FFFFFF',
+        'on-surface': '#182230',
+        'surface-subtle': '#F9FAFB',
+        'on-surface-subtle': '#475467',
+        'surface-muted': '#F2F4F7',
+        'on-surface-muted': '#344054',
+        'border': '#E4E7EC',
+        'border-strong': '#D0D5DD',
+        'text-primary': '#182230',
+        'text-secondary': '#667085',
+        'text-muted': '#98A2B3',
+        'success': '#067647',
+        'on-success': '#FFFFFF',
+        'success-container': '#ECFDF3',
+        'on-success-container': '#067647',
+        'warning': '#B54708',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFFAEB',
+        'on-warning-container': '#B54708',
+        'info': '#175CD3',
+        'on-info': '#FFFFFF',
+        'info-container': '#EFF8FF',
+        'on-info-container': '#175CD3',
+        'danger': '#B42318',
+        'on-danger': '#FFFFFF',
+        'danger-container': '#FEF3F2',
+        'on-danger-container': '#B42318',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'metric': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'caption': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Inter"', 'monospace'],
+      },
+      fontSize: {
+        'metric-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'metric-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'caption': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-text-primary font-body antialiased overflow-x-hidden">
+
+  <div class="min-h-screen flex w-full">
+
+    <aside class="w-[260px] shrink-0 min-h-screen bg-sidebar text-on-sidebar border-l border-sidebar-border flex flex-col justify-between">
+      <div>
+        <div class="h-[64px] px-lg flex items-center gap-md border-b border-sidebar-border">
+          <div class="w-8 h-8 rounded bg-primary flex items-center justify-center shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20V8L12 3L20 8V20H14V13H10V20H4Z" fill="#FFFFFF"></path></svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-mono text-label-lg font-bold tracking-wide text-on-sidebar" dir="ltr">DYAR</span>
+            <span class="font-caption text-caption text-sidebar-muted">نظام إدارة الأعمال المتكامل</span>
+          </div>
+        </div>
+        <nav aria-label="القائمة الرئيسية للنظام" class="p-md flex flex-col gap-xs">
+          <a href="#" aria-current="page" class="flex items-center justify-between px-md py-sm rounded bg-sidebar-active text-on-sidebar border-r-2 border-primary"><div class="flex items-center gap-md"><span class="material-symbols-outlined text-[19px] text-primary" style="font-variation-settings: &#39;FILL&#39; 1;">storefront</span><span class="font-label text-label-md">المبيعات وإدارة العملاء</span></div><span class="w-2 h-2 rounded-full bg-primary"></span></a>
+        </nav>
+      </div>
+      <div class="p-md border-t border-sidebar-border">
+        <div class="px-md py-sm rounded bg-sidebar-hover flex items-center justify-between"><span class="font-caption text-caption text-sidebar-muted">الفرع الرئيسي — القاهرة</span><span class="w-2 h-2 rounded-full bg-success"></span></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <header class="h-[64px] bg-surface border-b border-border px-xl flex items-center justify-between">
+        <h1 class="font-headline text-headline-md text-text-primary">حالات القوائم المنسدلة القابلة للبحث (Searchable Dropdowns)</h1>
+        <span class="px-md py-xs rounded-full bg-info-container text-on-info-container font-label text-label-sm">مكونات تفاعلية مخصصة</span>
+      </header>
+
+      <main class="p-xl grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-xl items-start max-w-[1440px] w-full mx-auto">
+
+        <!-- 1. Customers -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">1. العملاء (محدد ومفتوح)</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">أحمد محمود الشناوي</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md flex flex-col overflow-hidden">
+            <div class="p-sm border-b border-border bg-surface-subtle relative flex items-center">
+              <span class="material-symbols-outlined text-[16px] text-text-secondary absolute right-md">search</span>
+              <input type="search" value="أحمد" class="w-full h-8 pr-xl pl-sm rounded border border-border bg-surface text-body-sm">
+            </div>
+            <div class="divide-y divide-border">
+              <div class="p-sm bg-primary-container/40 flex items-center justify-between">
+                <div class="flex flex-col"><span class="font-label text-label-sm text-text-primary font-semibold">أحمد محمود الشناوي</span><span class="font-mono text-caption text-text-secondary" dir="ltr">DY-2048 • +20 100 452 8819</span></div>
+                <span class="material-symbols-outlined text-[16px] text-primary">check</span>
+              </div>
+              <div class="p-sm hover:bg-surface-subtle flex flex-col">
+                <span class="font-label text-label-sm text-text-primary">أحمد سامي عبد الفتاح</span><span class="font-mono text-caption text-text-secondary" dir="ltr">DY-1982 • +20 122 310 4400</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Property Units -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">2. الوحدات العقارية</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary truncate">UNT-4092 • فيلا التجمع الخامس</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md flex flex-col overflow-hidden">
+            <div class="p-sm border-b border-border bg-surface-subtle relative flex items-center">
+              <span class="material-symbols-outlined text-[16px] text-text-secondary absolute right-md">search</span>
+              <input type="search" placeholder="ابحث بكود الوحدة أو المنطقة..." class="w-full h-8 pr-xl pl-sm rounded border border-border bg-surface text-body-sm placeholder:text-text-secondary">
+            </div>
+            <div class="divide-y divide-border">
+              <div class="p-sm bg-primary-container/40 flex items-center justify-between">
+                <div class="flex flex-col"><span class="font-label text-label-sm text-text-primary font-semibold">UNT-4092 — فيلا مستقلة</span><span class="font-caption text-caption text-text-secondary">التجمع الخامس • 520 م² • طوب أحمر</span></div>
+                <span class="material-symbols-outlined text-[16px] text-primary">check</span>
+              </div>
+              <div class="p-sm hover:bg-surface-subtle flex flex-col">
+                <span class="font-label text-label-sm text-text-primary">UNT-4088 — توين هاوس</span><span class="font-caption text-caption text-text-secondary">مدينتي B12 • 460 م² • نصف تشطيب</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Employees -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">3. الموظفون</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">سارة عبد الله</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md flex flex-col overflow-hidden">
+            <div class="p-sm border-b border-border bg-surface-subtle relative flex items-center">
+              <span class="material-symbols-outlined text-[16px] text-text-secondary absolute right-md">search</span>
+              <input type="search" placeholder="ابحث باسم الموظف أو الدور..." class="w-full h-8 pr-xl pl-sm rounded border border-border bg-surface text-body-sm placeholder:text-text-secondary">
+            </div>
+            <div class="divide-y divide-border">
+              <div class="p-sm bg-primary-container/40 flex items-center justify-between">
+                <div class="flex items-center gap-sm">
+                  <span class="w-6 h-6 rounded-full bg-primary-container text-on-primary-container font-label text-caption font-bold flex items-center justify-center">س ع</span>
+                  <div class="flex flex-col"><span class="font-label text-label-sm text-text-primary font-semibold">سارة عبد الله</span><span class="font-caption text-caption text-text-secondary">مستشار مبيعات أول</span></div>
+                </div>
+                <span class="material-symbols-outlined text-[16px] text-primary">check</span>
+              </div>
+              <div class="p-sm hover:bg-surface-subtle flex items-center gap-sm">
+                <span class="w-6 h-6 rounded-full bg-info-container text-on-info-container font-label text-caption font-bold flex items-center justify-center">أ س</span>
+                <div class="flex flex-col"><span class="font-label text-label-sm text-text-primary">أحمد سامي</span><span class="font-caption text-caption text-text-secondary">مسؤول مبيعات ميداني</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Advertising Campaigns -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">4. الحملات الإعلانية</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary truncate">تشطيبات التجمع الخامس 2026</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md flex flex-col overflow-hidden">
+            <div class="p-sm border-b border-border bg-surface-subtle relative flex items-center">
+              <span class="material-symbols-outlined text-[16px] text-text-secondary absolute right-md">search</span>
+              <input type="search" placeholder="ابحث باسم الحملة أو المنصة..." class="w-full h-8 pr-xl pl-sm rounded border border-border bg-surface text-body-sm placeholder:text-text-secondary">
+            </div>
+            <div class="divide-y divide-border">
+              <div class="p-sm bg-primary-container/40 flex items-center justify-between">
+                <div class="flex flex-col gap-xs">
+                  <div class="flex items-center gap-xs"><span class="font-label text-label-sm text-text-primary font-semibold">تشطيبات التجمع الخامس 2026</span><span class="px-xs rounded bg-success-container text-on-success-container text-caption">نشطة</span></div>
+                  <span class="font-mono text-caption text-text-secondary" dir="ltr">Meta Ads • 142 عميل</span>
+                </div>
+                <span class="material-symbols-outlined text-[16px] text-primary">check</span>
+              </div>
+              <div class="p-sm hover:bg-surface-subtle flex flex-col gap-xs">
+                <div class="flex items-center gap-xs"><span class="font-label text-label-sm text-text-primary">فلل الشيخ زايد وأكتوبر</span><span class="px-xs rounded bg-success-container text-on-success-container text-caption">نشطة</span></div>
+                <span class="font-mono text-caption text-text-secondary" dir="ltr">Google Ads • 96 عميل</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Customer Classifications -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">5. تصنيفات العملاء</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-primary">أفراد — فيلا</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md divide-y divide-border">
+            <div class="p-sm bg-primary-container/40 flex items-center justify-between"><span class="font-label text-label-sm text-text-primary font-semibold">أفراد — فيلا</span><span class="material-symbols-outlined text-[16px] text-primary">check</span></div>
+            <div class="p-sm hover:bg-surface-subtle"><span class="font-label text-label-sm text-text-primary">مستثمر عقاري</span></div>
+            <div class="p-sm hover:bg-surface-subtle"><span class="font-label text-label-sm text-text-primary">شركات ومقرات إدارية</span></div>
+          </div>
+        </section>
+
+        <!-- 6. Acquisition Sources (Loading State) -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">6. مصادر الوصول (حالة التحميل)</span>
+          <div class="h-10 px-md rounded border border-border-strong bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-secondary">اختر مصدر الوصول...</span>
+            <span class="material-symbols-outlined text-[18px] text-text-secondary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md p-md flex flex-col gap-sm">
+            <div class="flex items-center gap-sm text-text-secondary">
+              <span class="w-4 h-4 rounded-full border-2 border-primary border-t-transparent animate-spin" aria-hidden="true"></span>
+              <span class="font-body text-body-sm">جاري تحميل مصادر الوصول...</span>
+            </div>
+            <div class="h-4 w-3/4 rounded bg-surface-muted animate-pulse"></div>
+            <div class="h-4 w-1/2 rounded bg-surface-muted animate-pulse"></div>
+          </div>
+        </section>
+
+        <!-- 7. Property Types (No Results State) -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">7. أنواع الوحدات (لا توجد نتائج)</span>
+          <div class="h-10 px-md rounded border-2 border-primary bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-secondary">اختر نوع الوحدة...</span>
+            <span class="material-symbols-outlined text-[18px] text-primary">expand_less</span>
+          </div>
+          <div class="rounded border border-border bg-surface shadow-md flex flex-col overflow-hidden">
+            <div class="p-sm border-b border-border bg-surface-subtle relative flex items-center">
+              <span class="material-symbols-outlined text-[16px] text-text-secondary absolute right-md">search</span>
+              <input type="search" value="شاليه ساحلي" class="w-full h-8 pr-xl pl-sm rounded border border-border bg-surface text-body-sm">
+            </div>
+            <div class="p-lg flex flex-col items-center text-center gap-xs">
+              <span class="material-symbols-outlined text-[24px] text-text-secondary" aria-hidden="true">search_off</span>
+              <span class="font-label text-label-sm text-text-primary">لا توجد نتائج مطابقة</span>
+              <span class="font-caption text-caption text-text-secondary">جرب البحث بـ &#34;فيلا&#34; أو &#34;شقة&#34; أو &#34;مقر إداري&#34;.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. Opportunity Stages (Validation Error State) -->
+        <section class="bg-surface border border-border rounded-md p-md flex flex-col gap-sm">
+          <span class="font-label text-label-md text-text-primary font-semibold">8. مراحل فرص البيع (خطأ تحقق)</span>
+          <div class="h-10 px-md rounded border-2 border-danger bg-surface flex items-center justify-between">
+            <span class="font-body text-body-sm text-text-secondary">اختر مرحلة الفرصة...</span>
+            <span class="material-symbols-outlined text-[18px] text-danger">error</span>
+          </div>
+          <span class="font-caption text-caption text-danger">يرجى تحديد مرحلة فرصة البيع للمتابعة.</span>
+          <div class="rounded border border-border bg-surface shadow-md divide-y divide-border">
+            <div class="p-sm hover:bg-surface-subtle"><span class="font-label text-label-sm text-text-primary">تواصل مبدئي</span></div>
+            <div class="p-sm hover:bg-surface-subtle"><span class="font-label text-label-sm text-text-primary">معاينة هندسية</span></div>
+            <div class="p-sm hover:bg-surface-subtle"><span class="font-label text-label-sm text-text-primary">إعداد عرض السعر</span></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+
+
+</body></html>

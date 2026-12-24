@@ -73,10 +73,10 @@ export function Dialog({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    <div className="crm-workspace fixed inset-0 z-[60] flex items-center justify-center p-4">
       <button
         type="button"
-        className="absolute inset-0 bg-primary/40"
+        className="crm-drawer-backdrop absolute inset-0"
         aria-label={closeLabel}
         onClick={onClose}
       />
@@ -86,7 +86,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'relative w-full max-h-[90vh] overflow-auto bg-surface text-on-surface',
+          'crm-dialog-panel relative w-full max-h-[90vh] overflow-auto bg-surface text-on-surface',
           wide ? 'max-w-3xl' : 'max-w-lg',
           'border border-outline-variant rounded-lg shadow-lg p-5 flex flex-col gap-4'
         )}

@@ -3,9 +3,13 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
-import { Button } from './button';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+function documentDir() {
+  if (typeof document === 'undefined') return 'rtl';
+  return document.documentElement.getAttribute('dir') === 'ltr' ? 'ltr' : 'rtl';
+}
 
 export function Drawer({
   open,
@@ -14,8 +18,10 @@ export function Drawer({
   description,
   children,
   footer,
+  footerHint,
   closeLabel = 'Close',
   wide,
+  icon,
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,11 +29,14 @@ export function Drawer({
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
+  footerHint?: ReactNode;
   closeLabel?: string;
   wide?: boolean;
+  icon?: ReactNode;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const dir = documentDir();
 
   useEffect(() => {
     if (!open) return;
@@ -56,33 +65,48 @@ export function Drawer({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex justify-end">
-      <button type="button" className="absolute inset-0 bg-primary/40" aria-label={closeLabel} onClick={onClose} />
+    <div className="crm-workspace crm-drawer-root" dir={dir} data-wide={wide ? 'true' : 'false'}>
+      <button
+        type="button"
+        className="crm-drawer-backdrop"
+        aria-label={closeLabel}
+        onClick={onClose}
+      />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={cn(
-          'relative flex h-full w-full flex-col bg-surface text-on-surface shadow-xl',
-          wide ? 'max-w-3xl' : 'max-w-xl'
-        )}
+        className={cn('crm-drawer-panel', wide ? 'crm-drawer-panel-wide' : '')}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-5 py-4">
-          <div className="min-w-0">
-            <h2 id={titleId} className="font-headline text-headline-md text-primary">
-              {title}
-            </h2>
-            {description ? <p className="mt-1 font-body text-body-sm text-on-surface-variant">{description}</p> : null}
+        <div className="flex items-start justify-between gap-3 border-b border-outline-variant px-6 py-4">
+          <div className="flex min-w-0 items-start gap-3">
+            {icon ? (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary-container text-on-primary-container">
+                {icon}
+              </span>
+            ) : null}
+            <div className="min-w-0">
+              <h2 id={titleId} className="font-headline text-[18px] font-semibold leading-7 text-on-surface">
+                {title}
+              </h2>
+              {description ? <p className="mt-1 font-body text-body-sm text-on-surface-variant">{description}</p> : null}
+            </div>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label={closeLabel}>
-            ×
-          </Button>
+          <button
+            type="button"
+            className="flex h-8 w-8 items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-subtle"
+            onClick={onClose}
+            aria-label={closeLabel}
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
         </div>
-        <div className="flex-1 overflow-auto px-5 py-4">{children}</div>
-        {footer ? (
-          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-outline-variant bg-surface px-5 py-3">
-            {footer}
+        <div className="flex-1 overflow-auto px-6 py-6">{children}</div>
+        {footer || footerHint ? (
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant bg-surface-subtle px-6 py-3">
+            {footerHint ? <span className="font-caption text-[12px] text-on-surface-variant">{footerHint}</span> : <span />}
+            {footer ? <div className="flex flex-wrap items-center gap-2">{footer}</div> : null}
           </div>
         ) : null}
       </div>

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
 
 const toneClass: Record<ToastTone, string> = {
-  info: 'bg-primary text-on-primary',
+  info: 'bg-info-container text-on-info-container',
   success: 'bg-success-container text-on-success-container',
   warning: 'bg-warning-container text-on-warning-container',
   danger: 'bg-danger text-on-danger',

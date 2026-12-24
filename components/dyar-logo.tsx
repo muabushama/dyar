@@ -36,7 +36,7 @@ export function DyarLogo({ size = 'md' }: DyarLogoProps) {
       height={dim.px}
       priority
       onError={() => setFailed(true)}
-      className={`${dim.className} rounded object-cover border border-outline/40 shrink-0 bg-secondary`}
+      className={`${dim.className} rounded object-cover border border-sidebar-border shrink-0 bg-sidebar`}
     />
   );
 }

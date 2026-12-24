@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { DyarLogo } from '@/components/dyar-logo';
 import { DyarFooter } from '@/components/dyar-footer';
+import { ThemeSwitcher } from '@/components/theme-switcher';
 import { Button, Cluster, ErrorState, Page, Stack, Surface, TextField } from '@/components/ui';
 
 export function LoginScreen({
@@ -34,12 +35,15 @@ export function LoginScreen({
           >
             <Cluster className="justify-between">
               <DyarLogo size="lg" />
-              <Button variant="ghost" size="sm" onClick={onToggleLang}>
-                {lang === 'ar' ? 'EN' : 'عربي'}
-              </Button>
+              <Cluster>
+                <ThemeSwitcher lang={lang} compact />
+                <Button variant="ghost" size="sm" onClick={onToggleLang}>
+                  {lang === 'ar' ? 'EN' : 'عربي'}
+                </Button>
+              </Cluster>
             </Cluster>
             <Stack gap="sm">
-              <h1 className="font-headline text-headline-md text-primary">
+              <h1 className="font-headline text-headline-md text-on-surface">
                 {lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}
               </h1>
               <p className="font-body text-body-sm text-on-surface-variant">

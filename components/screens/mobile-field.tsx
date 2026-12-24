@@ -164,7 +164,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
               <button
                 type="button"
                 onClick={toggleLang}
-                className="px-2.5 py-1 rounded bg-secondary text-on-secondary font-label text-label-sm"
+                className="px-2.5 py-1 rounded bg-surface-container text-on-surface font-label text-label-sm"
               >
                 {lang === 'ar' ? 'EN' : 'عربي'}
               </button>
@@ -178,7 +178,7 @@ export function MobileFieldScreen({ initialTab = 'ir' }: { initialTab?: FieldTab
                   )
                 }
                 aria-label="Notifications"
-                className="relative w-8 h-8 rounded bg-secondary text-on-secondary flex items-center justify-center"
+                className="relative w-8 h-8 rounded bg-surface-container text-on-surface flex items-center justify-center"
               >
                 <Bell className="w-4 h-4" />
                 <span className="absolute -top-1 -end-1 w-4 h-4 rounded-full bg-danger text-on-danger text-label-sm flex items-center justify-center tabular-nums">

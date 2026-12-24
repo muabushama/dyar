@@ -1,0 +1,330 @@
+.crm-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.crm-workspace {
+  --color-primary: var(--dyar-accent);
+  --color-on-primary: var(--dyar-on-accent);
+  --color-primary-hover: var(--dyar-accent-hover);
+  --color-primary-container: var(--dyar-accent-container);
+  --color-on-primary-container: var(--dyar-on-accent-container);
+  --color-accent: var(--dyar-accent);
+  --color-on-accent: var(--dyar-on-accent);
+  --color-accent-container: var(--dyar-accent-container);
+  --color-on-accent-container: var(--dyar-on-accent-container);
+  --font-display: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
+  --font-headline: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
+  --font-title: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
+  --font-body: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
+  --font-label: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
+  --font-mono: var(--font-inter), "Inter", sans-serif;
+  --shadow-sm: var(--dyar-shadow-sm);
+  --shadow-md: var(--dyar-shadow-md);
+  --shadow-lg: var(--dyar-shadow-lg);
+  --control-height-sm: 36px;
+  --control-height-md: 40px;
+  --control-height-lg: 44px;
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+}
+
+.crm-workspace .material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  display: inline-block;
+  white-space: nowrap;
+  direction: ltr;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+.crm-workspace .crm-enter {
+  animation: crm-enter 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.crm-workspace button {
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out, opacity 120ms ease-out;
+}
+
+.crm-workspace button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.crm-workspace input,
+.crm-workspace textarea,
+.crm-workspace select,
+.crm-workspace button[role="combobox"] {
+  background: var(--color-surface);
+  border-color: var(--color-outline);
+  min-height: 40px;
+}
+
+.crm-workspace input:focus-visible,
+.crm-workspace textarea:focus-visible,
+.crm-workspace button[role="combobox"]:focus-visible {
+  border-color: var(--color-primary);
+  outline: 1px solid var(--color-primary);
+}
+
+.crm-metric {
+  background: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.crm-metric:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+.crm-tabs {
+  display: flex;
+  gap: 24px;
+  overflow-x: auto;
+  margin-inline: -4px;
+  margin-block-start: -4px;
+  border-bottom: 1px solid var(--color-outline-variant);
+  background: var(--color-surface);
+  padding-inline: 4px;
+}
+
+.crm-tab {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-on-surface-variant);
+  font-family: var(--font-label);
+  font-size: 14px;
+  font-weight: 500;
+  background: transparent;
+  transition: color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.crm-tab[aria-selected="true"] {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+  font-weight: 600;
+}
+
+.crm-tabs-flush {
+  margin-inline: -4px;
+}
+
+.crm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.crm-chip[data-active="true"] {
+  background: var(--color-primary-container);
+  border-color: transparent;
+  color: var(--color-on-primary-container);
+}
+
+.crm-toolbar {
+  background: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.crm-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.crm-search {
+  position: relative;
+  flex: 1 1 280px;
+  max-width: 28rem;
+}
+
+.crm-search .material-symbols-outlined {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-on-surface-variant);
+  pointer-events: none;
+}
+
+.crm-search input {
+  width: 100%;
+  padding-inline-start: 0.75rem;
+  padding-inline-end: 2.5rem;
+}
+
+.crm-kanban {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .crm-kanban {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .crm-kanban {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.crm-kanban-col {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.crm-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.crm-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.crm-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--color-overlay);
+  animation: crm-fade 200ms ease-out;
+}
+
+.crm-drawer-panel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 600px;
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-lg);
+  animation: crm-drawer-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.crm-drawer-panel-wide,
+.crm-drawer-root[data-wide="true"] .crm-drawer-panel {
+  max-width: 620px;
+}
+
+.crm-drawer-root[dir="rtl"] .crm-drawer-panel {
+  --crm-drawer-from: -20px;
+}
+
+.crm-drawer-root[dir="ltr"] .crm-drawer-panel {
+  --crm-drawer-from: 20px;
+}
+
+.crm-dialog-panel {
+  animation: crm-dialog 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.crm-skeleton {
+  background: linear-gradient(90deg, var(--color-skeleton) 0%, var(--color-skeleton-shine) 50%, var(--color-skeleton) 100%);
+  background-size: 200% 100%;
+  animation: crm-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes crm-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes crm-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes crm-drawer-in {
+  from { opacity: 0.96; transform: translateX(var(--crm-drawer-from, 20px)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes crm-dialog {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes crm-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (max-width: 767px) {
+  .crm-workspace .crm-metric {
+    padding: 12px;
+  }
+
+  .crm-drawer-panel,
+  .crm-drawer-panel-wide,
+  .crm-drawer-root[data-wide="true"] .crm-drawer-panel {
+    max-width: none;
+  }
+
+  .crm-tabs {
+    gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .crm-workspace .crm-enter,
+  .crm-metric,
+  .crm-drawer-backdrop,
+  .crm-drawer-panel,
+  .crm-dialog-panel,
+  .crm-skeleton,
+  .crm-workspace button {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
