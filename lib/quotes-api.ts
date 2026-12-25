@@ -119,6 +119,23 @@ export function confirmContract(id: string) {
   return dyarRequest(`/api/quotes/contracts/${encodeURIComponent(id)}/confirm`, { method: 'POST' });
 }
 
+export function quotesLookups(kind: 'boqs' | 'staff' | 'contracts', q = '', init: DyarRequestInit = {}) {
+  const suffix = q ? `?q=${encodeURIComponent(q)}` : '';
+  return dyarRequest<{ items: Array<{ value: string; label: string; hint?: string }> }>(`/api/quotes/lookups/${kind}${suffix}`, init);
+}
+
+export function getAddendum(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/quotes/addenda/${encodeURIComponent(id)}`, init);
+}
+
+export function acceptAddendum(id: string) {
+  return dyarRequest(`/api/quotes/addenda/${encodeURIComponent(id)}/accept`, { method: 'POST' });
+}
+
+export function comparePricingVersions(a: string, b: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/quotes/pricing/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`, init);
+}
+
 export function listAddenda(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
   return fetchPage<Record<string, unknown>>('/api/quotes/addenda', params, init);
 }

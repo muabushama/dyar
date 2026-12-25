@@ -8,6 +8,7 @@ import '../config.js';
 import { hashPassword } from '../auth/password.js';
 import type { AuthUser } from '../auth/types.js';
 import { query } from '../db.js';
+import { moneyFromInput } from '../money.js';
 import { HttpError } from '../errors.js';
 import { assertRuntimeReady } from '../readiness.js';
 import {
@@ -18,20 +19,38 @@ import {
 import { applyLeadCommercialConversion } from './commercial-conversion.ts';
 import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.ts';
 import {
+  acceptAddendum,
+  approveAddendum,
+  approveContract,
   approvePricingVersion,
   approveQuotation,
+  createAddendum,
   createContract,
   createPricingRequest,
   createPricingVersion,
   createQuotation,
+  getContract,
+  getQuotation,
   recordQuoteDecision,
+  saveAddendumLines,
+  savePaymentStages,
   savePricingLines,
   sendQuotation,
+  submitContract,
   submitPricingVersion,
   submitQuotation,
 } from './quotes.ts';
+import { renderQuotationPdf } from './quote-pdf.ts';
 
 const RUN = `tqc_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
+
+function restricted(id: string, projectId: string, extra: string[] = []): AuthUser {
+  const user = actor(id, extra);
+  user.isRoot = false;
+  user.username = `${RUN}_scoped`;
+  user.scopes = [{ id: `${RUN}-p-${projectId}`, scopeType: 'selected_projects', resourceId: projectId }];
+  return user;
+}
 
 function actor(id: string, extra: string[] = []): AuthUser {
   const perms = [
@@ -93,6 +112,12 @@ async function main() {
     [`${RUN}_u`, password]
   );
   const userId = user.rows[0].id;
+  const user2 = await query<{ id: string }>(
+    `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
+     values ($1,$2,'م2','T2',true,false,true,true) returning id::text`,
+    [`${RUN}_u2`, password]
+  );
+  const user2Id = user2.rows[0].id;
   const customer = await query<{ id: string }>(
     `insert into public.customers (code, full_name, phone, phone_normalized, status)
      values ($1,$2,'01000000001','01000000001','potential') returning id::text`,
@@ -151,7 +176,58 @@ async function main() {
   assert.ok(gated instanceof HttpError);
   await recordQuoteDecision(quote.id, { decision: 'accepted', summary: 'ok' }, me);
   const contract = await createContract({ quoteId: quote.id }, me);
-  await query(`update public.contracts set status = 'approved' where id = $1::uuid`, [contract.id]);
+  const otherProject = await query<{ id: string }>(
+    `insert into public.projects (
+       code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+       contract, cost, profit, completion, status, deadline, commercial_status
+     ) values ($1,'ب','B','ع','C','م','M',0,0,0,0,'onTrack','2026-12-31','preliminary') returning id::text`,
+    [`PRJ2-${RUN}`]
+  );
+  const userA = restricted(userId, project.rows[0].id);
+  const userB = restricted(user2Id, otherProject.rows[0].id);
+  const scopedOk = await getQuotation(quote.id, userA);
+  assert.equal(scopedOk.id, quote.id);
+  await assert.rejects(() => getQuotation(quote.id, userB), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 404);
+    return true;
+  });
+  await assert.rejects(() => getContract(contract.id, userB), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 404);
+    return true;
+  });
+  await submitContract(contract.id, me);
+  await assert.rejects(() => approveContract(contract.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
+  const loadedQuote = await getQuotation(quote.id, me);
+  await savePaymentStages(contract.id, [{ name: 'down', amount: String(loadedQuote.selling_total) }], me);
+  await approveContract(contract.id, me);
+  await assert.rejects(() => savePaymentStages(contract.id, [{ name: 'x', amount: String(loadedQuote.selling_total) }], me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
+  const addendum = await createAddendum({ contractId: contract.id, reason: 'extra' }, me);
+  await saveAddendumLines(addendum.id, [{ description: 'extra line', quantity: '1', unitPrice: '50' }], me);
+  await approveAddendum(addendum.id, me);
+  const beforeAccept = await getContract(contract.id, me);
+  assert.equal(
+    moneyFromInput(String(beforeAccept.revised_contractual_amount)),
+    moneyFromInput(String(beforeAccept.contractual_amount))
+  );
+  await acceptAddendum(addendum.id, me);
+  const afterAccept = await getContract(contract.id, me);
+  assert.notEqual(
+    moneyFromInput(String(afterAccept.revised_contractual_amount)),
+    moneyFromInput(String(afterAccept.contractual_amount))
+  );
+  const pdf = await renderQuotationPdf(quote.id, me);
+  assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(pdf.buffer.includes(Buffer.from('material_cost')), false);
   const confirmed = await (await import('./quotes.ts')).confirmQuotesContract(contract.id, me);
   assert.equal(confirmed.status, 'confirmed');
   const conversion = await query(`select count(*)::int as n from public.lead_conversion_events where lead_id = $1::bigint`, [
@@ -169,6 +245,9 @@ async function main() {
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].material_cost, undefined);
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].selling_unit_price, undefined);
 
+  await query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
+  await query(`delete from public.contract_addenda where id = $1::uuid`, [addendum.id]);
+  await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
   await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [quote.id]);
@@ -194,6 +273,7 @@ async function main() {
   await query(`delete from public.projects where id = $1::bigint`, [project.rows[0].id]);
   await query(`delete from public.leads where id = $1::bigint`, [lead.rows[0].id]);
   await query(`delete from public.customers where id = $1::uuid`, [customer.rows[0].id]);
+  await query(`delete from public.users where id = $1::uuid`, [user2Id]);
   await detachIsolatedTestDatabase();
   console.log('quotes-flow tests passed');
 }

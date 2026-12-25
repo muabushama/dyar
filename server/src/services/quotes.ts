@@ -13,6 +13,13 @@ import { nextCode } from './crm.js';
 import { applyLeadCommercialConversion } from './commercial-conversion.js';
 import { computePricingLine, sumMoney } from './quotes-calc.js';
 import { assertQuotesSchema } from './quotes-schema.js';
+import {
+  scopedAddendum,
+  scopedContract,
+  scopedPricingRequest,
+  scopedPricingVersion,
+  scopedQuotation,
+} from './quotes-scope.js';
 import { storeAuthorizedFile } from '../files/storage.js';
 
 type Client = pg.PoolClient;
@@ -52,6 +59,24 @@ const CONTRACT_TRANSITIONS: Record<string, string[]> = {
 
 function assertTransition(map: Record<string, string[]>, from: string, to: string) {
   if (!(map[from] || []).includes(to)) throw conflict(`Invalid status transition ${from} → ${to}`);
+}
+
+function contractLocked(status: string) {
+  return ['approved', 'confirmed', 'signed'].includes(status);
+}
+
+async function assertCompletePaymentAllocation(client: Client, contractId: string, total: string) {
+  const stages = await client.query<{ total: string; n: string }>(
+    `select coalesce(sum(amount),0)::text as total, count(*)::text as n
+       from public.contract_payment_stages where contract_id = $1::uuid`,
+    [contractId]
+  );
+  if (Number(stages.rows[0]?.n || 0) < 1) {
+    throw badRequest('Complete payment allocation is required before approval');
+  }
+  if (moneyFromInput(stages.rows[0].total) !== moneyFromInput(total || '0')) {
+    throw badRequest(`Payment stages must allocate the contractual total exactly (${total})`);
+  }
 }
 
 async function lockProject(client: Client, user: AuthUser, projectKey: string) {
@@ -226,7 +251,7 @@ export async function getPricingRequest(id: string, user: AuthUser = currentUser
   const access = await resolveProjectAccess(user);
   const pf = projectAccessSql(access, 'p', 2);
   const found = await query(
-    `select pr.id::text, pr.code, pr.status, pr.priority, pr.due_on::text, pr.notes, pr.project_id::text,
+    `select pr.id::text, pr.code, pr.status, pr.priority, pr.due_on::text, pr.notes, pr.project_id::text, pr.assigned_user_id::text,
             b.code as boq_code, b.id::text as boq_version_id, p.uid::text as project_uid, p.code as project_code,
             cust.full_name as customer_name
        from public.pricing_requests pr
@@ -310,22 +335,18 @@ export async function assignPricingRequest(id: string, assignedUserId: string, u
   await assertQuotesSchema();
   assertPermission(user, 'pricing.manage');
   return withTransaction(async (client) => {
-    const row = await client.query<{ id: string; status: string; code: string }>(
-      `select id::text, status, code from public.pricing_requests where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('PricingRequest', id);
-    if (row.rows[0].status === 'pending') assertTransition(REQUEST_TRANSITIONS, 'pending', 'assigned');
+    const row = await scopedPricingRequest(user, id, client, true);
+    if (row.status === 'pending') assertTransition(REQUEST_TRANSITIONS, 'pending', 'assigned');
     await client.query(
       `update public.pricing_requests set assigned_user_id = $2::uuid, status = case when status = 'pending' then 'assigned' else status end, updated_at = now() where id = $1::uuid`,
-      [row.rows[0].id, assignedUserId]
+      [row.id, assignedUserId]
     );
     await client.query(
       `insert into public.pricing_request_events (request_id, actor_user_id, event_type, notes) values ($1::uuid,$2,'assigned','')`,
-      [row.rows[0].id, user.id]
+      [row.id, user.id]
     );
     noteCommittedSync({});
-    return { id: row.rows[0].id, status: row.rows[0].status === 'pending' ? 'assigned' : row.rows[0].status };
+    return { id: row.id, status: row.status === 'pending' ? 'assigned' : row.status };
   });
 }
 
@@ -333,33 +354,28 @@ export async function startPricingRequest(id: string, user: AuthUser = currentUs
   await assertQuotesSchema();
   assertPermission(user, 'pricing.manage');
   return withTransaction(async (client) => {
-    const row = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.pricing_requests where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('PricingRequest', id);
-    assertTransition(REQUEST_TRANSITIONS, row.rows[0].status, 'in_progress');
+    const row = await scopedPricingRequest(user, id, client, true);
+    assertTransition(REQUEST_TRANSITIONS, row.status, 'in_progress');
     await client.query(`update public.pricing_requests set status = 'in_progress', updated_at = now() where id = $1::uuid`, [
-      row.rows[0].id,
+      row.id,
     ]);
     noteCommittedSync({});
-    return { id: row.rows[0].id, status: 'in_progress' };
+    return { id: row.id, status: 'in_progress' };
   });
 }
 
 export async function addClarification(id: string, question: string, user: AuthUser = currentUser()) {
   await assertQuotesSchema();
   assertPermission(user, 'pricing.manage');
-  const req = await query<{ id: string; code: string }>(`select id::text, code from public.pricing_requests where id::text = $1 or code = $1`, [id]);
-  if (!req.rows[0]) throw notFound('PricingRequest', id);
+  const req = await scopedPricingRequest(user, id);
   const inserted = await query(
     `insert into public.pricing_clarifications (request_id, asked_by_user_id, question) values ($1::uuid,$2,$3) returning *`,
-    [req.rows[0].id, user.id, question]
+    [req.id, user.id, question]
   );
   await query(
     `insert into public.notifications (code, ar_text, en_text, time_ar, time_en, module, is_read)
      values ($1,$2,$3,'الآن','just now','tech',false)`,
-    [`N-${Date.now().toString(36)}`, `توضيح فني لـ ${req.rows[0].code}`, `Technical clarification for ${req.rows[0].code}`]
+    [`N-${Date.now().toString(36)}`, `توضيح فني لـ ${req.code}`, `Technical clarification for ${req.code}`]
   );
   noteCommittedSync({});
   return inserted.rows[0];
@@ -425,24 +441,20 @@ export async function createPricingVersion(requestId: string, user: AuthUser = c
   await assertQuotesSchema();
   assertPermission(user, 'pricing.manage');
   return withTransaction(async (client) => {
-    const req = await client.query<{ id: string; boq_version_id: string; status: string }>(
-      `select id::text, boq_version_id::text, status from public.pricing_requests where id::text = $1 or code = $1 for update`,
-      [requestId]
-    );
-    if (!req.rows[0]) throw notFound('PricingRequest', requestId);
+    const req = await scopedPricingRequest(user, requestId, client, true);
     const max = await client.query<{ n: string }>(`select coalesce(max(version_no),0)::text as n from public.pricing_versions where request_id = $1::uuid`, [
-      req.rows[0].id,
+      req.id,
     ]);
     const versionNo = Number(max.rows[0]?.n || 0) + 1;
     const inserted = await client.query<{ id: string }>(
       `insert into public.pricing_versions (request_id, version_no, status, created_by_user_id)
        values ($1::uuid,$2,'draft',$3::uuid) returning id::text`,
-      [req.rows[0].id, versionNo, user.id]
+      [req.id, versionNo, user.id]
     );
-    await snapshotBoqLines(client, inserted.rows[0].id, req.rows[0].boq_version_id);
-    if (req.rows[0].status === 'assigned') {
+    await snapshotBoqLines(client, inserted.rows[0].id, req.boq_version_id);
+    if (req.status === 'assigned') {
       await client.query(`update public.pricing_requests set status = 'in_progress', updated_at = now() where id = $1::uuid`, [
-        req.rows[0].id,
+        req.id,
       ]);
     }
     noteCommittedSync({});
@@ -454,9 +466,10 @@ export async function getPricingVersion(id: string, user: AuthUser = currentUser
   await assertQuotesSchema();
   assertPermission(user, 'pricing.read');
   const flags = quotesFinancialFlags(user);
-  const version = await query(`select * from public.pricing_versions where id::text = $1`, [id]);
+  const scoped = await scopedPricingVersion(user, id);
+  const version = await query(`select * from public.pricing_versions where id::text = $1`, [scoped.id]);
   if (!version.rows[0]) throw notFound('PricingVersion', id);
-  const lines = await query(`select * from public.pricing_lines where version_id = $1::uuid order by sort_order, created_at`, [id]);
+  const lines = await query(`select * from public.pricing_lines where version_id = $1::uuid order by sort_order, created_at`, [scoped.id]);
   const mapped = lines.rows.map((row) => redactPricing(flags, row));
   const grouped: Record<string, typeof mapped> = {};
   for (const line of mapped) {
@@ -491,16 +504,12 @@ export async function savePricingLines(
   assertPermission(user, 'pricing.manage');
   const flags = quotesFinancialFlags(user);
   return withTransaction(async (client) => {
-    const version = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.pricing_versions where id::text = $1 for update`,
-      [versionId]
-    );
-    if (!version.rows[0]) throw notFound('PricingVersion', versionId);
-    if (version.rows[0].status !== 'draft') throw conflict('Only draft pricing versions can be edited');
+    const version = await scopedPricingVersion(user, versionId, client, true);
+    if (version.status !== 'draft') throw conflict('Only draft pricing versions can be edited');
     for (const line of lines) {
       const current = await client.query(
         `select * from public.pricing_lines where id = $1::uuid and version_id = $2::uuid for update`,
-        [line.id, version.rows[0].id]
+        [line.id, version.id]
       );
       if (!current.rows[0]) throw notFound('PricingLine', line.id);
       const row = current.rows[0];
@@ -527,7 +536,7 @@ export async function savePricingLines(
          where id = $1::uuid and version_id = $2::uuid`,
         [
           line.id,
-          version.rows[0].id,
+          version.id,
           totals.materialCost,
           totals.laborCost,
           totals.otherCost,
@@ -544,7 +553,7 @@ export async function savePricingLines(
       );
     }
     noteCommittedSync({});
-    return getPricingVersion(version.rows[0].id, user);
+    return getPricingVersion(version.id, user);
   });
 }
 
@@ -558,38 +567,30 @@ export async function approvePricingVersion(id: string, user: AuthUser = current
   await assertQuotesSchema();
   assertPermission(user, 'pricing.approve');
   return withTransaction(async (client) => {
-    const version = await client.query<{ id: string; status: string; request_id: string }>(
-      `select id::text, status, request_id::text from public.pricing_versions where id::text = $1 for update`,
-      [id]
-    );
-    if (!version.rows[0]) throw notFound('PricingVersion', id);
-    assertTransition(PRICING_TRANSITIONS, version.rows[0].status, 'approved');
+    const version = await scopedPricingVersion(user, id, client, true);
+    assertTransition(PRICING_TRANSITIONS, version.status, 'approved');
     await client.query(
       `update public.pricing_versions set status = 'approved', approved_by_user_id = $2::uuid, approved_at = now(), updated_at = now() where id = $1::uuid`,
-      [version.rows[0].id, user.id]
+      [version.id, user.id]
     );
     await client.query(`update public.pricing_requests set status = 'completed', updated_at = now() where id = $1::uuid`, [
-      version.rows[0].request_id,
+      version.request_id,
     ]);
     noteCommittedSync({});
-    return { id: version.rows[0].id, status: 'approved' };
+    return { id: version.id, status: 'approved' };
   });
 }
 
 async function transitionPricing(id: string, to: string, user: AuthUser) {
   return withTransaction(async (client) => {
-    const version = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.pricing_versions where id::text = $1 for update`,
-      [id]
-    );
-    if (!version.rows[0]) throw notFound('PricingVersion', id);
-    assertTransition(PRICING_TRANSITIONS, version.rows[0].status, to);
+    const version = await scopedPricingVersion(user, id, client, true);
+    assertTransition(PRICING_TRANSITIONS, version.status, to);
     await client.query(`update public.pricing_versions set status = $2, updated_at = now() where id = $1::uuid`, [
-      version.rows[0].id,
+      version.id,
       to,
     ]);
     noteCommittedSync({});
-    return { id: version.rows[0].id, status: to, actor: user.id };
+    return { id: version.id, status: to, actor: user.id };
   });
 }
 
@@ -636,15 +637,16 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
   await assertQuotesSchema();
   assertPermission(user, 'quotations.read');
   const flags = quotesFinancialFlags(user);
+  const scoped = await scopedQuotation(user, id);
   const found = await query(
     `select q.*, q.id::text, p.code as project_code, p.uid::text as project_uid, cust.full_name as customer_name
        from public.customer_quotes q
        join public.projects p on p.id = q.project_id
        left join public.customers cust on cust.id = coalesce(q.customer_id, p.customer_id)
-      where q.id::text = $1 or q.quote_code = $1
+      where q.id::text = $1
       order by q.revision_no desc
       limit 1`,
-    [id]
+    [scoped.id]
   );
   if (!found.rows[0]) throw notFound('Quotation', id);
   const lines = await query(`select * from public.customer_quote_lines where quote_id = $1::uuid order by created_at`, [
@@ -672,20 +674,16 @@ export async function createQuotation(input: { pricingVersionId: string; validUn
   assertPermission(user, 'quotations.manage');
   if (!hasPermission(user, 'finance.selling.read')) throw forbidden('Forbidden');
   return withTransaction(async (client) => {
-    const version = await client.query<{ id: string; status: string; request_id: string }>(
-      `select id::text, status, request_id::text from public.pricing_versions where id::text = $1 for update`,
-      [input.pricingVersionId]
-    );
-    if (!version.rows[0]) throw notFound('PricingVersion', input.pricingVersionId);
-    if (version.rows[0].status !== 'approved') throw badRequest('Quotations require an approved pricing version');
+    const version = await scopedPricingVersion(user, input.pricingVersionId, client, true);
+    if (version.status !== 'approved') throw badRequest('Quotations require an approved pricing version');
     const req = await client.query<{ project_id: string; customer_id: string | null; lead_id: string | null }>(
       `select project_id::text, customer_id::text, lead_id::text from public.pricing_requests where id = $1::uuid`,
-      [version.rows[0].request_id]
+      [version.request_id]
     );
     await lockProject(client, user, req.rows[0].project_id);
     const code = await nextCode(client, 'customer_quotes');
     const lines = await client.query(`select * from public.pricing_lines where version_id = $1::uuid order by sort_order`, [
-      version.rows[0].id,
+      version.id,
     ]);
     const sellingTotal = sumMoney(lines.rows.map((r) => String(r.line_sell)));
     const taxTotal = sumMoney(lines.rows.map((r) => String(r.tax_amount)));
@@ -698,7 +696,7 @@ export async function createQuotation(input: { pricingVersionId: string; validUn
        select pr.project_id, pr.boq_version_id, $2::uuid, $3, 1, 'EGP', 'draft', $4, pr.customer_id, pr.lead_id, $5, $6, $7
          from public.pricing_requests pr where pr.id = $1::uuid
        returning *`,
-      [version.rows[0].request_id, version.rows[0].id, code, input.validUntil || null, sellingTotal, taxTotal, discountTotal]
+      [version.request_id, version.id, code, input.validUntil || null, sellingTotal, taxTotal, discountTotal]
     );
     for (const line of lines.rows) {
       await client.query(
@@ -720,15 +718,8 @@ export async function patchQuotation(
   await assertQuotesSchema();
   assertPermission(user, 'quotations.manage');
   return withTransaction(async (client) => {
-    const quote = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.customer_quotes where id::text = $1 or quote_code = $1 for update`,
-      [id]
-    );
-    if (!quote.rows[0]) throw notFound('Quotation', id);
-    if (['accepted', 'superseded', 'rejected'].includes(quote.rows[0].status)) {
-      throw conflict('This quotation version is immutable');
-    }
-    if (!['draft', 'pending_approval', 'negotiation'].includes(quote.rows[0].status)) {
+    const quote = await scopedQuotation(user, id, client, true);
+    if (!['draft', 'pending_approval', 'negotiation'].includes(quote.status)) {
       throw conflict('Only draft or negotiation quotations can be edited');
     }
     await client.query(
@@ -739,28 +730,24 @@ export async function patchQuotation(
          valid_until = coalesce($5::date, valid_until),
          updated_at = now()
        where id = $1::uuid`,
-      [quote.rows[0].id, input.scopeText ?? null, input.exclusionsText ?? null, input.termsText ?? null, input.validUntil ?? null]
+      [quote.id, input.scopeText ?? null, input.exclusionsText ?? null, input.termsText ?? null, input.validUntil ?? null]
     );
     noteCommittedSync({});
-    return getQuotation(quote.rows[0].id, user);
+    return getQuotation(quote.id, user);
   });
 }
 
 async function changeQuoteStatus(id: string, to: string, user: AuthUser, permission: string) {
   assertPermission(user, permission);
   return withTransaction(async (client) => {
-    const quote = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.customer_quotes where id::text = $1 or quote_code = $1 for update`,
-      [id]
-    );
-    if (!quote.rows[0]) throw notFound('Quotation', id);
-    assertTransition(QUOTE_TRANSITIONS, quote.rows[0].status, to);
+    const quote = await scopedQuotation(user, id, client, true);
+    assertTransition(QUOTE_TRANSITIONS, quote.status, to);
     await client.query(`update public.customer_quotes set status = $2, updated_at = now() where id = $1::uuid`, [
-      quote.rows[0].id,
+      quote.id,
       to,
     ]);
     noteCommittedSync({});
-    return { id: quote.rows[0].id, status: to };
+    return { id: quote.id, status: to };
   });
 }
 
@@ -787,20 +774,16 @@ export async function recordQuoteDecision(
   await assertQuotesSchema();
   assertPermission(user, 'quotations.manage');
   return withTransaction(async (client) => {
-    const quote = await client.query<{ id: string; status: string; customer_id: string | null; project_id: string }>(
-      `select id::text, status, customer_id::text, project_id::text from public.customer_quotes where id::text = $1 or quote_code = $1 for update`,
-      [id]
-    );
-    if (!quote.rows[0]) throw notFound('Quotation', id);
+    const quote = await scopedQuotation(user, id, client, true);
     const next = input.decision === 'negotiation' ? 'negotiation' : input.decision;
-    assertTransition(QUOTE_TRANSITIONS, quote.rows[0].status, next);
+    assertTransition(QUOTE_TRANSITIONS, quote.status, next);
     const comm = await client.query<{ id: string }>(
       `insert into public.customer_communications (customer_id, project_id, quote_id, channel, direction, recorded_by_user_id, summary)
        values ($1::uuid,$2::bigint,$3::uuid,$4,'inbound',$5,$6) returning id::text`,
       [
-        quote.rows[0].customer_id,
-        quote.rows[0].project_id,
-        quote.rows[0].id,
+        quote.customer_id,
+        quote.project_id,
+        quote.id,
         input.channel || 'manual',
         user.id,
         input.summary,
@@ -809,14 +792,14 @@ export async function recordQuoteDecision(
     await client.query(
       `insert into public.customer_quote_decisions (quote_id, communication_id, decision, recorded_by_user_id, notes)
        values ($1::uuid,$2::uuid,$3,$4,$5)`,
-      [quote.rows[0].id, comm.rows[0].id, input.decision, user.id, input.summary]
+      [quote.id, comm.rows[0].id, input.decision, user.id, input.summary]
     );
     await client.query(`update public.customer_quotes set status = $2, updated_at = now() where id = $1::uuid`, [
-      quote.rows[0].id,
+      quote.id,
       next,
     ]);
     noteCommittedSync({});
-    return { id: quote.rows[0].id, status: next };
+    return { id: quote.id, status: next };
   });
 }
 
@@ -856,6 +839,7 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
   await assertQuotesSchema();
   assertPermission(user, 'contracts.read');
   const flags = quotesFinancialFlags(user);
+  const scoped = await scopedContract(user, id);
   const found = await query(
     `select c.*, c.id::text, p.code as project_code, p.uid::text as project_uid, p.commercial_status,
             q.quote_code, q.status as quote_status, cust.full_name as customer_name
@@ -863,8 +847,8 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
        join public.projects p on p.id = c.project_id
        left join public.customer_quotes q on q.id = c.accepted_quote_id
        left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
-      where c.id::text = $1 or c.code = $1`,
-    [id]
+      where c.id::text = $1`,
+    [scoped.id]
   );
   if (!found.rows[0]) throw notFound('Contract', id);
   const stages = await clientStages(found.rows[0].id, flags);
@@ -877,7 +861,7 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
   const revised = flags.selling
     ? moneyAdd(
         moneyFromInput(found.rows[0].contractual_amount || '0'),
-        sumMoney(addenda.rows.filter((a) => a.status === 'approved' || a.status === 'signed' || a.status === 'accepted').map((a) => String(a.selling_amount || '0')))
+        sumMoney(addenda.rows.filter((a) => a.status === 'accepted' || a.status === 'signed').map((a) => String(a.selling_amount || '0')))
       )
     : undefined;
   return {
@@ -944,24 +928,11 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
   await assertQuotesSchema();
   assertPermission(user, 'contracts.manage');
   return withTransaction(async (client) => {
-    const quote = await client.query<{
-      id: string;
-      status: string;
-      project_id: string;
-      customer_id: string | null;
-      lead_id: string | null;
-      selling_total: string;
-      currency: string;
-    }>(
-      `select id::text, status, project_id::text, customer_id::text, lead_id::text, selling_total::text, currency
-         from public.customer_quotes where id::text = $1 or quote_code = $1 for update`,
-      [input.quoteId]
-    );
-    if (!quote.rows[0]) throw notFound('Quotation', input.quoteId);
-    if (quote.rows[0].status !== 'accepted') throw badRequest('Contracts require an accepted quotation');
-    await lockProject(client, user, quote.rows[0].project_id);
+    const quote = await scopedQuotation(user, input.quoteId, client, true);
+    if (quote.status !== 'accepted') throw badRequest('Contracts require an accepted quotation');
+    await lockProject(client, user, quote.project_id);
     const existing = await client.query(`select id::text, code from public.contracts where accepted_quote_id = $1::uuid`, [
-      quote.rows[0].id,
+      quote.id,
     ]);
     if (existing.rows[0]) throw conflict('A contract already exists for this quotation', existing.rows[0]);
     const code = await nextCode(client, 'contracts');
@@ -971,12 +942,12 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
        returning *`,
       [
         code,
-        quote.rows[0].project_id,
-        quote.rows[0].id,
-        quote.rows[0].currency,
-        quote.rows[0].lead_id,
-        quote.rows[0].customer_id,
-        quote.rows[0].selling_total,
+        quote.project_id,
+        quote.id,
+        quote.currency,
+        quote.lead_id,
+        quote.customer_id,
+        quote.selling_total,
       ]
     );
     noteCommittedSync({});
@@ -998,12 +969,8 @@ export async function patchContract(
   await assertQuotesSchema();
   assertPermission(user, 'contracts.manage');
   return withTransaction(async (client) => {
-    const row = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.contracts where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('Contract', id);
-    if (['confirmed', 'signed'].includes(row.rows[0].status)) throw conflict('Signed and confirmed contracts are immutable');
+    const row = await scopedContract(user, id, client, true);
+    if (contractLocked(row.status)) throw conflict('Approved, signed, and confirmed contracts are immutable');
     await client.query(
       `update public.contracts set
          start_on = coalesce($2::date, start_on),
@@ -1013,10 +980,10 @@ export async function patchContract(
          exclusions_text = coalesce($6, exclusions_text),
          updated_at = now()
        where id = $1::uuid`,
-      [row.rows[0].id, input.startOn ?? null, input.expectedDeliveryOn ?? null, input.scopeText ?? null, input.termsText ?? null, input.exclusionsText ?? null]
+      [row.id, input.startOn ?? null, input.expectedDeliveryOn ?? null, input.scopeText ?? null, input.termsText ?? null, input.exclusionsText ?? null]
     );
     noteCommittedSync({});
-    return getContract(row.rows[0].id, user);
+    return getContract(row.id, user);
   });
 }
 
@@ -1031,15 +998,11 @@ export async function savePaymentStages(
     throw forbidden('Forbidden');
   }
   return withTransaction(async (client) => {
-    const row = await client.query<{ id: string; status: string; contractual_amount: string }>(
-      `select id::text, status, contractual_amount::text from public.contracts where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('Contract', id);
-    if (['confirmed', 'signed'].includes(row.rows[0].status)) throw conflict('Cannot edit payment stages on a confirmed contract');
-    const total = moneyFromInput(row.rows[0].contractual_amount || '0');
+    const row = await scopedContract(user, id, client, true);
+    if (contractLocked(row.status)) throw conflict('Cannot edit payment stages on an approved contract');
+    const total = moneyFromInput(row.contractual_amount || '0');
     let allocated: Money = '0';
-    await client.query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [row.rows[0].id]);
+    await client.query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [row.id]);
     for (let i = 0; i < stages.length; i += 1) {
       const stage = stages[i];
       const amount = stage.amount
@@ -1051,12 +1014,12 @@ export async function savePaymentStages(
       await client.query(
         `insert into public.contract_payment_stages (contract_id, sequence_no, name, amount, percent, due_on, conditions, notes)
          values ($1::uuid,$2,$3,$4,$5,$6::date,$7,$8)`,
-        [row.rows[0].id, i + 1, stage.name, amount, stage.percent || null, stage.dueOn || null, stage.conditions || '', stage.notes || '']
+        [row.id, i + 1, stage.name, amount, stage.percent || null, stage.dueOn || null, stage.conditions || '', stage.notes || '']
       );
     }
     if (allocated !== total) throw badRequest(`Payment stages must allocate the contractual total exactly (${total})`);
     noteCommittedSync({});
-    return getContract(row.rows[0].id, user);
+    return getContract(row.id, user);
   });
 }
 
@@ -1073,20 +1036,19 @@ export async function approveContract(id: string, user: AuthUser = currentUser()
 async function changeContractStatus(id: string, to: string, user: AuthUser, permission: string) {
   assertPermission(user, permission);
   return withTransaction(async (client) => {
-    const row = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.contracts where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('Contract', id);
-    assertTransition(CONTRACT_TRANSITIONS, row.rows[0].status, to);
+    const row = await scopedContract(user, id, client, true);
+    assertTransition(CONTRACT_TRANSITIONS, row.status, to);
+    if (to === 'approved') {
+      await assertCompletePaymentAllocation(client, row.id, row.contractual_amount);
+    }
     await client.query(
       `update public.contracts set status = $2, approved_by_user_id = case when $2 = 'approved' then $3::uuid else approved_by_user_id end,
               approved_at = case when $2 = 'approved' then now() else approved_at end, updated_at = now()
         where id = $1::uuid`,
-      [row.rows[0].id, to, user.id]
+      [row.id, to, user.id]
     );
     noteCommittedSync({});
-    return { id: row.rows[0].id, status: to };
+    return { id: row.id, status: to };
   });
 }
 
@@ -1094,33 +1056,25 @@ export async function confirmQuotesContract(id: string, user: AuthUser = current
   await assertQuotesSchema();
   assertPermission(user, 'contracts.approve');
   return withTransaction(async (client) => {
-    const row = await client.query<{
-      id: string;
-      status: string;
-      lead_id: string | null;
-      signed_document_version_id: string | null;
-      accepted_quote_id: string | null;
-    }>(
-      `select id::text, status, lead_id::text, signed_document_version_id::text, accepted_quote_id::text
-         from public.contracts where id::text = $1 or code = $1 for update`,
-      [id]
-    );
-    if (!row.rows[0]) throw notFound('Contract', id);
-    if (!['approved', 'signed'].includes(row.rows[0].status)) throw badRequest('Confirm only an approved or signed contract');
-    if (!row.rows[0].lead_id) throw badRequest('Contract is not linked to a lead');
-    if (!row.rows[0].accepted_quote_id) throw badRequest('Contract must reference an accepted quotation');
+    const row = await scopedContract(user, id, client, true);
+    if (!['approved', 'signed'].includes(row.status)) throw badRequest('Confirm only an approved or signed contract');
+    if (!row.lead_id) throw badRequest('Contract is not linked to a lead');
+    if (!row.accepted_quote_id) throw badRequest('Contract must reference an accepted quotation');
     const conversion = await applyLeadCommercialConversion({
-      leadId: row.rows[0].lead_id,
+      leadId: row.lead_id,
       user,
       source: 'quotes_contract',
       client,
+      contractId: row.id,
+      quoteId: row.accepted_quote_id,
+      projectId: row.project_id,
     });
     await client.query(
       `update public.contracts set status = 'confirmed', confirmed_at = now(), confirmed_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
-      [row.rows[0].id, user.id]
+      [row.id, user.id]
     );
     noteCommittedSync({});
-    return { id: row.rows[0].id, status: 'confirmed', conversion };
+    return { id: row.id, status: 'confirmed', conversion };
   });
 }
 
@@ -1156,18 +1110,14 @@ export async function createAddendum(
   await assertQuotesSchema();
   assertPermission(user, 'contracts.manage');
   return withTransaction(async (client) => {
-    const contract = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.contracts where id::text = $1 or code = $1 for update`,
-      [input.contractId]
-    );
-    if (!contract.rows[0]) throw notFound('Contract', input.contractId);
+    const contract = await scopedContract(user, input.contractId, client, true);
     const max = await client.query<{ n: string }>(`select coalesce(max(addendum_no),0)::text as n from public.contract_addenda where contract_id = $1::uuid`, [
-      contract.rows[0].id,
+      contract.id,
     ]);
     const inserted = await client.query(
       `insert into public.contract_addenda (contract_id, addendum_no, status, reason, customer_request_text)
        values ($1::uuid,$2,'draft',$3,$4) returning *`,
-      [contract.rows[0].id, Number(max.rows[0]?.n || 0) + 1, input.reason, input.customerRequestText || '']
+      [contract.id, Number(max.rows[0]?.n || 0) + 1, input.reason, input.customerRequestText || '']
     );
     noteCommittedSync({});
     return inserted.rows[0];
@@ -1183,13 +1133,9 @@ export async function saveAddendumLines(
   assertPermission(user, 'contracts.manage');
   const flags = quotesFinancialFlags(user);
   return withTransaction(async (client) => {
-    const addendum = await client.query<{ id: string; status: string; contract_id: string }>(
-      `select id::text, status, contract_id::text from public.contract_addenda where id::text = $1 for update`,
-      [id]
-    );
-    if (!addendum.rows[0]) throw notFound('Addendum', id);
-    if (addendum.rows[0].status !== 'draft') throw conflict('Only draft addenda can be edited');
-    await client.query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.rows[0].id]);
+    const addendum = await scopedAddendum(user, id, client, true);
+    if (addendum.status !== 'draft') throw conflict('Only draft addenda can be edited');
+    await client.query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
     let sell: Money = '0';
     let cost: Money = '0';
     for (const line of lines) {
@@ -1207,38 +1153,114 @@ export async function saveAddendumLines(
       await client.query(
         `insert into public.contract_lines (contract_id, addendum_id, description, quantity, unit_price, cost_unit_price, line_cost, line_sell)
          values ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8)`,
-        [addendum.rows[0].contract_id, addendum.rows[0].id, line.description, totals.quantity, totals.sellingUnitPrice, totals.unitCost, totals.lineCost, totals.lineSell]
+        [addendum.contract_id, addendum.id, line.description, totals.quantity, totals.sellingUnitPrice, totals.unitCost, totals.lineCost, totals.lineSell]
       );
     }
     await client.query(`update public.contract_addenda set selling_amount = $2, cost_amount = $3, updated_at = now() where id = $1::uuid`, [
-      addendum.rows[0].id,
+      addendum.id,
       sell,
       cost,
     ]);
     noteCommittedSync({});
-    return addendum.rows[0];
+    return addendum;
   });
+}
+
+export async function getAddendum(id: string, user: AuthUser = currentUser()) {
+  await assertQuotesSchema();
+  assertPermission(user, 'contracts.read');
+  const flags = quotesFinancialFlags(user);
+  const scoped = await scopedAddendum(user, id);
+  const found = await query(`select * from public.contract_addenda where id = $1::uuid`, [scoped.id]);
+  const lines = await query(`select * from public.contract_lines where addendum_id = $1::uuid order by created_at`, [scoped.id]);
+  return {
+    ...redactPricing(flags, { ...found.rows[0], id: scoped.id }),
+    lines: lines.rows.map((row) => redactPricing(flags, row)),
+    financial: flags,
+  };
 }
 
 export async function approveAddendum(id: string, user: AuthUser = currentUser()) {
   await assertQuotesSchema();
   assertPermission(user, 'contracts.approve');
   return withTransaction(async (client) => {
-    const found = await client.query<{ id: string; status: string }>(
-      `select id::text, status from public.contract_addenda where id::text = $1 for update`,
-      [id]
-    );
-    if (!found.rows[0]) throw notFound('Addendum', id);
-    if (found.rows[0].status !== 'draft' && found.rows[0].status !== 'pending_approval') {
+    const found = await scopedAddendum(user, id, client, true);
+    if (found.status !== 'draft' && found.status !== 'pending_approval') {
       throw conflict('Addendum cannot be approved from this status');
     }
     await client.query(
       `update public.contract_addenda set status = 'approved', approved_at = now(), approved_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
-      [found.rows[0].id, user.id]
+      [found.id, user.id]
     );
     noteCommittedSync({});
-    return { id: found.rows[0].id, status: 'approved' };
+    return { id: found.id, status: 'approved' };
   });
+}
+
+export async function acceptAddendum(id: string, user: AuthUser = currentUser()) {
+  await assertQuotesSchema();
+  assertPermission(user, 'contracts.approve');
+  return withTransaction(async (client) => {
+    const found = await scopedAddendum(user, id, client, true);
+    if (found.status !== 'approved') throw conflict('Customer acceptance requires an approved addendum');
+    await client.query(
+      `update public.contract_addenda set status = 'accepted', accepted_at = now(), updated_at = now() where id = $1::uuid`,
+      [found.id]
+    );
+    noteCommittedSync({});
+    return { id: found.id, status: 'accepted' };
+  });
+}
+
+export async function quotesLookups(kind: string, q: string, user: AuthUser = currentUser()) {
+  await assertQuotesSchema();
+  const access = await resolveProjectAccess(user);
+  const term = q.trim() ? `%${q.trim()}%` : null;
+  if (kind === 'boqs') {
+    assertPermission(user, 'pricing.manage');
+    const pf = projectAccessSql(access, 'p', 2);
+    const rows = await query(
+      `select b.id::text as value, b.code as label, p.code as hint
+         from public.boq_versions b
+         join public.projects p on p.id = b.project_id
+         left join public.pricing_requests pr on pr.boq_version_id = b.id
+        where b.status in ('handed_off','approved') and pr.id is null and ${pf.sql}
+          and ($1::text is null or b.code ilike $1 or p.code ilike $1)
+        order by b.handed_off_at desc nulls last
+        limit 40`,
+      [term, ...pf.params]
+    );
+    return { items: rows.rows };
+  }
+  if (kind === 'staff') {
+    assertPermission(user, 'pricing.manage');
+    const rows = await query(
+      `select id::text as value, coalesce(ar_name, en_name, username) as label, username as hint
+         from public.users
+        where is_active = true and login_enabled = true
+          and ($1::text is null or username ilike $1 or ar_name ilike $1 or en_name ilike $1)
+        order by ar_name
+        limit 40`,
+      [term]
+    );
+    return { items: rows.rows };
+  }
+  if (kind === 'contracts') {
+    assertPermission(user, 'contracts.read');
+    const pf = projectAccessSql(access, 'p', 2);
+    const rows = await query(
+      `select c.id::text as value, c.code as label, cust.full_name as hint
+         from public.contracts c
+         join public.projects p on p.id = c.project_id
+         left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
+        where ${pf.sql} and ($1::text is null or c.code ilike $1 or cust.full_name ilike $1)
+        order by c.created_at desc
+        limit 40`,
+      [term, ...pf.params]
+    );
+    return { items: rows.rows };
+  }
+  throw badRequest('Unknown lookup');
 }
 
 export async function attachSignedDocument(
@@ -1249,6 +1271,9 @@ export async function attachSignedDocument(
 ) {
   await assertQuotesSchema();
   assertPermission(user, 'contracts.manage');
+  if (entity === 'contract') await scopedContract(user, id);
+  else if (entity === 'addendum') await scopedAddendum(user, id);
+  else await scopedQuotation(user, id);
   const stored = await storeAuthorizedFile(file);
   const fileRow = await query<{ id: string }>(
     `insert into public.files (storage_key, original_name, mime_type, byte_size, sha256, uploaded_by_user_id, scan_status)

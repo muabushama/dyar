@@ -6,10 +6,10 @@ Stitch project: `9430699551433759440`. HTML retrieved via MCP `download_file`. E
 | --- | --- | --- | --- | --- |
 | QC-D01 Commercial Overview | Desktop 1440 | `/quotes` | `QuotesOverviewPanel` | Stitch HTML cached; DYAR chrome kept |
 | QC-D02 Pricing Requests List | Desktop | `/quotes/requests` | `QuotesResourcePanel` | List + filters |
-| QC-D03 Pricing Request Details | Desktop | `/quotes/requests/:id` | request drawer | |
+| QC-D03 Pricing Request Details | Desktop | `/quotes/requests/:id` | `PricingRequestDetail` | Cached HTML `design/stitch-quotes/html/desktop/QC-D03.html`; header + BOQ lock + assignment |
 | QC-D04–D07 Pricing workspace / financial / restricted / compare | Desktop | `/quotes/pricing/:id` | `QuotesPricingPanel` | Financial columns gated |
-| QC-D08–D12 Quotations list/editor/detail/approval/A4 | Desktop | `/quotes/quotations/:id` | quotations panel + PDF | Customer PDF has no costs |
-| QC-D13–D16 Contracts | Desktop | `/quotes/contracts/:id` | contracts panel | Confirm uses shared conversion |
+| QC-D08–D12 Quotations list/editor/detail/approval/A4 | Desktop | `/quotes/quotations/:id` | `QuotationDetail` + PDF | Cached D09 editor; customer PDF has no costs |
+| QC-D13–D16 Contracts | Desktop | `/quotes/contracts/:id` | `ContractDetail` | Cached D14/D16; confirm uses shared conversion |
 | QC-D17–D18 Payment schedule / tracking | Desktop | same + stages | contract detail | `unverified` if no allocations |
 | QC-D19–D21 Addenda | Desktop | `/quotes/addenda` | addenda panel | Does not overwrite signed contract |
 | QC-D22 Handoff | Desktop | after confirm | success copy | |

@@ -23,6 +23,12 @@ function q(req: Request): Record<string, unknown> {
 }
 
 quotesRouter.get('/overview', asyncRoute(async (_req, res) => { res.json(await quotes.quotesOverview()); }));
+quotesRouter.get(
+  '/lookups/:kind',
+  asyncRoute(async (req, res) => {
+    res.json(await quotes.quotesLookups(String(req.params.kind), String(req.query.q || '')));
+  })
+);
 quotesRouter.get('/requests', asyncRoute(async (req, res) => { res.json(await quotes.listPricingRequests(q(req))); }));
 quotesRouter.get('/requests/:id', asyncRoute(async (req, res) => { res.json(await quotes.getPricingRequest(String(req.params.id))); }));
 quotesRouter.post(
@@ -186,6 +192,7 @@ quotesRouter.post('/contracts/:id/submit', asyncRoute(async (req, res) => { res.
 quotesRouter.post('/contracts/:id/approve', asyncRoute(async (req, res) => { res.json(await quotes.approveContract(String(req.params.id))); }));
 quotesRouter.post('/contracts/:id/confirm', asyncRoute(async (req, res) => { res.json(await quotes.confirmQuotesContract(String(req.params.id))); }));
 quotesRouter.get('/addenda', asyncRoute(async (req, res) => { res.json(await quotes.listAddenda(q(req))); }));
+quotesRouter.get('/addenda/:id', asyncRoute(async (req, res) => { res.json(await quotes.getAddendum(String(req.params.id))); }));
 quotesRouter.post(
   '/addenda',
   asyncRoute(async (req, res) => {
@@ -212,3 +219,4 @@ quotesRouter.post(
   })
 );
 quotesRouter.post('/addenda/:id/approve', asyncRoute(async (req, res) => { res.json(await quotes.approveAddendum(String(req.params.id))); }));
+quotesRouter.post('/addenda/:id/accept', asyncRoute(async (req, res) => { res.json(await quotes.acceptAddendum(String(req.params.id))); }));

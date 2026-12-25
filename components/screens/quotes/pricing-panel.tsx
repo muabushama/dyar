@@ -17,7 +17,7 @@ import {
   savePricingLines,
   submitPricingVersion,
 } from '@/lib/quotes-api';
-import { later, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { confirmDiscard, later, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesPricingPanel({
   lang,
@@ -70,7 +70,9 @@ export function QuotesPricingPanel({
         if (n === gen.current) setLoading(false);
       }
     },
-    [can, q, recordId, t]
+    // Language changes must not refetch business data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- omit t
+    [can, q, recordId]
   );
 
   useEffect(() => {
@@ -165,7 +167,7 @@ export function QuotesPricingPanel({
                 {t('إنشاء عرض سعر', 'Create quotation')}
               </Button>
             ) : null}
-            <Button type="button" variant="outline" onClick={() => onOpen(null)}>
+            <Button type="button" variant="outline" onClick={() => { if (dirty && !confirmDiscard(true, t)) return; onOpen(null); }}>
               {t('رجوع', 'Back')}
             </Button>
           </div>

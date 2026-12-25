@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Drawer, ErrorState, Skeleton, TextAreaField, TextField } from '@/components/ui';
+import { Button, ErrorState, Skeleton, StatusBadge } from '@/components/ui';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { peekQueryCache, queryCacheIdentity } from '@/lib/query-cache';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
@@ -9,7 +9,7 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import { fetchPage, type PageResult } from '@/lib/module-api';
 import { dyarRequest } from '@/lib/dyar-api';
-import { confirmDiscard, later, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { STATUS_LABELS, confirmDiscard, later, statusLabel, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesResourcePanel({
   lang,
@@ -54,6 +54,7 @@ export function QuotesResourcePanel({
   const [loading, setLoading] = useState(!cached);
   const [detailRow, setDetailRow] = useState<Record<string, unknown> | null>(null);
   const gen = useRef(0);
+  const detailGen = useRef(0);
 
   const load = useCallback(
     async (fresh = false) => {
@@ -73,7 +74,9 @@ export function QuotesResourcePanel({
         if (n === gen.current) setLoading(false);
       }
     },
-    [canRead, path, q, offset, status, t]
+    // Language changes must not refetch business data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- omit t
+    [canRead, path, q, offset, status]
   );
 
   useEffect(() => {
@@ -91,14 +94,40 @@ export function QuotesResourcePanel({
 
   useEffect(() => {
     if (!recordId) return;
-    void dyarRequest<Record<string, unknown>>(`${path}/${encodeURIComponent(recordId)}`)
-      .then(setDetailRow)
-      .catch(() => setDetailRow(null));
+    const n = ++detailGen.current;
+    const requested = recordId;
+    void dyarRequest<Record<string, unknown>>(`${path}/${encodeURIComponent(recordId)}`, { skipCache: true })
+      .then((row) => {
+        if (n !== detailGen.current || requested !== recordId) return;
+        setDetailRow(row);
+      })
+      .catch(() => {
+        if (n !== detailGen.current) return;
+        setDetailRow(null);
+      });
   }, [path, recordId]);
 
   if (!visible) return null;
   if (error) return <ErrorState message={error} />;
   if (loading && !page) return <Skeleton className="h-64" />;
+
+  if (recordId) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            if (!confirmDiscard(Boolean(drawerDirty), t)) return;
+            onOpen(null);
+          }}
+        >
+          {t('رجوع للقائمة', 'Back to list')}
+        </Button>
+        {detail ? detail(detailRow && String(detailRow.id) === recordId ? detailRow : null) : <Skeleton className="h-64" />}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -136,10 +165,21 @@ export function QuotesResourcePanel({
           </thead>
           <tbody>
             {(page?.items || []).map((row) => (
-              <tr key={String(row.id)} className="cursor-pointer" onClick={() => onOpen(String(row.id))}>
+              <tr
+                key={String(row.id)}
+                className="cursor-pointer"
+                onClick={() => {
+                  if (!confirmDiscard(Boolean(drawerDirty), t)) return;
+                  onOpen(String(row.id));
+                }}
+              >
                 {columns.map((col) => (
                   <td key={col.key} className={col.key === 'code' || col.key === 'quote_code' ? 'font-mono' : 'font-body text-body-sm'}>
-                    {String(row[col.key] ?? '—')}
+                    {col.key === 'status' || col.key === 'priority' ? (
+                      <StatusBadge tone={STATUS_LABELS[String(row[col.key] || '')]?.tone || 'neutral'}>{statusLabel(row[col.key], lang)}</StatusBadge>
+                    ) : (
+                      String(row[col.key] ?? '—')
+                    )}
                   </td>
                 ))}
               </tr>
@@ -148,49 +188,6 @@ export function QuotesResourcePanel({
         </table>
       </div>
       <TechPager lang={lang} total={page?.total || 0} limit={page?.limit || 25} offset={offset} onPage={setOffset} />
-      <Drawer
-        open={Boolean(recordId)}
-        onClose={() => {
-          if (!confirmDiscard(Boolean(drawerDirty), t)) return;
-          onOpen(null);
-        }}
-        title={recordId || ''}
-      >
-        {detail ? detail(recordId ? detailRow : null) : <pre className="overflow-auto font-mono text-caption">{JSON.stringify(recordId ? detailRow : null, null, 2)}</pre>}
-      </Drawer>
-    </div>
-  );
-}
-
-export function QuotesFormFields({
-  values,
-  onChange,
-  fields,
-}: {
-  values: Record<string, string>;
-  onChange: (next: Record<string, string>) => void;
-  fields: Array<{ key: string; ar: string; en: string; area?: boolean }>;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      {fields.map((field) =>
-        field.area ? (
-          <TextAreaField
-            key={field.key}
-            label={field.ar}
-            value={values[field.key] || ''}
-            onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
-          />
-        ) : (
-          <TextField
-            key={field.key}
-            label={field.ar}
-            value={values[field.key] || ''}
-            onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
-          />
-        )
-      )}
-      <Button type="submit">{'حفظ'}</Button>
     </div>
   );
 }

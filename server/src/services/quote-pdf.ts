@@ -13,6 +13,7 @@ const bidiFactory = typeof bidiMod === 'function' ? bidiMod : bidiMod.default;
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { forbidden } from '../errors.js';
+import { moneyFromInput, moneyMul } from '../money.js';
 import { getQuotation } from './quotes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -95,28 +96,30 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   };
   drawHeader();
 
-  const lines = (quote.lines || []) as Array<{ description: string; quantity: string; unit_price: string }>;
+  const lines = (quote.lines || []) as Array<{ description: string; quantity: string; unit_price: string; line_sell?: string; material_cost?: string }>;
   let i = 1;
   for (const line of lines) {
-    if (y > doc.page.height - 80) {
+    let lineTotal = String(line.line_sell || '');
+    try {
+      lineTotal = moneyMul(moneyFromInput(line.quantity || '0'), moneyFromInput(line.unit_price || '0'));
+    } catch {
+      lineTotal = String(line.unit_price || '');
+    }
+    const description = String(line.description || '');
+    const descHeight = Math.max(20, Math.ceil(description.length / 42) * 12);
+    if (y + descHeight > doc.page.height - 80) {
       doc.addPage();
       y = 48;
       drawHeader();
     }
     const cols = [90, 90, 70, pageWidth - 290, 40];
-    const values = [
-      String((line as { line_sell?: string }).line_sell || line.unit_price || ''),
-      String(line.unit_price || ''),
-      String(line.quantity || ''),
-      String(line.description || ''),
-      String(i),
-    ];
+    const values = [lineTotal, String(line.unit_price || ''), String(line.quantity || ''), description, String(i)];
     let x = 48;
     values.forEach((v, idx) => {
       rtlText(v, x, y + 4, { width: cols[idx] - 4, size: 8, align: idx === 3 ? 'right' : 'center' });
       x += cols[idx];
     });
-    y += 20;
+    y += descHeight;
     i += 1;
   }
 

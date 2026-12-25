@@ -3,35 +3,18 @@
 import { useCallback, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { hrefForQuotesTab, parseAppLocation, type QuotesTab } from '@/lib/nav/routes';
-import { Button, Drawer, Page, TextAreaField, TextField } from '@/components/ui';
+import { Button, ComboboxField, Drawer, Page, TextAreaField, TextField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import type { ToastTone } from '@/components/ui';
-import {
-  approveAddendum,
-  approveContract,
-  approvePricingVersion,
-  approveQuotation,
-  assignPricingRequest,
-  confirmContract,
-  createAddendum,
-  createContract,
-  createPricingRequest,
-  createPricingVersion,
-  createQuotation,
-  getPricingVersion,
-  patchQuotation,
-  recordQuoteDecision,
-  savePaymentStages,
-  savePricingLines,
-  sendQuotation,
-  submitContract,
-  submitPricingVersion,
-  submitQuotation,
-} from '@/lib/quotes-api';
+import { createAddendum, createPricingRequest, quotesLookups } from '@/lib/quotes-api';
 import { QUOTES_TABS, confirmDiscard, tFor } from './quotes/quotes-ui';
 import { QuotesOverviewPanel } from './quotes/overview-panel';
 import { QuotesResourcePanel } from './quotes/resource-panel';
 import { QuotesPricingPanel } from './quotes/pricing-panel';
+import { PricingRequestDetail } from './quotes/request-detail';
+import { QuotationDetail } from './quotes/quote-detail';
+import { ContractDetail } from './quotes/contract-detail';
+import { AddendumDetail } from './quotes/addendum-detail';
 
 export function QuotesShell() {
   const { lang, session, showToast } = useDyar();
@@ -41,17 +24,20 @@ export function QuotesShell() {
   const location = parseAppLocation(pathname, searchParams.toString());
   const tab = location.quotesTab;
   const t = tFor(lang);
-  const can = useCallback((code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)), [session]);
+  const canPerm = useCallback((code: string) => Boolean(session?.permissions?.includes(code)), [session]);
   const toast = (msg: string, tone: ToastTone = 'success') => showToast(msg, tone);
-
-  const go = (next: QuotesTab, recordId?: string | null) => {
-    router.push(hrefForQuotesTab(next, recordId, { project: location.projectId }));
-  };
-
-
   const [drawer, setDrawer] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [detailDirty, setDetailDirty] = useState(false);
+  const [boqs, setBoqs] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
+  const [contracts, setContracts] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
+
+  const go = (next: QuotesTab, recordId?: string | null) => {
+    if (detailDirty && !confirmDiscard(true, t)) return;
+    router.push(hrefForQuotesTab(next, recordId, { project: location.projectId }));
+  };
+
   const drawerDirty = Boolean(drawer);
   const closeDrawer = () => {
     if (!confirmDiscard(drawerDirty, t)) return;
@@ -66,6 +52,7 @@ export function QuotesShell() {
       toast(ok);
       setDrawer(null);
       setForm({});
+      setDetailDirty(false);
     } catch (error) {
       toast(error instanceof Error ? error.message : t('تعذر الحفظ', 'Save failed'), 'danger');
     } finally {
@@ -95,24 +82,23 @@ export function QuotesShell() {
         </nav>
       </div>
       <div className="quotes-page">
-        {(
-          <div hidden={tab !== 'overview'}>
-            <QuotesOverviewPanel lang={lang} visible={tab === 'overview'} can={can} onOpenTab={go} drawerDirty={drawerDirty} onToast={toast} />
-          </div>
-        )}
-        {(
-          <div hidden={tab !== 'requests'}>
+        {tab === 'overview' ? (
+          
+            <QuotesOverviewPanel lang={lang} visible={tab === 'overview'} can={canPerm} onOpenTab={go} drawerDirty={drawerDirty || detailDirty} onToast={toast} />
+        ) : null}
+        {tab === 'requests' ? (
+          
             <QuotesResourcePanel
               lang={lang}
               visible={tab === 'requests'}
               family="/api/quotes/requests"
               path="/api/quotes/requests"
-              canRead={can('pricing.read')}
+              canRead={canPerm('pricing.read')}
               titleAr="طلبات التسعير"
               titleEn="Pricing Requests"
               recordId={tab === 'requests' ? location.recordId : null}
               onOpen={(id) => go('requests', id)}
-              drawerDirty={drawerDirty}
+              drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               columns={[
                 { key: 'code', ar: 'مرجع الطلب', en: 'Request' },
@@ -134,67 +120,58 @@ export function QuotesShell() {
                 { value: 'completed', ar: 'مكتمل', en: 'Completed' },
               ]}
               actions={
-                can('pricing.manage') ? (
-                  <Button type="button" onClick={() => setDrawer('create-request')}>
+                canPerm('pricing.manage') ? (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setDrawer('create-request');
+                      void quotesLookups('boqs').then((res) => setBoqs(res.items || []));
+                    }}
+                  >
                     {t('طلب تسعير', 'Pricing request')}
                   </Button>
                 ) : null
               }
               detail={(row) =>
                 row ? (
-                  <div className="flex flex-col gap-3">
-                    <p className="font-mono" dir="ltr">{String(row.code)}</p>
-                    <p>{String(row.customer_name || '')}</p>
-                    {can('pricing.manage') ? (
-                      <>
-                        <Button disabled={busy} onClick={() => run(() => createPricingVersion(String(row.id)), t('تم إنشاء نسخة تسعير', 'Pricing version created'))}>
-                          {t('بدء التسعير', 'Start pricing')}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => {
-                            const assignedUserId = window.prompt(t('معرّف الموظف', 'Employee user id'));
-                            if (!assignedUserId) return;
-                            void run(() => assignPricingRequest(String(row.id), assignedUserId), t('تم الإسناد', 'Assigned'));
-                          }}
-                        >
-                          {t('إسناد', 'Assign')}
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
+                  <PricingRequestDetail
+                    lang={lang}
+                    row={row}
+                    can={canPerm}
+                    busy={busy}
+                    onBusy={run}
+                    onToast={toast}
+                    onOpenPricing={(id) => go('pricing', id)}
+                  />
                 ) : null
               }
             />
-          </div>
-        )}
-        {(
-          <div hidden={tab !== 'pricing'}>
+        ) : null}
+        {tab === 'pricing' ? (
+          
             <QuotesPricingPanel
               lang={lang}
               visible={tab === 'pricing'}
-              can={can}
+              can={canPerm}
               recordId={tab === 'pricing' ? location.recordId : null}
               onOpen={(id) => go('pricing', id)}
-              drawerDirty={drawerDirty}
+              drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
             />
-          </div>
-        )}
-        {(
-          <div hidden={tab !== 'quotations'}>
+        ) : null}
+        {tab === 'quotations' ? (
+          
             <QuotesResourcePanel
               lang={lang}
               visible={tab === 'quotations'}
               family="/api/quotes/quotations"
               path="/api/quotes/quotations"
-              canRead={can('quotations.read')}
+              canRead={canPerm('quotations.read')}
               titleAr="عروض الأسعار"
               titleEn="Quotations"
               recordId={tab === 'quotations' ? location.recordId : null}
               onOpen={(id) => go('quotations', id)}
-              drawerDirty={drawerDirty}
+              drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               columns={[
                 { key: 'quote_code', ar: 'الرمز', en: 'Code' },
@@ -211,64 +188,23 @@ export function QuotesShell() {
                 { value: 'accepted', ar: 'مقبول', en: 'Accepted' },
               ]}
               detail={(row) =>
-                row ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="font-mono" dir="ltr">{String(row.quote_code)}</p>
-                    <p>{String(row.status)}</p>
-                    {can('quotations.manage') ? (
-                      <>
-                        <Button disabled={busy} onClick={() => run(() => submitQuotation(String(row.id)), t('أُرسل للاعتماد', 'Submitted'))}>
-                          {t('إرسال للاعتماد', 'Submit for approval')}
-                        </Button>
-                        {can('quotations.approve') ? (
-                          <Button disabled={busy} onClick={() => run(() => approveQuotation(String(row.id)), t('تم الاعتماد', 'Approved'))}>
-                            {t('اعتماد', 'Approve')}
-                          </Button>
-                        ) : null}
-                        {can('quotations.send') ? (
-                          <Button disabled={busy} onClick={() => run(() => sendQuotation(String(row.id)), t('تم الإرسال', 'Sent'))}>
-                            {t('إرسال للعميل', 'Send to customer')}
-                          </Button>
-                        ) : null}
-                        <Button
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() =>
-                            run(
-                              () => recordQuoteDecision(String(row.id), { decision: 'accepted', summary: t('قبول العميل', 'Customer accepted') }),
-                              t('سُجّل القبول', 'Acceptance recorded')
-                            )
-                          }
-                        >
-                          {t('تسجيل قبول', 'Record acceptance')}
-                        </Button>
-                        <Button variant="outline" disabled={busy} onClick={() => run(() => createContract(String(row.id)), t('تم تجهيز العقد', 'Contract prepared'))}>
-                          {t('إنشاء عقد', 'Create contract')}
-                        </Button>
-                        <a className="font-label text-label-sm text-primary" href={`/api/quotes/quotations/${encodeURIComponent(String(row.id))}/pdf`}>
-                          {t('تنزيل PDF', 'Download PDF')}
-                        </a>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null
+                row ? <QuotationDetail lang={lang} row={row} can={canPerm} busy={busy} onBusy={run} onDirty={setDetailDirty} /> : null
               }
             />
-          </div>
-        )}
-        {(
-          <div hidden={tab !== 'contracts'}>
+        ) : null}
+        {tab === 'contracts' ? (
+          
             <QuotesResourcePanel
               lang={lang}
               visible={tab === 'contracts'}
               family="/api/quotes/contracts"
               path="/api/quotes/contracts"
-              canRead={can('contracts.read')}
+              canRead={canPerm('contracts.read')}
               titleAr="العقود"
               titleEn="Contracts"
               recordId={tab === 'contracts' ? location.recordId : null}
               onOpen={(id) => go('contracts', id)}
-              drawerDirty={drawerDirty}
+              drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               columns={[
                 { key: 'code', ar: 'الرمز', en: 'Code' },
@@ -277,58 +213,23 @@ export function QuotesShell() {
                 { key: 'contractual_amount', ar: 'القيمة', en: 'Amount' },
               ]}
               detail={(row) =>
-                row ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="font-mono" dir="ltr">{String(row.code)}</p>
-                    <p>{String(row.status)}</p>
-                    {Array.isArray(row.paymentStages)
-                      ? (row.paymentStages as Array<Record<string, string>>).map((stage) => (
-                          <div key={String(stage.id)} className="rounded border border-outline-variant p-2 font-caption text-caption">
-                            {stage.name} ·{' '}
-                            <span className="quotes-unverified">
-                              {stage.payment_status === 'unavailable'
-                                ? t('غير متاح', 'unavailable')
-                                : stage.payment_status === 'recorded'
-                                  ? t('مسجّل', 'recorded')
-                                  : t('غير موثّق', 'unverified')}
-                            </span>
-                          </div>
-                        ))
-                      : null}
-                    {can('contracts.manage') ? (
-                      <Button disabled={busy} onClick={() => run(() => submitContract(String(row.id)), t('أُرسل للاعتماد', 'Submitted'))}>
-                        {t('إرسال للاعتماد', 'Submit')}
-                      </Button>
-                    ) : null}
-                    {can('contracts.approve') ? (
-                      <>
-                        <Button disabled={busy} onClick={() => run(() => approveContract(String(row.id)), t('تم الاعتماد', 'Approved'))}>
-                          {t('اعتماد', 'Approve')}
-                        </Button>
-                        <Button disabled={busy} onClick={() => run(() => confirmContract(String(row.id)), t('تم تأكيد العقد', 'Contract confirmed'))}>
-                          {t('تأكيد العقد', 'Confirm contract')}
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                ) : null
+                row ? <ContractDetail lang={lang} row={row} can={canPerm} busy={busy} onBusy={run} onDirty={setDetailDirty} /> : null
               }
             />
-          </div>
-        )}
-        {(
-          <div hidden={tab !== 'addenda'}>
+        ) : null}
+        {tab === 'addenda' ? (
+          
             <QuotesResourcePanel
               lang={lang}
               visible={tab === 'addenda'}
               family="/api/quotes/addenda"
               path="/api/quotes/addenda"
-              canRead={can('contracts.read')}
+              canRead={canPerm('contracts.read')}
               titleAr="الملاحق والدفعات"
               titleEn="Addenda & payments"
               recordId={tab === 'addenda' ? location.recordId : null}
               onOpen={(id) => go('addenda', id)}
-              drawerDirty={drawerDirty}
+              drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               columns={[
                 { key: 'addendum_no', ar: 'رقم الملحق', en: 'No.' },
@@ -337,27 +238,23 @@ export function QuotesShell() {
                 { key: 'selling_amount', ar: 'القيمة', en: 'Amount' },
               ]}
               actions={
-                can('contracts.manage') ? (
-                  <Button type="button" onClick={() => setDrawer('create-addendum')}>
+                canPerm('contracts.manage') ? (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setDrawer('create-addendum');
+                      void quotesLookups('contracts').then((res) => setContracts(res.items || []));
+                    }}
+                  >
                     {t('ملحق جديد', 'New addendum')}
                   </Button>
                 ) : null
               }
               detail={(row) =>
-                row ? (
-                  <div className="flex flex-col gap-2">
-                    <p>{String(row.reason || '')}</p>
-                    {can('contracts.approve') ? (
-                      <Button disabled={busy} onClick={() => run(() => approveAddendum(String(row.id)), t('تم اعتماد الملحق', 'Addendum approved'))}>
-                        {t('اعتماد الملحق', 'Approve addendum')}
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null
+                row ? <AddendumDetail lang={lang} row={row} can={canPerm} busy={busy} onBusy={run} onDirty={setDetailDirty} /> : null
               }
             />
-          </div>
-        )}
+        ) : null}
       </div>
 
       <Drawer open={drawer === 'create-request'} onClose={closeDrawer} title={t('طلب تسعير', 'Pricing request')}>
@@ -368,7 +265,14 @@ export function QuotesShell() {
             void run(() => createPricingRequest({ boqVersionId: form.boqVersionId, notes: form.notes, dueOn: form.dueOn }), t('تم إنشاء الطلب', 'Request created'));
           }}
         >
-          <TextField label={t('معرّف المقايسة', 'BOQ id')} value={form.boqVersionId || ''} onChange={(e) => setForm({ ...form, boqVersionId: e.target.value })} />
+          <ComboboxField
+            label={t('المقايسة المعتمدة', 'Approved BOQ')}
+            value={form.boqVersionId || ''}
+            onChange={(value) => setForm({ ...form, boqVersionId: value })}
+            options={boqs}
+            searchPlaceholder={t('بحث عن مقايسة', 'Search BOQ')}
+            onSearch={(q) => void quotesLookups('boqs', q).then((res) => setBoqs(res.items || []))}
+          />
           <TextField label={t('الاستحقاق', 'Due')} value={form.dueOn || ''} onChange={(e) => setForm({ ...form, dueOn: e.target.value })} />
           <TextAreaField label={t('ملاحظات', 'Notes')} value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <Button type="submit" disabled={busy}>{t('حفظ', 'Save')}</Button>
@@ -382,7 +286,14 @@ export function QuotesShell() {
             void run(() => createAddendum({ contractId: form.contractId, reason: form.reason }), t('تم إنشاء الملحق', 'Addendum created'));
           }}
         >
-          <TextField label={t('معرّف العقد', 'Contract id')} value={form.contractId || ''} onChange={(e) => setForm({ ...form, contractId: e.target.value })} />
+          <ComboboxField
+            label={t('العقد', 'Contract')}
+            value={form.contractId || ''}
+            onChange={(value) => setForm({ ...form, contractId: value })}
+            options={contracts}
+            searchPlaceholder={t('بحث عن عقد', 'Search contract')}
+            onSearch={(q) => void quotesLookups('contracts', q).then((res) => setContracts(res.items || []))}
+          />
           <TextAreaField label={t('السبب', 'Reason')} value={form.reason || ''} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           <Button type="submit" disabled={busy}>{t('حفظ', 'Save')}</Button>
         </form>
@@ -391,10 +302,3 @@ export function QuotesShell() {
   );
 }
 
-void getPricingVersion;
-void savePricingLines;
-void submitPricingVersion;
-void approvePricingVersion;
-void createQuotation;
-void patchQuotation;
-void savePaymentStages;

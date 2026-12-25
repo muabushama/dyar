@@ -1,6 +1,8 @@
 import type pg from 'pg';
 import { writeAudit } from '../auth/audit.js';
-import { assertPermission, hasPermission } from '../auth/authorize.js';
+import { assertPermission, hasPermission, resolveProjectAccess } from '../auth/authorize.js';
+import { assertAssignedVisible } from '../auth/crm-access.js';
+import { projectAccessSql } from '../auth/quotes-access.js';
 import type { AuthUser } from '../auth/types.js';
 import { withTransaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
@@ -40,30 +42,60 @@ async function writeLeadHistory(
   );
 }
 
+async function assertProjectInScope(
+  client: Client,
+  user: AuthUser,
+  projectId: string | null | undefined
+): Promise<void> {
+  if (!projectId) throw forbidden('Forbidden');
+  const access = await resolveProjectAccess(user);
+  if (access.kind === 'all') return;
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  const pf = projectAccessSql(access, 'p', 2);
+  const found = await client.query(
+    `select p.id::text from public.projects p where (p.id::text = $1 or p.uid::text = $1 or p.code = $1) and ${pf.sql}`,
+    [projectId, ...pf.params]
+  );
+  if (!found.rows[0]) throw forbidden('Forbidden');
+}
+
 async function assertPhase5ContractGate(
   client: Client,
   lead: { id: string; preliminary_project_id: string | null },
-  source: ConversionSource
-): Promise<void> {
+  source: ConversionSource,
+  identity?: { contractId?: string; quoteId?: string; projectId?: string }
+): Promise<{ contractId: string; quoteId: string; projectId: string }> {
   if (source !== 'quotes_contract') {
     throw badRequest(
       'Commercial conversion requires an accepted quotation and a signed or approved contract. Use POST /api/quotes/contracts/:id/confirm.'
     );
   }
-  const gate = await client.query<{ id: string; status: string; quote_status: string }>(
-    `select c.id::text, c.status, q.status as quote_status
+  const contractId = identity?.contractId?.trim();
+  const quoteId = identity?.quoteId?.trim();
+  const projectId = identity?.projectId?.trim() || lead.preliminary_project_id || '';
+  if (!contractId || !quoteId || !projectId) {
+    throw badRequest('Conversion requires exact contract, quotation, lead, and project identity');
+  }
+  if (lead.preliminary_project_id && lead.preliminary_project_id !== projectId) {
+    throw badRequest('Conversion project does not match the lead preliminary project');
+  }
+  const gate = await client.query<{ id: string; status: string; quote_id: string; project_id: string }>(
+    `select c.id::text, c.status, q.id::text as quote_id, c.project_id::text
        from public.contracts c
        join public.customer_quotes q on q.id = c.accepted_quote_id
       where c.lead_id = $1::bigint
         and c.project_id = $2::bigint
+        and (c.id::text = $3 or c.code = $3)
+        and (q.id::text = $4 or q.quote_code = $4)
         and q.status = 'accepted'
         and c.status in ('approved', 'signed', 'confirmed')
       for update of c`,
-    [lead.id, lead.preliminary_project_id]
+    [lead.id, projectId, contractId, quoteId]
   );
   if (!gate.rows[0]) {
     throw badRequest('Confirm only after an accepted quotation and an approved or signed contract on the preliminary project');
   }
+  return { contractId: gate.rows[0].id, quoteId: gate.rows[0].quote_id, projectId: gate.rows[0].project_id };
 }
 
 /**
@@ -75,6 +107,9 @@ export async function applyLeadCommercialConversion(input: {
   user: AuthUser;
   source: ConversionSource;
   client?: Client;
+  contractId?: string;
+  quoteId?: string;
+  projectId?: string;
 }): Promise<ConversionResult> {
   const run = async (client: Client): Promise<ConversionResult> => {
     const lead = await client.query<{
@@ -95,11 +130,25 @@ export async function applyLeadCommercialConversion(input: {
     if (!row) throw notFound('Lead', input.leadId);
     if (!row.customer_id) throw badRequest('Lead is not linked to a customer');
 
+    await assertAssignedVisible(client, input.user, row.assigned_user_id);
     const existing = await client.query<{ id: string; project_id: string; occurred_at: string }>(
       `select id::text, project_id::text, occurred_at::text from public.lead_conversion_events where lead_id = $1::bigint`,
       [row.id]
     );
+    const scopedProject = existing.rows[0]?.project_id || row.preliminary_project_id || input.projectId || null;
+    await assertProjectInScope(client, input.user, scopedProject);
+
     if (existing.rows[0]) {
+      if (input.projectId && input.projectId !== existing.rows[0].project_id) {
+        throw badRequest('Conversion identity does not match the historical project');
+      }
+      if (input.contractId || input.quoteId) {
+        await assertPhase5ContractGate(client, row, 'quotes_contract', {
+          contractId: input.contractId,
+          quoteId: input.quoteId,
+          projectId: existing.rows[0].project_id,
+        });
+      }
       return {
         conversion: {
           id: existing.rows[0].id,
@@ -119,7 +168,14 @@ export async function applyLeadCommercialConversion(input: {
       if (input.source === 'quotes_contract') {
         assertPermission(input.user, 'contracts.approve');
       }
-      await assertPhase5ContractGate(client, row, input.source);
+      const gate = await assertPhase5ContractGate(client, row, input.source, {
+        contractId: input.contractId,
+        quoteId: input.quoteId,
+        projectId: input.projectId || row.preliminary_project_id || undefined,
+      });
+      if (row.preliminary_project_id && gate.projectId !== row.preliminary_project_id) {
+        throw badRequest('Conversion identity mismatch');
+      }
     } else {
       assertPermission(input.user, 'leads.convert');
     }

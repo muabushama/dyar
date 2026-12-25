@@ -9,7 +9,7 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
 import type { QuotesTab } from '@/lib/nav/routes';
-import { getQuotesOverview } from '@/lib/quotes-api';
+import { createPricingRequest, getQuotesOverview } from '@/lib/quotes-api';
 import { CrmIcon, MetricCard, PageIntro, later, tFor } from './quotes-ui';
 
 export function QuotesOverviewPanel({
@@ -53,7 +53,9 @@ export function QuotesOverviewPanel({
         if (n === gen.current) setLoading(false);
       }
     },
-    [can, t]
+    // Language changes must not refetch business data.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- omit t
+    [can]
   );
 
   useEffect(() => {
@@ -134,9 +136,26 @@ export function QuotesOverviewPanel({
               </p>
             </div>
           </div>
-          <Button type="button" onClick={() => onOpenTab('requests', latestIncoming.request_id)}>
-            {t('مراجعة الطلب', 'Review request')}
-          </Button>
+          {latestIncoming.request_id ? (
+            <Button type="button" onClick={() => onOpenTab('requests', latestIncoming.request_id)}>
+              {t('مراجعة الطلب', 'Review request')}
+            </Button>
+          ) : can('pricing.manage') ? (
+            <Button
+              type="button"
+              onClick={async () => {
+                try {
+                  const created = (await createPricingRequest({ boqVersionId: String(latestIncoming.id) })) as { id?: string };
+                  onToast?.(t('تم إنشاء طلب التسعير', 'Pricing request created'));
+                  onOpenTab('requests', created.id || null);
+                } catch (error) {
+                  onToast?.(error instanceof Error ? error.message : t('تعذر الإنشاء', 'Unable to create'), 'danger');
+                }
+              }}
+            >
+              {t('إنشاء طلب تسعير', 'Create pricing request')}
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
