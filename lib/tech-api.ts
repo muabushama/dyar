@@ -18,7 +18,17 @@ export function getTechWorkspace(id: string, init: DyarRequestInit = {}) {
   return dyarRequest<Record<string, unknown>>(`/api/tech/workspaces/${encodeURIComponent(id)}`, init);
 }
 
-export function requestTechnicalWork(body: { leadId: string; managerUserId: string; notes?: string }) {
+export function requestTechnicalWork(body: {
+  leadId: string;
+  managerUserId: string;
+  notes?: string;
+  requestSurvey?: boolean;
+  engineerUserId?: string;
+  scheduledAt?: string;
+  requestDrawing?: boolean;
+  drawingTitle?: string;
+  drawingKind?: '2d' | '3d';
+}) {
   return dyarRequest('/api/tech/workspaces/request', { method: 'POST', body: JSON.stringify(body) });
 }
 

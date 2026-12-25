@@ -1403,11 +1403,17 @@ export async function requestSiteSurvey(
     await assertAssignedVisible(client, user, row.assigned_user_id);
     const projectId = row.preliminary_project_id || row.converted_project_id;
     if (!projectId) throw badRequest('Initialize a preliminary project before scheduling a site survey');
+    const code = await nextCode(client, 'site_surveys');
     const inserted = await client.query(
-      `insert into public.site_surveys (project_id, engineer_user_id, scheduled_at, status, notes)
-       values ($1::bigint,$2::uuid,$3,'scheduled',$4)
-       returning id::text, scheduled_at::text, status`,
-      [projectId, user.id, input.scheduledAt, input.notes || null]
+      `insert into public.site_surveys (code, project_id, engineer_user_id, scheduled_at, status, notes)
+       values ($1,$2::bigint,$3::uuid,$4,'pending_approval',$5)
+       returning id::text, code, scheduled_at::text, status`,
+      [code, projectId, user.id, input.scheduledAt, input.notes || null]
+    );
+    await client.query(
+      `insert into public.survey_schedule_history (survey_id, proposed_at, requested_by_user_id, request_source, status)
+       values ($1::uuid, $2::timestamptz, $3::uuid, 'crm', 'pending')`,
+      [inserted.rows[0].id, input.scheduledAt, user.id]
     );
     await notify(client, 'tech', `طلب معاينة موقع لـ ${row.code}`, `Site survey requested for ${row.code}`);
     await writeAudit({

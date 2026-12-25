@@ -256,7 +256,7 @@ techRouter.post(
         productId: z.string().uuid().optional(),
         quantity: z.string().optional(),
         uomId: z.string().uuid().optional(),
-        drawingId: z.string().uuid().optional(),
+        drawingId: z.string().min(1).optional(),
         notes: z.string().optional(),
       })
       .parse(req.body);
@@ -298,7 +298,7 @@ techRouter.post(
         workCategory: z.string().optional(),
         itemCode: z.string().optional(),
         quantitySource: z.string().optional(),
-        drawingId: z.string().uuid().optional(),
+        drawingId: z.string().min(1).optional(),
         productId: z.string().uuid().optional(),
         roomRequirementId: z.string().uuid().optional(),
         notes: z.string().optional(),

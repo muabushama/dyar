@@ -65,7 +65,7 @@ async function loadProject(exec: QueryFn, _user: AuthUser, id: string, acc: Proj
             p.ar_pm, p.en_pm, p.contract::text, p.cost::text, p.profit::text, p.status,
             p.commercial_status, p.unit_id::text, p.lead_id::text, p.customer_id::text,
             p.manager_user_id::text, c.full_name as customer_name, c.code as customer_code,
-            u.code as unit_code, u.ar_loc as unit_ar_loc, u.en_loc as unit_en_loc,
+            u.address as unit_code, u.area_name as unit_ar_loc, u.area_name as unit_en_loc,
             l.code as lead_code, l.ar_finish, l.en_finish, l.area
        from public.projects p
        left join public.customers c on c.id = p.customer_id
@@ -155,7 +155,7 @@ export async function listWorkspaces(raw: Record<string, unknown>, user: AuthUse
   const total = await query<{ n: string }>(`select count(*)::text as n from public.projects p left join public.customers c on c.id = p.customer_id where ${sqlWhere}`, params.slice(2));
   const rows = await query(
     `select p.uid::text as id, p.id::text as project_id, p.code, p.ar_name, p.en_name, p.status, p.commercial_status,
-            p.created_at::text, c.full_name as customer_name, c.code as customer_code, u.code as unit_code,
+            p.created_at::text, c.full_name as customer_name, c.code as customer_code, u.address as unit_code,
             p.contract::text, p.cost::text, p.profit::text
        from public.projects p
        left join public.customers c on c.id = p.customer_id
@@ -243,6 +243,15 @@ export async function requestTechnicalWork(
     projectId: String(project.id),
     redactedChanges: { reused: Boolean(result.reused), notes: input.notes || null, requestSurvey: Boolean(input.requestSurvey) },
   });
+  await query(
+    `insert into public.notifications (code, ar_text, en_text, time_ar, time_en, module, is_read)
+     values ($1,$2,$3,'الآن','just now','tech',false)`,
+    [
+      `N-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+      `طلب عمل فني للمشروع ${String(project.id)}`,
+      `Technical work requested for project ${String(project.id)}`,
+    ]
+  );
   return { ...result, reused: Boolean(result.reused), created };
 }
 

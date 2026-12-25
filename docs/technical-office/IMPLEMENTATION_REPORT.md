@@ -13,15 +13,16 @@ Linked unit / drawing / requirement / BOQ / file rows are checked against the pa
 ## Implemented
 
 - Six tabs with real APIs, validation, locking on survey/drawing/BOQ mutations, BOQ clone of approved history, survey attachments, requirement edits.
-- CRM handoff `requestSurvey` / `requestDrawing` creates work or fails; it does not ignore the flag.
+- CRM `POST /api/crm/leads/:id/surveys` now allocates `SRV-` codes and writes schedule history (`pending_approval`). CRM drawing requests attach `project_id` when a preliminary project exists.
 - Quantity math is independent of money scale (`numeric(18,4)`).
 - Hostinger preview cannot write Technical Office data when the runtime URL is the production project.
 - TechShell commits list/detail state only when generation + sync epoch + cache identity still match. Dirty drawers skip sync reload. Language is not a load dependency. Mutation echo is not followed by a second manual refresh.
 - Effective upload limit is `min(DYAR_FILE_MAX_BYTES, DYAR_FILE_INFRA_MAX_BYTES)`. Unknown bytes are `application/octet-stream` (declared MIME is not trusted). Missing files 404. Failed DB transactions unlink the just-written object.
+- Isolated loopback API (`DYAR_ISOLATED_TEST_DATABASE=1`) does not use production `assertAuthorizedDatabaseUrl`.
+- `drawingId` on requirement/BOQ line bodies is a non-empty string (drawing request ids are bigint), not a UUID.
 
-## Not done / blocked (owner)
+## Remaining (not production)
 
-- Local PostgreSQL is not installed; isolated `dyar_isolated_test` migrate/tests and browser/idle/SSE acceptance are **NOT VERIFIED**.
+- Native CAD preview and AI estimation remain out of scope.
 - Do not apply 011 to production.
 - Hostinger persistent directory is documented only; this PR does not change Hostinger.
-- Native CAD preview and AI estimation remain out of scope.
