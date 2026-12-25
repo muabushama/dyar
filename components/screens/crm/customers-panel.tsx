@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -142,24 +142,26 @@ export function CustomersPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
-    const cached = peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const cached = fresh ? undefined : peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
     try {
-      const page = await listCustomers({ q, limit, offset, ...filters });
+      const page = await listCustomers({ q, limit, offset, ...filters }, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [filters, offset, q, t]);
 
@@ -171,7 +173,8 @@ export function CustomersPanel({
   useResourceSync([RESOURCE_FAMILIES.customers], {
     visible,
     dirty: dirty && open,
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
 
   const searchCampaigns = useCallback(

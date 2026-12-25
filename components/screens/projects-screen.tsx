@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { hrefForProject, isUuid } from '@/lib/nav/routes';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
@@ -99,22 +99,26 @@ export function ProjectsScreen({
   const limit = 25;
   const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm);
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
     if (!can('projects.read')) {
       setError(t('ليست لديك صلاحية عرض المشاريع.', 'You do not have permission to view projects.'));
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!fresh) setLoading(true);
     setError(null);
     try {
-      const page = await listProjects({ q, limit, offset });
+      const page = await listProjects({ q, limit, offset }, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [can, offset, q, t]);
 
@@ -123,14 +127,11 @@ export function ProjectsScreen({
   useResourceSync([RESOURCE_FAMILIES.projects], {
     visible: true,
     dirty: open,
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => showToast?.(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
 
-  useEffect(() => {
-    if (!recordId) return;
-    const found = rows.find((row) => String(row.id) === recordId);
-    if (found) setDetail(found);
-  }, [recordId, rows]);
+  const shownDetail = recordId ? rows.find((row) => String(row.id) === recordId) || null : detail;
 
   useEffect(() => {
     const stop = later(() => {
@@ -435,35 +436,35 @@ export function ProjectsScreen({
       </Drawer>
 
       <Dialog
-        open={Boolean(detail)}
+        open={Boolean(shownDetail)}
         onClose={() => {
           setDetail(null);
           router.push('/projects');
         }}
-        title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''}
+        title={shownDetail ? (lang === 'ar' ? shownDetail.ar_name : shownDetail.en_name) : ''}
         closeLabel={t('إغلاق', 'Close')}
       >
-        {detail ? (
+        {shownDetail ? (
           <Stack>
-            <p className="font-mono text-mono-sm">{detail.code}</p>
+            <p className="font-mono text-mono-sm">{shownDetail.code}</p>
             <p className="font-body text-body-sm">
               {t('الحالة التجارية', 'Commercial status')}:{' '}
-              {detail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
+              {shownDetail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
             </p>
             <p className="font-body text-body-sm">
-              {t('العميل', 'Customer')}: {lang === 'ar' ? detail.ar_client : detail.en_client}
+              {t('العميل', 'Customer')}: {lang === 'ar' ? shownDetail.ar_client : shownDetail.en_client}
             </p>
             <p className="font-body text-body-sm">
-              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? detail.ar_pm : detail.en_pm}
+              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? shownDetail.ar_pm : shownDetail.en_pm}
             </p>
             <p className="font-body text-body-sm">
-              {t('التعاقد', 'Contract')}: {moneyOrDash(detail.contract, fmtCurrency)}
+              {t('التعاقد', 'Contract')}: {moneyOrDash(shownDetail.contract, fmtCurrency)}
             </p>
             <p className="font-body text-body-sm">
-              {t('التكلفة', 'Cost')}: {moneyOrDash(detail.cost, fmtCurrency)}
+              {t('التكلفة', 'Cost')}: {moneyOrDash(shownDetail.cost, fmtCurrency)}
             </p>
             <p className="font-body text-body-sm">
-              {t('الربح', 'Profit')}: {moneyOrDash(detail.profit, fmtCurrency)}
+              {t('الربح', 'Profit')}: {moneyOrDash(shownDetail.profit, fmtCurrency)}
             </p>
           </Stack>
         ) : null}

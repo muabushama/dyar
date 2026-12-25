@@ -1,8 +1,15 @@
 import { cacheFamily, invalidateQueryCache, subscribeQueryCache } from '@/lib/query-cache';
+import { expandFamilies, HEAVY_FAMILIES } from './registry';
+import { createSyncOrigin, openSyncBroadcast, syncAudienceFromUserId } from './broadcast';
+import {
+  isOwnMutationEcho,
+  newMutationId,
+  rememberMutationId,
+  shouldCatchupWhileSseConnected,
+  type MutationIds,
+} from './correlation';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : '');
-import { expandFamilies, HEAVY_FAMILIES, isRegisteredFamily } from './registry';
-import { createSyncOrigin, openSyncBroadcast, syncAudienceFromUserId } from './broadcast';
 
 export type SyncConnectionState = 'idle' | 'connected' | 'reconnecting' | 'disconnected' | 'authExpired';
 
@@ -10,33 +17,43 @@ export type SyncApplyEvent = {
   families: string[];
   generation: number;
   source: 'local' | 'broadcast' | 'sse' | 'catchup';
+  fresh: boolean;
+  mutationId?: string;
 };
 
 type Listener = (event: SyncApplyEvent) => void;
 type StatusListener = (state: SyncConnectionState) => void;
+type AuthHandler = (reason: 'expired' | 'permissions' | 'logout') => void;
 
 const applyListeners = new Set<Listener>();
 const statusListeners = new Set<StatusListener>();
-const recent = new Map<string, number>();
-const DEDUPE_MS = 4_000;
+const localMutationIds: MutationIds = new Map();
 const HEARTBEAT_STALE_MS = 45_000;
 const POLL_VISIBLE_MS = 8_000;
 const POLL_HIDDEN_MS = 45_000;
 const POLL_WHEN_SSE_MS = 60_000;
+const COALESCE_MS = 40;
 
 let status: SyncConnectionState = 'idle';
 let origin = createSyncOrigin();
 let audience = '';
 let sessionActive = false;
+let startedForUserId: string | null = null;
 let source: ReturnType<typeof openSyncBroadcast> | null = null;
 let eventSource: EventSource | null = null;
-let pollTimer: number | null = null;
-let reconnectTimer: number | null = null;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSseAt = 0;
 let backoffMs = 1_000;
-let started = false;
 let unsubscribeCache: (() => void) | null = null;
-let lastLocalMutationAt = 0;
+let catchupWhileConnected = false;
+let authHandler: AuthHandler | null = null;
+let pendingFamilies = new Set<string>();
+let pendingFresh = false;
+let pendingSource: SyncApplyEvent['source'] = 'sse';
+let coordinatorSessionKey = '';
+let sseOpenAttempts = 0;
 
 function emitStatus(): void {
   statusListeners.forEach((listener) => listener(status));
@@ -48,35 +65,44 @@ function setStatus(next: SyncConnectionState): void {
   emitStatus();
 }
 
-function dedupeKey(sourceName: string, families: string[], revision?: string): string {
-  return `${sourceName}:${revision || ''}:${families.slice().sort().join(',')}`;
+function flushPending(): void {
+  coalesceTimer = null;
+  const families = [...pendingFamilies];
+  const fresh = pendingFresh;
+  const sourceName = pendingSource;
+  pendingFamilies = new Set();
+  pendingFresh = false;
+  if (!families.length && !fresh) return;
+  const catchup = families.includes('*catchup*');
+  const expanded = expandFamilies(families.filter((family) => family !== '*catchup*'));
+  if (catchup) invalidateQueryCache();
+  else for (const family of expanded) invalidateQueryCache(family);
+  applyListeners.forEach((listener) =>
+    listener({
+      families: catchup ? ['*catchup*', ...expanded] : expanded,
+      generation: Date.now(),
+      source: sourceName,
+      fresh,
+    })
+  );
 }
 
-function seenRecently(key: string): boolean {
-  const at = recent.get(key);
-  const now = Date.now();
-  for (const [item, time] of recent) {
-    if (now - time > DEDUPE_MS) recent.delete(item);
+function queueApply(
+  families: string[],
+  sourceName: SyncApplyEvent['source'],
+  options: { mutationId?: string; fresh?: boolean; skipBroadcast?: boolean } = {}
+): void {
+  if (isOwnMutationEcho(localMutationIds, options.mutationId)) return;
+  if (options.mutationId) rememberMutationId(localMutationIds, options.mutationId);
+  for (const family of families) pendingFamilies.add(family);
+  if (options.fresh) pendingFresh = true;
+  pendingSource = sourceName;
+  if (!options.skipBroadcast && sourceName === 'local') {
+    source?.post({ kind: 'families', families, revision: options.mutationId });
   }
-  if (at && now - at < DEDUPE_MS) return true;
-  recent.set(key, now);
-  return false;
-}
-
-function applyFamilies(families: string[], sourceName: SyncApplyEvent['source'], revision?: string, skipBroadcast = false): void {
-  const expanded = expandFamilies(families.filter(Boolean));
-  if (!expanded.length) return;
-  const unknown = expanded.filter((family) => !isRegisteredFamily(family) && !family.startsWith('/api/'));
-  const key = dedupeKey(sourceName, expanded, revision);
-  if (seenRecently(key)) return;
-  for (const family of expanded) {
-    invalidateQueryCache(family);
+  if (!coalesceTimer) {
+    coalesceTimer = setTimeout(flushPending, COALESCE_MS);
   }
-  applyListeners.forEach((listener) => listener({ families: expanded, generation: Date.now(), source: sourceName }));
-  if (!skipBroadcast && sourceName === 'local') {
-    source?.post({ kind: 'families', families: expanded, revision });
-  }
-  void unknown;
 }
 
 export function subscribeSyncApply(listener: Listener): () => void {
@@ -90,17 +116,23 @@ export function subscribeSyncStatus(listener: StatusListener): () => void {
   return () => statusListeners.delete(listener);
 }
 
+export function setSyncAuthHandler(handler: AuthHandler | null): void {
+  authHandler = handler;
+}
+
 export function syncConnectionState(): SyncConnectionState {
   return status;
 }
 
-export function markLocalMutation(path: string): void {
-  lastLocalMutationAt = Date.now();
-  applyFamilies([cacheFamily(path)], 'local');
+export function setSyncCatchupPolicy(next: boolean): void {
+  catchupWhileConnected = next;
 }
 
-export function noteVisibleFamilies(_families: string[]): void {
-  // Coordinator keeps a single poll; views opt in via useResourceSync.
+export function markLocalMutation(path: string): string {
+  const mutationId = newMutationId();
+  rememberMutationId(localMutationIds, mutationId);
+  queueApply([cacheFamily(path)], 'local', { mutationId, fresh: true });
+  return mutationId;
 }
 
 function stopSse(): void {
@@ -109,15 +141,14 @@ function stopSse(): void {
 }
 
 function sseUrl(): string {
-  const path = '/api/sync/events';
-  return `${API_URL || ''}${path}`;
+  return `${API_URL || ''}/api/sync/events`;
 }
 
 function scheduleReconnect(): void {
   if (!sessionActive) return;
-  if (reconnectTimer) window.clearTimeout(reconnectTimer);
+  if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
   const jitter = Math.floor(Math.random() * 400);
-  reconnectTimer = window.setTimeout(() => {
+  reconnectTimer = globalThis.setTimeout(() => {
     reconnectTimer = null;
     openSse();
   }, backoffMs + jitter);
@@ -126,7 +157,9 @@ function scheduleReconnect(): void {
 }
 
 function openSse(): void {
-  if (!sessionActive || typeof EventSource === 'undefined') return;
+  if (!sessionActive) return;
+  sseOpenAttempts += 1;
+  if (typeof EventSource === 'undefined') return;
   stopSse();
   try {
     eventSource = new EventSource(sseUrl(), { withCredentials: true });
@@ -138,6 +171,7 @@ function openSse(): void {
     lastSseAt = Date.now();
     backoffMs = 1_000;
     setStatus('connected');
+    void conservativeCatchup();
   });
   eventSource.addEventListener('ping', () => {
     lastSseAt = Date.now();
@@ -147,16 +181,33 @@ function openSse(): void {
     lastSseAt = Date.now();
     setStatus('connected');
     try {
-      const payload = JSON.parse((event as MessageEvent).data) as { families?: string[]; revision?: string };
-      if (Date.now() - lastLocalMutationAt < 1_200) return;
-      applyFamilies(payload.families || [], 'sse', payload.revision);
+      const payload = JSON.parse((event as MessageEvent).data) as {
+        families?: string[];
+        revision?: string;
+        mutationId?: string;
+      };
+      queueApply(payload.families || [], 'sse', { mutationId: payload.mutationId || payload.revision, fresh: true });
     } catch {
-      applyFamilies(['/api/state'], 'catchup');
+      queueApply(['*catchup*'], 'catchup', { fresh: true });
     }
   });
-  eventSource.addEventListener('auth', () => {
-    setStatus('authExpired');
-    applyFamilies(['/api/auth'], 'sse');
+  eventSource.addEventListener('refresh', () => {
+    lastSseAt = Date.now();
+    queueApply(['*catchup*'], 'catchup', { fresh: true });
+  });
+  eventSource.addEventListener('auth', (event) => {
+    let reason: 'expired' | 'permissions' | 'logout' = 'permissions';
+    try {
+      const payload = JSON.parse((event as MessageEvent).data) as { reason?: string };
+      if (payload.reason === 'expired') reason = 'expired';
+    } catch {
+      reason = 'permissions';
+    }
+    if (reason === 'expired') {
+      setStatus('authExpired');
+      stopSse();
+    }
+    authHandler?.(reason);
   });
   eventSource.onerror = () => {
     stopSse();
@@ -166,36 +217,50 @@ function openSse(): void {
 }
 
 async function conservativeCatchup(): Promise<void> {
-  if (!sessionActive || document.visibilityState === 'hidden') return;
+  if (!sessionActive || typeof document === 'undefined' || document.visibilityState === 'hidden') return;
+  const live = status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS;
+  if (
+    !shouldCatchupWhileSseConnected({
+      sseConnected: live,
+      lastSseAt,
+      now: Date.now(),
+      hidden: false,
+      catchupWhileConnected,
+      heartbeatStaleMs: HEARTBEAT_STALE_MS,
+    })
+  ) {
+    return;
+  }
   try {
-    const response = await fetch(`${API_URL || ''}/api/sync/revision`, { credentials: 'include' });
+    const response = await fetch(`${API_URL || ''}/api/sync/revision`, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
     if (response.status === 401 || response.status === 403) {
       setStatus('authExpired');
-      applyFamilies(['/api/auth'], 'catchup');
+      authHandler?.('expired');
       return;
     }
     if (!response.ok) return;
     const body = (await response.json()) as { conservative?: boolean; families?: string[] };
-    if (body.families?.length) applyFamilies(body.families, 'catchup');
-    else if (body.conservative && !eventSource) {
-      applyListeners.forEach((listener) =>
-        listener({ families: ['*catchup*'], generation: Date.now(), source: 'catchup' })
-      );
-    }
+    if (body.families?.length) queueApply(body.families, 'catchup', { fresh: true });
+    else queueApply(['*catchup*'], 'catchup', { fresh: true });
   } catch {
     if (!eventSource) setStatus('disconnected');
   }
 }
 
 function pollDelay(): number {
-  if (document.visibilityState === 'hidden') return POLL_HIDDEN_MS;
-  if (status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS) return POLL_WHEN_SSE_MS;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return POLL_HIDDEN_MS;
+  const live = status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS;
+  if (live && !catchupWhileConnected) return POLL_WHEN_SSE_MS;
   return POLL_VISIBLE_MS;
 }
 
 function armPoll(): void {
-  if (pollTimer) window.clearTimeout(pollTimer);
-  pollTimer = window.setTimeout(() => {
+  if (pollTimer) globalThis.clearTimeout(pollTimer);
+  pollTimer = globalThis.setTimeout(() => {
     pollTimer = null;
     void conservativeCatchup().finally(() => {
       if (sessionActive) armPoll();
@@ -212,41 +277,52 @@ function onVisibility(): void {
 }
 
 export function startSyncCoordinator(userId: string | null): void {
+  if (userId && startedForUserId === userId && sessionActive) {
+    return;
+  }
   stopSyncCoordinator();
   if (!userId) return;
   sessionActive = true;
+  startedForUserId = userId;
+  coordinatorSessionKey = userId;
   origin = createSyncOrigin();
   audience = syncAudienceFromUserId(userId);
   source = openSyncBroadcast(audience, origin, (message) => {
     if (message.kind === 'logout' || message.kind === 'auth') {
-      applyFamilies(['/api/auth'], 'broadcast');
+      authHandler?.(message.kind === 'logout' ? 'logout' : 'permissions');
       return;
     }
-    applyFamilies(message.families || [], 'broadcast', message.revision, true);
+    queueApply(message.families || [], 'broadcast', { mutationId: message.revision, fresh: true, skipBroadcast: true });
   });
   unsubscribeCache = subscribeQueryCache((event) => {
     if (event.type === 'identity') {
-      applyListeners.forEach((listener) => listener({ families: ['/api/auth'], generation: event.generation, source: 'local' }));
+      applyListeners.forEach((listener) =>
+        listener({ families: ['/api/auth'], generation: event.generation, source: 'local', fresh: true })
+      );
     }
   });
-  started = true;
   openSse();
   armPoll();
-  document.addEventListener('visibilitychange', onVisibility);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 }
 
 export function stopSyncCoordinator(): void {
   sessionActive = false;
-  started = false;
+  startedForUserId = null;
+  coordinatorSessionKey = '';
   stopSse();
   source?.close();
   source = null;
   unsubscribeCache?.();
   unsubscribeCache = null;
-  if (pollTimer) window.clearTimeout(pollTimer);
+  if (pollTimer) globalThis.clearTimeout(pollTimer);
   pollTimer = null;
-  if (reconnectTimer) window.clearTimeout(reconnectTimer);
+  if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
   reconnectTimer = null;
+  if (coalesceTimer) clearTimeout(coalesceTimer);
+  coalesceTimer = null;
+  pendingFamilies = new Set();
+  localMutationIds.clear();
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
   setStatus('idle');
 }
@@ -259,6 +335,31 @@ export function isHeavyFamily(family: string): boolean {
   return HEAVY_FAMILIES.has(family);
 }
 
-export function coordinatorStarted(): boolean {
-  return started;
+export function coordinatorStartedFor(): string | null {
+  return startedForUserId;
+}
+
+export function coordinatorSession(): string {
+  return coordinatorSessionKey;
+}
+
+export function requestSyncCatchup(): void {
+  if (!sessionActive) return;
+  queueApply(['*catchup*'], 'catchup', { fresh: true });
+}
+
+export function sseOpenAttemptsForTests(): number {
+  return sseOpenAttempts;
+}
+
+export function applyRemoteSyncForTests(families: string[], mutationId?: string): void {
+  queueApply(families, 'sse', { mutationId, fresh: true });
+}
+
+export function handleIncomingSyncMessageForTests(message: { kind?: string; families?: string[]; revision?: string }): void {
+  if (message.kind === 'logout' || message.kind === 'auth') {
+    authHandler?.(message.kind === 'logout' ? 'logout' : 'permissions');
+    return;
+  }
+  queueApply(message.families || [], 'broadcast', { mutationId: message.revision, fresh: true, skipBroadcast: true });
 }

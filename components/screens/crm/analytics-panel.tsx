@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Cluster, ComboboxField, DataTable, DatePickerField, DonutChart, ErrorState, FunnelChart, GroupedBarChart, LineChart, Stack, Surface, TextField } from '@/components/ui';
 import { getCrmAnalytics, listAssignees, listCampaigns, type CrmAssignee, type CrmCampaign, type CrmLookup } from '@/lib/crm-api';
 import { peekGet } from '@/lib/crm-cache';
@@ -99,21 +99,24 @@ export function AnalyticsPanel({
     [filters]
   );
 
-  const load = useCallback(async () => {
-    const cached = peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const cached = fresh ? undefined : peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
     if (cached) {
       setData(cached.value);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
     try {
-      setData(await getCrmAnalytics(params));
+      const next = await getCrmAnalytics(params, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current) return;
+      setData(next);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [params, t]);
 
@@ -124,7 +127,7 @@ export function AnalyticsPanel({
 
   useResourceSync([RESOURCE_FAMILIES.analytics], {
     visible,
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
   });
   useEffect(
     () => {

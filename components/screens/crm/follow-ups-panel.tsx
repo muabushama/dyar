@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Cluster,
@@ -101,40 +101,48 @@ export function FollowUpsPanel({
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const limit = 25;
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
     const status = bucket === 'completed' || bucket === 'cancelled' ? bucket : bucket || undefined;
-    const cached = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
+    const cached = fresh
+      ? undefined
+      : peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const from = `${month}-01`;
       const toDate = new Date(`${month}-01T00:00:00`);
       toDate.setMonth(toDate.getMonth() + 1);
       toDate.setDate(0);
       const [page, calendar] = await Promise.all([
-        listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId }),
-        listFollowUps({
-          limit: 100,
-          offset: 0,
-          from,
-          to: toDate.toISOString().slice(0, 10),
-          customerId: presetCustomerId,
-          leadId: presetLeadId,
-        }),
+        listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId }, init),
+        listFollowUps(
+          {
+            limit: 100,
+            offset: 0,
+            from,
+            to: toDate.toISOString().slice(0, 10),
+            customerId: presetCustomerId,
+            leadId: presetLeadId,
+          },
+          init
+        ),
       ]);
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
       setCalendarRows(calendar.items);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [bucket, month, offset, presetCustomerId, presetLeadId, t]);
 
@@ -146,7 +154,8 @@ export function FollowUpsPanel({
   useResourceSync([RESOURCE_FAMILIES.followUps], {
     visible,
     dirty: createOpen,
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
 
   const searchCustomers = (query: string) => {

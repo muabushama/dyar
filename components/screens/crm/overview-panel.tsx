@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
 import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
 import { peekQueryCache } from '@/lib/query-cache';
@@ -47,24 +47,28 @@ export function OverviewPanel({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!cachedOverview);
 
-  const load = useCallback(async () => {
-    if (peekQueryCache('/api/crm/overview')) setLoading(false);
-    else setLoading(true);
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    if (peekQueryCache('/api/crm/overview') && !fresh) setLoading(false);
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const today = new Date().toISOString().slice(0, 10);
       const [overview, analyticsPage] = await Promise.all([
-        getCrmOverview(),
+        getCrmOverview(init),
         can('crm.analytics.read')
-          ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' })
+          ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init)
           : Promise.resolve(null),
       ]);
+      if (gen !== loadGen.current) return;
       setData(overview);
       setAnalytics(analyticsPage);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [can, t]);
 
@@ -75,7 +79,7 @@ export function OverviewPanel({
 
   useResourceSync([RESOURCE_FAMILIES.overview, RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads], {
     visible,
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
   });
 
   const pipeline = (data?.pipeline || {}) as Record<string, number>;

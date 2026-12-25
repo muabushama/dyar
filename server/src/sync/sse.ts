@@ -30,9 +30,13 @@ export function startSseSession(
 
   const stopBus = subscribeSyncChange((change) => {
     if (closed) return;
-    const families = filterChangeForUser(current, change);
-    if (!families.length) return;
-    send(formatSse('change', { families, revision: change.revision }));
+    const filtered = filterChangeForUser(current, change);
+    if (filtered.families.length) {
+      send(formatSse('change', { families: filtered.families, revision: change.revision, mutationId: change.revision }));
+    }
+    if (filtered.catchup) {
+      send(formatSse('refresh', { visibleOnly: true, mutationId: change.revision }));
+    }
   });
 
   const heartbeat = setInterval(() => {

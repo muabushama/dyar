@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -180,29 +180,32 @@ export function LeadsPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
     const params = { q, limit, offset, status: statusFilter || undefined };
-    const cached = peekPage<CrmLead>('/api/crm/leads', params);
+    const cached = fresh ? undefined : peekPage<CrmLead>('/api/crm/leads', params);
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const [page, board] = await Promise.all([
-        listLeads(params),
-        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }),
+        listLeads(params, init),
+        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }, init),
       ]);
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
       setPipeline(board.items);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [offset, q, statusFilter, t]);
 
@@ -214,7 +217,8 @@ export function LeadsPanel({
   useResourceSync([RESOURCE_FAMILIES.leads], {
     visible,
     dirty: Boolean(kind),
-    onInvalidate: () => void load(),
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
 
   const searchCustomers = useCallback((query: string) => {

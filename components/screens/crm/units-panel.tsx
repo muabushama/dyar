@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -127,7 +127,9 @@ export function UnitsPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
     const params = {
       q: search,
       limit,
@@ -136,30 +138,33 @@ export function UnitsPanel({
       location: filters.location || undefined,
       finishingStatus: filters.finishingStatus || undefined,
     };
-    const cached = peekPage<CrmUnit>('/api/crm/units', params);
+    const cached = fresh ? undefined : peekPage<CrmUnit>('/api/crm/units', params);
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
     try {
-      const page = await listUnits({
-        q: search,
-        limit,
-        offset,
-        unitType: filters.unitType || undefined,
-        location: filters.location || undefined,
-        finishingStatus: filters.finishingStatus || undefined,
-      });
+      const page = await listUnits(
+        {
+          q: search,
+          limit,
+          offset,
+          unitType: filters.unitType || undefined,
+          location: filters.location || undefined,
+          finishingStatus: filters.finishingStatus || undefined,
+        },
+        fresh ? { skipCache: true } : {}
+      );
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [filters.finishingStatus, filters.location, filters.unitType, offset, search, t]);
 
@@ -188,7 +193,9 @@ export function UnitsPanel({
 
   useResourceSync([RESOURCE_FAMILIES.units], {
     visible,
-    onInvalidate: () => void load(),
+    dirty: dirty && open,
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
   useEffect(() => {
     if (!visible) return;

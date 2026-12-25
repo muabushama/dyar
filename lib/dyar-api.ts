@@ -85,7 +85,7 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
   if (method === 'GET' && !skipCache && shouldCacheGet(path)) {
     return withQueryCache(path, () => sendDyarRequest<T>(path, rest), { ttlMs: ttlMsFor(path) });
   }
-  const result = await sendDyarRequest<T>(path, rest);
+  const result = await sendDyarRequest<T>(path, skipCache ? { ...rest, cache: 'no-store' } : rest);
   if (method !== 'GET') {
     invalidateMutationFamily(path);
     if (path.startsWith('/api/crm')) {

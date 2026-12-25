@@ -1,16 +1,20 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { subscribeQueryCache } from '@/lib/query-cache';
-import { isHeavyFamily } from './coordinator';
-import { subscribeSyncApply } from './coordinator';
+import { isHeavyFamily, subscribeSyncApply } from './coordinator';
+
+export function decideSyncInvalidate(input: { dirty?: boolean; visible: boolean }): 'conflict' | 'defer' | 'reload' {
+  if (input.dirty) return 'conflict';
+  if (!input.visible) return 'defer';
+  return 'reload';
+}
 
 export function useResourceSync(
   families: string[],
   options: {
     visible: boolean;
     dirty?: boolean;
-    onInvalidate: () => void;
+    onInvalidate: (input: { fresh: boolean }) => void;
     onConflict?: () => void;
   }
 ): void {
@@ -18,54 +22,51 @@ export function useResourceSync(
   const stale = useRef(false);
   const generation = useRef(0);
   const familiesRef = useRef(families);
-  familiesRef.current = families;
+  const conflictOnce = useRef(false);
+
+  useEffect(() => {
+    familiesRef.current = families;
+  }, [families]);
 
   useEffect(() => {
     const matches = (family: string) =>
-      family === '*catchup*' || familiesRef.current.some((item) => family === item || family.startsWith(`${item}/`) || item.startsWith(family));
+      family === '*catchup*' ||
+      familiesRef.current.some((item) => family === item || family.startsWith(`${item}/`) || item.startsWith(family));
 
-    const run = (source: string) => {
-      if (dirty) {
+    const run = (fresh: boolean) => {
+      const decision = decideSyncInvalidate({ dirty, visible });
+      if (decision === 'conflict') {
         stale.current = true;
-        onConflict?.();
+        if (!conflictOnce.current) {
+          conflictOnce.current = true;
+          onConflict?.();
+        }
         return;
       }
-      if (!visible) {
+      conflictOnce.current = false;
+      if (decision === 'defer') {
         stale.current = true;
         return;
       }
-      if (source === 'catchup' && familiesRef.current.every(isHeavyFamily) && !visible) return;
+      if (familiesRef.current.every(isHeavyFamily) && !visible) return;
       const token = generation.current + 1;
       generation.current = token;
       stale.current = false;
-      const requested = token;
       queueMicrotask(() => {
-        if (generation.current !== requested) return;
-        onInvalidate();
+        if (generation.current !== token) return;
+        onInvalidate({ fresh });
       });
     };
 
-    const stopApply = subscribeSyncApply((event) => {
-      if (event.families.includes('*catchup*') || event.families.some(matches)) run(event.source);
+    return subscribeSyncApply((event) => {
+      if (event.families.includes('*catchup*') || event.families.some(matches)) run(event.fresh);
     });
-    const stopCache = subscribeQueryCache((event) => {
-      if (event.type === 'identity') {
-        stale.current = false;
-        if (visible && !dirty) onInvalidate();
-        return;
-      }
-      if (matches(event.family)) run('local');
-    });
-    return () => {
-      stopApply();
-      stopCache();
-    };
   }, [visible, dirty, onInvalidate, onConflict]);
 
   useEffect(() => {
     if (visible && stale.current && !dirty) {
       stale.current = false;
-      onInvalidate();
+      queueMicrotask(() => onInvalidate({ fresh: true }));
     }
   }, [visible, dirty, onInvalidate]);
 }

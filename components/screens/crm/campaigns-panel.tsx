@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -159,38 +159,46 @@ export function CampaignsPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
-    const cached = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const cached = fresh ? undefined : peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
-      const page = await listCampaigns({ q, limit, offset });
+      const page = await listCampaigns({ q, limit, offset }, init);
+      if (gen !== loadGen.current) return;
       setRows(page.items);
       setTotal(page.total);
       try {
-        const activePage = await listCampaigns({ status: 'active', limit: 1 });
+        const activePage = await listCampaigns({ status: 'active', limit: 1 }, init);
+        if (gen !== loadGen.current) return;
         setActiveTotal(activePage.total);
       } catch {
+        if (gen !== loadGen.current) return;
         setActiveTotal(page.items.filter((row) => row.status === 'active').length);
       }
       if (can('crm.analytics.read')) {
         const today = new Date().toISOString().slice(0, 10);
         try {
-          setAnalytics(await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }));
+          const nextAnalytics = await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init);
+          if (gen !== loadGen.current) return;
+          setAnalytics(nextAnalytics);
         } catch {
+          if (gen !== loadGen.current) return;
           setAnalytics(null);
         }
       }
     } catch (err) {
+      if (gen !== loadGen.current) return;
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) setLoading(false);
     }
   }, [can, offset, q, t]);
 
@@ -199,21 +207,32 @@ export function CampaignsPanel({
     return later(() => void load());
   }, [load, visible]);
 
-  useResourceSync([RESOURCE_FAMILIES.campaigns], {
-    visible,
-    dirty: open,
-    onInvalidate: () => void load(),
-  });
-
-  const loadDetail = useCallback(async () => {
-    if (!detailId) return;
-    setDetailLoading(true);
+  const detailGen = useRef(0);
+  const shownDetailId = useRef<string | null>(null);
+  const loadDetail = useCallback(async (fresh = false) => {
+    if (!detailId) {
+      detailGen.current += 1;
+      shownDetailId.current = null;
+      setPerformance(null);
+      setDetailLoading(false);
+      return;
+    }
+    const gen = ++detailGen.current;
+    if (shownDetailId.current !== detailId) {
+      setPerformance(null);
+    }
     try {
-      setPerformance(await getCampaignPerformance(detailId, filters));
+      const next = await getCampaignPerformance(detailId, filters, fresh ? { skipCache: true } : {});
+      if (gen !== detailGen.current) return;
+      shownDetailId.current = detailId;
+      setPerformance(next);
     } catch (err) {
+      if (gen !== detailGen.current) return;
+      shownDetailId.current = null;
+      setPerformance(null);
       onToast(err instanceof Error ? err.message : t('تعذر فتح الحملة', 'Unable to open campaign'));
     } finally {
-      setDetailLoading(false);
+      if (gen === detailGen.current) setDetailLoading(false);
     }
   }, [detailId, filters, onToast, t]);
 
@@ -221,6 +240,16 @@ export function CampaignsPanel({
     if (!visible) return;
     return later(() => void loadDetail());
   }, [loadDetail, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.campaigns], {
+    visible,
+    dirty: open,
+    onInvalidate: ({ fresh }) => {
+      void load(fresh);
+      void loadDetail(fresh);
+    },
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
 
   const closeForm = () => {
     if (!confirmDiscard(dirty && open, t)) return;
