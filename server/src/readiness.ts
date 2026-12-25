@@ -14,11 +14,28 @@ export const REQUIRED_MIGRATIONS = [
   '010_crm_owner_corrections',
 ] as const;
 
+const READY_KEY = Symbol.for('dyar.runtime.ready');
+
+type ReadyState = {
+  inFlight: Promise<{ mode: string; user: string }> | null;
+};
+
+function readyState(): ReadyState {
+  const bag = globalThis as typeof globalThis & { [READY_KEY]?: ReadyState };
+  if (!bag[READY_KEY]) bag[READY_KEY] = { inFlight: null };
+  return bag[READY_KEY];
+}
+
+export function resetRuntimeReadyForTests(): void {
+  const bag = globalThis as typeof globalThis & { [READY_KEY]?: ReadyState };
+  bag[READY_KEY] = { inFlight: null };
+}
+
 export async function connectRuntime(): Promise<string> {
   return switchDatabase('runtime');
 }
 
-export async function assertRuntimeReady(): Promise<{ mode: string; user: string }> {
+async function inspectRuntime(): Promise<{ mode: string; user: string }> {
   const mode = await connectRuntime();
   const identity = await query<{ db_user: string; can_create: boolean }>(
     `select current_user as db_user,
@@ -32,9 +49,7 @@ export async function assertRuntimeReady(): Promise<{ mode: string; user: string
     throw new Error('dyar_runtime must not have CREATE on schema public');
   }
 
-  const applied = await query<{ version: string }>(
-    `select version from public.dyar_schema_migrations order by 1`
-  );
+  const applied = await query<{ version: string }>(`select version from public.dyar_schema_migrations order by 1`);
   const have = new Set(applied.rows.map((row) => row.version));
   const missing = REQUIRED_MIGRATIONS.filter((version) => !have.has(version));
   if (missing.length) {
@@ -43,4 +58,16 @@ export async function assertRuntimeReady(): Promise<{ mode: string; user: string
     );
   }
   return { mode, user: dbUser };
+}
+
+export async function assertRuntimeReady(): Promise<{ mode: string; user: string }> {
+  const ready = readyState();
+  if (ready.inFlight) return ready.inFlight;
+  const job = inspectRuntime();
+  ready.inFlight = job;
+  try {
+    return await job;
+  } finally {
+    if (ready.inFlight === job) ready.inFlight = null;
+  }
 }

@@ -11,7 +11,53 @@ types.setTypeParser(20, (value) => value);
 
 export type DatabaseMode = 'migration' | 'runtime';
 
-function poolFromUrl(connectionString: string) {
+export type PoolLike = {
+  query: (text: string, params?: unknown[]) => Promise<pg.QueryResult>;
+  end: () => Promise<void>;
+};
+
+type PoolFactory = (connectionString: string) => PoolLike;
+
+type DatabaseState = {
+  mode: DatabaseMode;
+  pool: PoolLike | null;
+  inFlight: Promise<string> | null;
+  inFlightMode: DatabaseMode | null;
+  shuttingDown: boolean;
+  endCount: number;
+  createCount: number;
+};
+
+const STATE_KEY = Symbol.for('dyar.database.state');
+const FACTORY_KEY = Symbol.for('dyar.database.poolFactory');
+
+function globalBag(): typeof globalThis & {
+  [STATE_KEY]?: DatabaseState;
+  [FACTORY_KEY]?: PoolFactory;
+} {
+  return globalThis as typeof globalThis & {
+    [STATE_KEY]?: DatabaseState;
+    [FACTORY_KEY]?: PoolFactory;
+  };
+}
+
+function state(): DatabaseState {
+  const bag = globalBag();
+  if (!bag[STATE_KEY]) {
+    bag[STATE_KEY] = {
+      mode: 'runtime',
+      pool: null,
+      inFlight: null,
+      inFlightMode: null,
+      shuttingDown: false,
+      endCount: 0,
+      createCount: 0,
+    };
+  }
+  return bag[STATE_KEY];
+}
+
+function defaultPoolFactory(connectionString: string): PoolLike {
   const meta = assertAuthorizedDatabaseUrl(connectionString);
   const url = new URL(connectionString);
   return new Pool({
@@ -32,10 +78,11 @@ function poolFromUrl(connectionString: string) {
   });
 }
 
-let mode: DatabaseMode = 'runtime';
-let pool: pg.Pool | null = null;
+function activeFactory(): PoolFactory {
+  return globalBag()[FACTORY_KEY] || defaultPoolFactory;
+}
 
-function currentUrl(): string {
+function currentUrl(mode: DatabaseMode): string {
   if (mode === 'migration') {
     if (!config.databaseMigrationUrl) {
       throw new Error('Missing DATABASE_URL / DATABASE_MIGRATION_URL');
@@ -52,29 +99,78 @@ function currentUrl(): string {
   return config.databaseRuntimeUrl;
 }
 
-function getPool(): pg.Pool {
-  if (!pool) {
-    pool = poolFromUrl(currentUrl());
+function poolKind(url: string): string {
+  return url.includes('pooler.supabase.com') ? 'pooler' : 'direct';
+}
+
+async function endPool(current: PoolLike | null): Promise<void> {
+  if (!current) return;
+  const s = state();
+  s.endCount += 1;
+  s.pool = null;
+  await current.end().catch(() => undefined);
+}
+
+function createPool(mode: DatabaseMode): PoolLike {
+  const s = state();
+  s.createCount += 1;
+  s.pool = activeFactory()(currentUrl(mode));
+  return s.pool;
+}
+
+async function openMode(next: DatabaseMode): Promise<string> {
+  const s = state();
+  if (s.shuttingDown) {
+    throw new Error('Database pool is closed');
   }
-  return pool;
+  if (s.mode === next && s.pool) {
+    await s.pool.query('select 1 as ok');
+    return poolKind(currentUrl(s.mode));
+  }
+  if (s.pool) {
+    await endPool(s.pool);
+  }
+  s.mode = next;
+  const pool = createPool(next);
+  await pool.query('select 1 as ok');
+  return poolKind(currentUrl(next));
+}
+
+function getPool(): PoolLike {
+  const s = state();
+  if (s.shuttingDown) {
+    throw new Error('Database pool is closed');
+  }
+  if (!s.pool) {
+    s.pool = createPool(s.mode);
+  }
+  return s.pool;
 }
 
 export async function switchDatabase(next: DatabaseMode): Promise<string> {
-  if (pool) {
-    await pool.end().catch(() => undefined);
-    pool = null;
+  const s = state();
+  if (s.inFlight) {
+    if (s.inFlightMode === next) return s.inFlight;
+    return s.inFlight.then(() => switchDatabase(next));
   }
-  mode = next;
-  pool = poolFromUrl(currentUrl());
-  await pool.query('select 1 as ok');
-  return currentUrl().includes('pooler.supabase.com') ? 'pooler' : 'direct';
+  const job = openMode(next);
+  s.inFlight = job;
+  s.inFlightMode = next;
+  try {
+    return await job;
+  } finally {
+    if (s.inFlight === job) {
+      s.inFlight = null;
+      s.inFlightMode = null;
+    }
+  }
 }
 
 export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<pg.QueryResult<T>> {
-  return getPool().query<T>(text, params);
+  return getPool().query(text, params) as Promise<pg.QueryResult<T>>;
 }
 
 export async function connectDatabase(): Promise<string> {
@@ -82,7 +178,11 @@ export async function connectDatabase(): Promise<string> {
 }
 
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPool().connect();
+  const pool = getPool();
+  if (!('connect' in pool) || typeof (pool as pg.Pool).connect !== 'function') {
+    throw new Error('Transactions require a PostgreSQL pool');
+  }
+  const client = await (pool as pg.Pool).connect();
   try {
     await client.query('begin');
     const result = await fn(client);
@@ -97,12 +197,37 @@ export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<
 }
 
 export function currentDatabaseMode(): DatabaseMode {
-  return mode;
+  return state().mode;
 }
 
 export async function closeDatabase(): Promise<void> {
-  if (pool) {
-    await pool.end();
-    pool = null;
-  }
+  const s = state();
+  s.shuttingDown = true;
+  s.inFlight = null;
+  s.inFlightMode = null;
+  await endPool(s.pool);
+}
+
+export function setPoolFactoryForTests(factory: PoolFactory | null): void {
+  const bag = globalBag();
+  if (factory) bag[FACTORY_KEY] = factory;
+  else delete bag[FACTORY_KEY];
+}
+
+export function resetDatabaseStateForTests(): void {
+  const bag = globalBag();
+  bag[STATE_KEY] = {
+    mode: 'runtime',
+    pool: null,
+    inFlight: null,
+    inFlightMode: null,
+    shuttingDown: false,
+    endCount: 0,
+    createCount: 0,
+  };
+}
+
+export function databasePoolStatsForTests(): { endCount: number; createCount: number; hasPool: boolean; mode: DatabaseMode } {
+  const s = state();
+  return { endCount: s.endCount, createCount: s.createCount, hasPool: Boolean(s.pool), mode: s.mode };
 }

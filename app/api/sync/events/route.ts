@@ -1,11 +1,18 @@
 import { NextRequest } from 'next/server';
 import { ensureDyarBackend } from '@/lib/dyar-backend';
 import { loadAuthUser, parseCookies, SESSION_COOKIE } from '../../../../server/src/auth/session';
-import { assertRuntimeReady } from '../../../../server/src/readiness';
+import { HttpError } from '../../../../server/src/errors';
 import { SSE_HEADERS, startSseSession } from '../../../../server/src/sync/sse';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function jsonError(status: number, code: string, error: string): Response {
+  return new Response(JSON.stringify({ error, code }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
 
 export async function GET(request: NextRequest) {
   const token =
@@ -14,22 +21,25 @@ export async function GET(request: NextRequest) {
     parseCookies(request.headers.get('cookie') || '')[SESSION_COOKIE] ||
     null;
   if (!token) {
-    return new Response(JSON.stringify({ error: 'Authentication required', code: 'UNAUTHORIZED' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonError(401, 'UNAUTHORIZED', 'Authentication required');
+  }
+
+  try {
+    await ensureDyarBackend();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Runtime unavailable';
+    return jsonError(503, 'RUNTIME_NOT_READY', message);
   }
 
   let user;
   try {
-    await ensureDyarBackend();
-    await assertRuntimeReady();
     user = await loadAuthUser(token);
-  } catch {
-    return new Response(JSON.stringify({ error: 'Authentication required', code: 'UNAUTHORIZED' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return jsonError(error.status, error.code, error.message);
+    }
+    const message = error instanceof Error ? error.message : 'Runtime unavailable';
+    return jsonError(503, 'RUNTIME_NOT_READY', message);
   }
 
   const encoder = new TextEncoder();

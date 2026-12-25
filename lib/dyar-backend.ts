@@ -13,7 +13,7 @@ async function getApp(): Promise<Express> {
     return app;
   }
   if (!boot) {
-    boot = (async () => {
+    const job = (async () => {
       bindClientIpFromNodeHttp();
       const { assertRuntimeReady } = await import('../server/src/readiness.js');
       const { createApp } = await import('../server/src/app.js');
@@ -22,6 +22,13 @@ async function getApp(): Promise<Express> {
       console.log('DYAR API attached to Next.js (no extra port)');
       return app;
     })();
+    boot = job;
+    void job.catch(() => {
+      if (boot === job) {
+        boot = null;
+        app = null;
+      }
+    });
   }
   return boot;
 }
