@@ -11,6 +11,7 @@ import type { Lang } from '@/lib/dyar-types';
 import {
   approvePricingVersion,
   comparePricingVersions,
+  createPricingVersion,
   createQuotation,
   getPricingRequest,
   getPricingVersion,
@@ -18,7 +19,29 @@ import {
   savePricingLines,
   submitPricingVersion,
 } from '@/lib/quotes-api';
-import { CrmIcon, confirmDiscard, later, STATUS_LABELS, egpDisplay, qtyDisplay, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { CrmIcon, QuotesWorkflow, confirmDiscard, later, STATUS_LABELS, egpDisplay, qtyDisplay, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
+
+function MoneyCell({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <input
+      dir="ltr"
+      inputMode="decimal"
+      autoComplete="off"
+      value={value}
+      disabled={disabled}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
 
 export function QuotesPricingPanel({
   lang,
@@ -26,6 +49,7 @@ export function QuotesPricingPanel({
   can,
   recordId,
   onOpen,
+  onOpenQuotation,
   drawerDirty,
   onToast,
 }: {
@@ -34,6 +58,7 @@ export function QuotesPricingPanel({
   can: (code: string) => boolean;
   recordId?: string | null;
   onOpen: (id: string | null) => void;
+  onOpenQuotation?: (id: string) => void;
   drawerDirty?: boolean;
   onToast?: (msg: string, tone?: 'success' | 'danger') => void;
 }) {
@@ -124,7 +149,7 @@ export function QuotesPricingPanel({
   if (error) return <ErrorState message={error} />;
   if (loading) return <Skeleton className="h-64" />;
 
-  const colSpan = 5 + (flags.costs ? 5 : 0) + (flags.selling ? 2 : 0) + (flags.profits ? 1 : 0);
+  const colSpan = 5 + (flags.costs ? 5 : 0) + (flags.selling ? 4 : 0) + (flags.profits ? 1 : 0) + 2;
 
   return (
     <div className="flex flex-col gap-6">
@@ -182,6 +207,24 @@ export function QuotesPricingPanel({
         <>
           <section className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
+              <QuotesWorkflow
+                lang={lang}
+                currentId={String(detail?.status) === 'approved' ? 'pricing_ok' : String(detail?.status) === 'pending_approval' ? 'pricing_ok' : 'draft'}
+                nextAction={
+                  String(detail?.status) === 'draft'
+                    ? t('حفظ التكاليف ثم الإرسال للاعتماد', 'Save costs then submit for approval')
+                    : String(detail?.status) === 'pending_approval'
+                      ? t('اعتماد نسخة التسعير', 'Approve this pricing version')
+                      : t('إنشاء عرض سعر من النسخة المعتمدة', 'Create a quotation from the approved version')
+                }
+                blockedReason={
+                  String(detail?.status) !== 'draft' && (flags.costsUpdate || flags.sellingUpdate)
+                    ? t('النسخة غير قابلة للتعديل لأنها ليست مسودة. أنشئ مراجعة جديدة.', 'This version is not editable because it is not a draft. Create a new revision.')
+                    : !flags.costsUpdate && !flags.sellingUpdate
+                      ? t('التعديل غير متاح: صلاحية التسعير غير ممنوحة.', 'Editing is unavailable: pricing permission is missing.')
+                      : undefined
+                }
+              />
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-headline text-headline-lg">
                   {t('إعداد التسعير:', 'Pricing workspace:')}{' '}
@@ -243,8 +286,38 @@ export function QuotesPricingPanel({
                   {t('اعتماد التسعير', 'Approve pricing')}
                 </Button>
               ) : null}
+              {can('pricing.manage') && detail?.status === 'approved' ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const requestId = String(detail?.request_id || '');
+                    if (!requestId) return;
+                    void createPricingVersion(requestId)
+                      .then((created) => {
+                        const id = (created as { id?: string }).id;
+                        onToast?.(t('تم إنشاء مراجعة تسعير جديدة', 'New pricing revision created'));
+                        if (id) onOpen(id);
+                      })
+                      .catch((err) => onToast?.(err instanceof Error ? err.message : t('تعذر إنشاء المراجعة', 'Could not create revision'), 'danger'));
+                  }}
+                >
+                  {t('مراجعة تسعير جديدة', 'New pricing revision')}
+                </Button>
+              ) : null}
               {can('quotations.manage') && detail?.status === 'approved' ? (
-                <Button type="button" onClick={() => void createQuotation({ pricingVersionId: recordId }).then(() => onToast?.(t('تم إنشاء العرض', 'Quotation created')))}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    void createQuotation({ pricingVersionId: recordId })
+                      .then((created) => {
+                        const id = (created as { id?: string }).id;
+                        onToast?.(t('تم إنشاء العرض', 'Quotation created'));
+                        if (id && onOpenQuotation) onOpenQuotation(id);
+                      })
+                      .catch((err) => onToast?.(err instanceof Error ? err.message : t('تعذر إنشاء العرض', 'Could not create quotation'), 'danger'));
+                  }}
+                >
                   {t('إنشاء عرض سعر', 'Create quotation')}
                 </Button>
               ) : null}
@@ -415,8 +488,11 @@ export function QuotesPricingPanel({
                       {flags.costs ? <th>{t('إجمالي التكلفة', 'Line cost')}</th> : null}
                       {flags.selling ? <th>{t('سعر البيع/وحدة', 'Selling / unit')}</th> : null}
                       {flags.selling ? <th>{t('إجمالي البيع', 'Line sell')}</th> : null}
-                      {flags.profits ? <th>{t('الربح', 'Profit')}</th> : null}
-                      <th>{t('ملاحظات / مورد', 'Notes / supplier')}</th>
+                      {flags.selling ? <th>{t('خصم مصرّح', 'Authorized discount')}</th> : null}
+                      {flags.selling ? <th>{t('ضريبة', 'Tax')}</th> : null}
+                      {flags.profits ? <th>{t('الربح / الهامش', 'Profit / margin')}</th> : null}
+                      <th>{t('مرجع عرض المورد', 'Supplier quote')}</th>
+                      <th>{t('ملاحظات', 'Notes')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -440,14 +516,20 @@ export function QuotesPricingPanel({
                         header,
                         ...groupLines.map((line) => {
                           const zeroSell = flags.selling && (!line.selling_unit_price || String(line.selling_unit_price) === '0');
-                          const draftable = flags.costsUpdate || flags.sellingUpdate;
+                          const draft = drafts[String(line.id)] || {};
+                          const canEditDraft = detail?.status === 'draft';
+                          const costEdit = canEditDraft && Boolean(flags.costsUpdate);
+                          const sellEdit = canEditDraft && Boolean(flags.sellingUpdate);
+                          const patch = (key: string, value: string) => {
+                            setDirty(true);
+                            setDrafts((current) => ({ ...current, [String(line.id)]: { ...current[String(line.id)], [key]: value } }));
+                          };
                           return (
                             <tr key={String(line.id)} className={zeroSell ? 'bg-danger-container' : undefined}>
                               <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
                               <td>
                                 <div className="flex flex-col">
                                   <span className="font-label text-label-sm font-semibold">{line.description}</span>
-                                  <span className="font-mono text-caption text-on-surface-variant" dir="ltr">{line.supplier_quote_ref || ''}</span>
                                 </div>
                               </td>
                               <td className="font-caption">{line.work_category || '—'}</td>
@@ -455,52 +537,24 @@ export function QuotesPricingPanel({
                               <td>{line.uom || '—'}</td>
                               {flags.costs ? (
                                 <td>
-                                  <input
-                                    defaultValue={qtyDisplay(line.material_cost)}
-                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
-                                    onChange={(event) => {
-                                      setDirty(true);
-                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], materialCost: event.target.value } }));
-                                    }}
-                                  />
+                                  <MoneyCell value={draft.materialCost ?? qtyDisplay(line.material_cost)} disabled={!costEdit} onChange={(value) => patch('materialCost', value)} />
                                 </td>
                               ) : null}
                               {flags.costs ? (
                                 <td>
-                                  <input
-                                    defaultValue={qtyDisplay(line.labor_cost)}
-                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
-                                    onChange={(event) => {
-                                      setDirty(true);
-                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], laborCost: event.target.value } }));
-                                    }}
-                                  />
+                                  <MoneyCell value={draft.laborCost ?? qtyDisplay(line.labor_cost)} disabled={!costEdit} onChange={(value) => patch('laborCost', value)} />
                                 </td>
                               ) : null}
                               {flags.costs ? (
                                 <td>
-                                  <input
-                                    defaultValue={qtyDisplay(line.other_cost)}
-                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
-                                    onChange={(event) => {
-                                      setDirty(true);
-                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], otherCost: event.target.value } }));
-                                    }}
-                                  />
+                                  <MoneyCell value={draft.otherCost ?? qtyDisplay(line.other_cost)} disabled={!costEdit} onChange={(value) => patch('otherCost', value)} />
                                 </td>
                               ) : null}
                               {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.unit_cost, lang, { unit: false })}</td> : null}
                               {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.line_cost, lang, { unit: false })}</td> : null}
                               {flags.selling ? (
                                 <td>
-                                  <input
-                                    defaultValue={qtyDisplay(line.selling_unit_price)}
-                                    disabled={!flags.sellingUpdate || detail?.status !== 'draft'}
-                                    onChange={(event) => {
-                                      setDirty(true);
-                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], sellingUnitPrice: event.target.value } }));
-                                    }}
-                                  />
+                                  <MoneyCell value={draft.sellingUnitPrice ?? qtyDisplay(line.selling_unit_price)} disabled={!sellEdit} onChange={(value) => patch('sellingUnitPrice', value)} />
                                 </td>
                               ) : null}
                               {flags.selling ? (
@@ -508,8 +562,32 @@ export function QuotesPricingPanel({
                                   {zeroSell ? t('مطلوب', 'Required') : egpDisplay(line.line_sell, lang, { unit: false })}
                                 </td>
                               ) : null}
+                              {flags.selling ? (
+                                <td>
+                                  <MoneyCell value={draft.discountAmount ?? qtyDisplay(line.discount_amount)} disabled={!sellEdit} onChange={(value) => patch('discountAmount', value)} />
+                                </td>
+                              ) : null}
+                              {flags.selling ? (
+                                <td>
+                                  <MoneyCell value={draft.taxAmount ?? qtyDisplay(line.tax_amount)} disabled={!sellEdit} onChange={(value) => patch('taxAmount', value)} />
+                                </td>
+                              ) : null}
                               {flags.profits ? <td className="font-mono" dir="ltr">{egpDisplay(line.estimated_profit, lang, { unit: false })}</td> : null}
-                              <td className="font-caption">{line.notes || line.supplier_quote_ref || '—'}</td>
+                              <td>
+                                <input
+                                  dir="ltr"
+                                  value={draft.supplierQuoteRef ?? String(line.supplier_quote_ref || '')}
+                                  disabled={!costEdit && !sellEdit}
+                                  onChange={(event) => patch('supplierQuoteRef', event.target.value)}
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  value={draft.notes ?? String(line.notes || '')}
+                                  disabled={!costEdit && !sellEdit}
+                                  onChange={(event) => patch('notes', event.target.value)}
+                                />
+                              </td>
                             </tr>
                           );
                         }),

@@ -1,25 +1,33 @@
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-import PDFDocument from 'pdfkit';
+import { pathToFileURL } from 'node:url';
 import arabicReshaper from 'arabic-reshaper';
+import bidiJs from 'bidi-js';
 import type { Bidi } from 'bidi-js';
 
-const require = createRequire(import.meta.url);
-const bidiMod = require('bidi-js') as (() => Bidi) | { default: () => Bidi };
-const bidiFactory = typeof bidiMod === 'function' ? bidiMod : bidiMod.default;
+const bidiFactory = (typeof bidiJs === 'function' ? bidiJs : (bidiJs as { default: () => Bidi }).default) as () => Bidi;
+
+async function loadPdfKit(): Promise<typeof import('pdfkit')> {
+  const cwd = process.cwd();
+  const nested = `${cwd}/server/node_modules/pdfkit/js/pdfkit.node.mjs`;
+  const root = `${cwd}/node_modules/pdfkit/js/pdfkit.node.mjs`;
+  const file = existsSync(nested) ? nested : root;
+  const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as { default: typeof import('pdfkit') };
+  return mod.default;
+}
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { forbidden } from '../errors.js';
 import { moneyFromInput, moneyMul } from '../money.js';
 import { getQuotation } from './quotes.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const FONT_DIR = path.resolve(here, '../../assets/fonts');
-const FONT_REG = path.join(FONT_DIR, 'NotoNaskhArabic-Regular.ttf');
-const FONT_BOLD = path.join(FONT_DIR, 'NotoNaskhArabic-Bold.ttf');
+function resolveFontFile(name: string): string {
+  const relatives = [`server/assets/fonts/${name}`, `assets/fonts/${name}`];
+  return relatives.find((file) => existsSync(file)) || relatives[0];
+}
+const FONT_REG = resolveFontFile('NotoNaskhArabic-Regular.ttf');
+const FONT_BOLD = resolveFontFile('NotoNaskhArabic-Bold.ttf');
+const FONT_DIR = 'server/assets/fonts';
 
 const bidi = bidiFactory();
 
@@ -44,6 +52,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   const taxId = companyField('DYAR_COMPANY_TAX_ID');
   const address = companyField('DYAR_COMPANY_ADDRESS');
 
+  const PDFDocument = await loadPdfKit();
   const doc = new PDFDocument({ size: 'A4', margin: 48, lang: 'ar', tagged: true });
   const chunks: Buffer[] = [];
   doc.on('data', (c) => chunks.push(c as Buffer));
@@ -52,19 +61,40 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     doc.on('error', reject);
   });
 
+  let bodyFont = 'Helvetica';
+  let headingFont = 'Helvetica-Bold';
   try {
-    doc.registerFont('Naskh', FONT_REG);
-    doc.registerFont('NaskhBold', FONT_BOLD);
-    doc.font('Naskh');
+    if (existsSync(FONT_REG) && existsSync(FONT_BOLD)) {
+      doc.registerFont('Naskh', FONT_REG);
+      doc.registerFont('NaskhBold', FONT_BOLD);
+      doc.font('Naskh');
+      bodyFont = 'Naskh';
+      headingFont = 'NaskhBold';
+    } else {
+      doc.font('Helvetica');
+    }
   } catch {
+    bodyFont = 'Helvetica';
+    headingFont = 'Helvetica-Bold';
     doc.font('Helvetica');
   }
 
   const pageWidth = doc.page.width - 96;
   const rtlText = (text: string, x: number, y: number, options: { width?: number; align?: 'right' | 'left' | 'center'; font?: string; size?: number } = {}) => {
-    if (options.font) doc.font(options.font);
+    const requested = options.font || bodyFont;
+    const mapped = requested === 'NaskhBold' ? headingFont : requested === 'Naskh' ? bodyFont : requested;
+    try {
+      doc.font(mapped);
+    } catch {
+      doc.font(bodyFont);
+    }
     if (options.size) doc.fontSize(options.size);
-    doc.text(shapeArabic(text), x, y, { width: options.width ?? pageWidth, align: options.align || 'right', features: ['rtla'] });
+    const payload = mapped.startsWith('Naskh') ? shapeArabic(text) : text;
+    try {
+      doc.text(payload, x, y, { width: options.width ?? pageWidth, align: options.align || 'right', features: mapped.startsWith('Naskh') ? ['rtla'] : undefined });
+    } catch {
+      doc.text(payload, x, y, { width: options.width ?? pageWidth, align: options.align || 'right' });
+    }
   };
 
   rtlText(legalAr || legalEn || 'DYAR', 48, 48, { font: 'NaskhBold', size: 16, align: 'right' });
@@ -140,9 +170,9 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
 }
 
 export async function writePdfFixture(buffer: Buffer, name: string): Promise<string> {
-  const dir = path.resolve(here, '../../tmp');
+  const dir = existsSync('server/tmp') || existsSync('server/src') ? 'server/tmp' : 'tmp';
   await mkdir(dir, { recursive: true });
-  const file = path.join(dir, name);
+  const file = `${dir}/${name}`;
   await writeFile(file, buffer);
   return file;
 }

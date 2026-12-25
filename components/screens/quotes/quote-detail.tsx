@@ -6,13 +6,13 @@ import type { Lang } from '@/lib/dyar-types';
 import {
   approveQuotation,
   createContract,
+  downloadQuotationPdf,
   patchQuotation,
-  quotationPdfHref,
   recordQuoteDecision,
   sendQuotation,
   submitQuotation,
 } from '@/lib/quotes-api';
-import { STATUS_LABELS, activityLabel, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
+import { QuotesWorkflow, STATUS_LABELS, activityLabel, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 export function QuotationDetail({
   lang,
@@ -21,13 +21,15 @@ export function QuotationDetail({
   busy,
   onBusy,
   onDirty,
+  onOpenContract,
 }: {
   lang: Lang;
   row: Record<string, unknown>;
   can: (code: string) => boolean;
   busy: boolean;
-  onBusy: (fn: () => Promise<unknown>, ok: string) => void;
+  onBusy: (fn: () => Promise<unknown>, ok: string, after?: (result: unknown) => void) => void;
   onDirty: (dirty: boolean) => void;
+  onOpenContract?: (id: string) => void;
 }) {
   const t = tFor(lang);
   const status = String(row.status || '');
@@ -37,12 +39,34 @@ export function QuotationDetail({
   const [terms, setTerms] = useState(String(row.terms_text || ''));
   const [validUntil, setValidUntil] = useState(String(row.valid_until || '').slice(0, 10));
   const [summary, setSummary] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
   const lines = (row.lines as Array<Record<string, string>>) || [];
   const flags = (row.financial || {}) as Record<string, boolean>;
   const locked = ['accepted', 'superseded', 'rejected'].includes(status);
 
+  const currentId =
+    status === 'accepted' ? 'accepted' : ['approved', 'sent', 'negotiation'].includes(status) ? 'quote_ok' : 'quote_draft';
+
   return (
     <div className="flex flex-col gap-6">
+      <QuotesWorkflow
+        lang={lang}
+        currentId={currentId}
+        nextAction={
+          status === 'draft'
+            ? t('استكمال البيانات التجارية ثم الإرسال للاعتماد', 'Complete commercial data then submit for approval')
+            : status === 'pending_approval'
+              ? t('اعتماد العرض', 'Approve the quotation')
+              : status === 'approved'
+                ? t('إرسال العرض للعميل', 'Send the quotation to the customer')
+                : status === 'sent' || status === 'negotiation'
+                  ? t('تسجيل قرار العميل', 'Record the customer decision')
+                  : status === 'accepted'
+                    ? t('تجهيز العقد من العرض المقبول', 'Prepare a contract from the accepted quotation')
+                    : undefined
+        }
+        blockedReason={locked ? t('العرض مغلق. التعديل يتطلب مراجعة معتمدة حسب دورة الاعتماد.', 'This quotation is locked. Changes require an authorized revision.') : undefined}
+      />
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -56,6 +80,10 @@ export function QuotationDetail({
           <dl className="quotes-dl">
             <div><dt>{t('العميل', 'Customer')}</dt><dd>{String(row.customer_name || '—')}</dd></div>
             <div><dt>{t('المشروع', 'Project')}</dt><dd className="font-mono" dir="ltr">{String(row.project_code || '—')}</dd></div>
+            <div><dt>{t('الوحدة', 'Unit')}</dt><dd>{String(row.unit_name || '—')}</dd></div>
+            <div><dt>{t('نسخة التسعير', 'Pricing version')}</dt><dd className="font-mono" dir="ltr">{row.pricing_version_no ? `V${row.pricing_version_no}` : '—'}</dd></div>
+            <div><dt>{t('المقايسة', 'BOQ')}</dt><dd className="font-mono" dir="ltr">{String(row.boq_code || '—')}</dd></div>
+            <div><dt>{t('تاريخ الإصدار', 'Issue date')}</dt><dd className="font-mono" dir="ltr">{quotesDate(row.created_at, lang)}</dd></div>
             <div>
               <dt>{t('إجمالي البيع', 'Selling total')}</dt>
               <dd className="font-mono" dir="ltr">{egpDisplay(row.selling_total, lang, { hidden: !flags.selling })}</dd>
@@ -74,11 +102,39 @@ export function QuotationDetail({
             <Button disabled={busy} onClick={() => onBusy(() => sendQuotation(String(row.id)), t('تم الإرسال', 'Sent'))}>{t('إرسال للعميل', 'Send to customer')}</Button>
           ) : null}
           {can('contracts.manage') && status === 'accepted' ? (
-            <Button disabled={busy} onClick={() => onBusy(() => createContract(String(row.id)), t('تم تجهيز العقد', 'Contract prepared'))}>{t('تجهيز عقد', 'Prepare contract')}</Button>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                onBusy(
+                  () => createContract(String(row.id)),
+                  t('تم تجهيز العقد', 'Contract prepared'),
+                  (result) => {
+                    const id = result && typeof result === 'object' ? String((result as { id?: string }).id || '') : '';
+                    if (id && onOpenContract) onOpenContract(id);
+                  }
+                )
+              }
+            >
+              {t('تجهيز عقد', 'Prepare contract')}
+            </Button>
           ) : null}
-          <a className="inline-flex h-10 items-center rounded border border-outline-variant px-3 font-label text-label-sm text-primary" href={quotationPdfHref(String(row.id))}>
-            {t('تنزيل PDF', 'Download PDF')}
-          </a>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || pdfBusy}
+            onClick={() =>
+              onBusy(async () => {
+                setPdfBusy(true);
+                try {
+                  await downloadQuotationPdf(String(row.id), `${String(row.quote_code || 'quotation')}.pdf`);
+                } finally {
+                  setPdfBusy(false);
+                }
+              }, t('تم تنزيل PDF', 'PDF downloaded'))
+            }
+          >
+            {pdfBusy ? t('جاري التنزيل…', 'Downloading…') : t('تنزيل PDF', 'Download PDF')}
+          </Button>
         </div>
       </section>
 
@@ -95,6 +151,8 @@ export function QuotationDetail({
               <th>{t('الوحدة', 'UoM')}</th>
               {flags.selling ? <th>{t('سعر الوحدة (ج.م)', 'Unit (EGP)')}</th> : null}
               {flags.selling ? <th>{t('الإجمالي (ج.م)', 'Total (EGP)')}</th> : null}
+              {flags.selling ? <th>{t('خصم', 'Discount')}</th> : null}
+              {flags.selling ? <th>{t('ضريبة', 'Tax')}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -108,13 +166,18 @@ export function QuotationDetail({
                 <td>{line.uom || '—'}</td>
                 {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.unit_price ?? line.selling_unit_price, lang)}</td> : null}
                 {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.line_sell, lang)}</td> : null}
+                {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.discount_amount, lang, { unit: false })}</td> : null}
+                {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.tax_amount, lang, { unit: false })}</td> : null}
               </tr>
             ))}
           </tbody>
         </table>
         {flags.selling ? (
-          <div className="flex justify-end border-t border-outline-variant px-4 py-3 font-mono text-headline-sm font-bold text-primary" dir="ltr">
-            {t('الإجمالي:', 'Total:')} {egpDisplay(row.selling_total, lang)}
+          <div className="quotes-sum border-t border-outline-variant px-4 py-3">
+            <div><span className="font-caption text-caption">{t('الإجمالي الفرعي', 'Subtotal')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.selling_total, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('الخصم', 'Discount')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.discount_total, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('الضريبة', 'Tax')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.tax_total, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('المبلغ النهائي', 'Final amount')}</span><p className="font-mono font-bold text-primary" dir="ltr">{egpDisplay(row.selling_total, lang)}</p></div>
           </div>
         ) : null}
       </article>
@@ -126,8 +189,8 @@ export function QuotationDetail({
               <h2 className="font-headline text-headline-sm">{t('نطاق الأعمال والشروط', 'Scope and terms')}</h2>
               <TextAreaField label={t('النطاق', 'Scope')} value={scope} onChange={(e) => { setScope(e.target.value); onDirty(true); }} />
               <TextAreaField label={t('الاستثناءات', 'Exclusions')} value={exclusions} onChange={(e) => { setExclusions(e.target.value); onDirty(true); }} />
-              <TextAreaField label={t('الشروط', 'Terms')} value={terms} onChange={(e) => { setTerms(e.target.value); onDirty(true); }} />
-              <TextField type="date" label={t('الصلاحية', 'Valid until')} value={validUntil} onChange={(e) => { setValidUntil(e.target.value); onDirty(true); }} />
+              <TextAreaField label={t('الشروط التجارية ومدة التنفيذ وجدول الدفعات المقترح', 'Commercial terms, proposed duration and payment schedule')} value={terms} onChange={(e) => { setTerms(e.target.value); onDirty(true); }} />
+              <TextField type="date" label={t('الصلاحية / الانتهاء', 'Validity / expiry')} value={validUntil} onChange={(e) => { setValidUntil(e.target.value); onDirty(true); }} />
               <Button disabled={busy} onClick={() => onBusy(async () => { await patchQuotation(String(row.id), { scopeText: scope, exclusionsText: exclusions, termsText: terms, validUntil }); onDirty(false); }, t('تم الحفظ', 'Saved'))}>{t('حفظ العرض', 'Save quotation')}</Button>
             </div>
           </>

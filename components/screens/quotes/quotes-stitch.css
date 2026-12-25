@@ -285,13 +285,103 @@
 .quotes-sheet input {
   height: 32px;
   width: 100%;
-  min-width: 72px;
+  min-width: 96px;
   border-radius: 6px;
   border: 1px solid var(--dyar-outline-variant);
   background: var(--dyar-surface);
   padding-inline: 8px;
   font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
   font-size: 12px;
+  direction: ltr;
+  text-align: right;
+  unicode-bidi: isolate;
+  box-sizing: border-box;
+}
+
+.quotes-sheet input:disabled {
+  background: var(--dyar-surface-subtle);
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--dyar-outline-variant);
+  border-radius: 12px;
+  background: var(--dyar-surface);
+}
+
+.quotes-flow ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quotes-flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--dyar-outline-variant);
+  font-size: 11px;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-flow li span {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--dyar-surface-subtle);
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 10px;
+}
+
+.quotes-flow li[data-state="done"] {
+  background: color-mix(in srgb, var(--dyar-success-container) 50%, transparent);
+  color: var(--dyar-on-surface);
+}
+
+.quotes-flow li[data-state="current"] {
+  background: var(--dyar-accent);
+  color: var(--dyar-on-accent);
+  border-color: var(--dyar-accent);
+}
+
+.quotes-flow-meta {
+  font-size: 12px;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-flow-block {
+  color: var(--dyar-danger);
+}
+
+.quotes-form-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .quotes-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .quotes-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .quotes-sum {

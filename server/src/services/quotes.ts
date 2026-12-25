@@ -6,7 +6,8 @@ import { projectAccessSql, quotesFinancialFlags, type QuotesFinancialFlags } fro
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { moneyAdd, moneyFromInput, moneyPercentOf, type Money } from '../money.js';
+import { moneyAdd, moneyFromInput, moneyMul, moneyPercentOf, type Money } from '../money.js';
+import { quantityFromInput } from '../quantity.js';
 import { pageResult, parsePage } from '../paging.js';
 import { noteCommittedSync } from '../sync/context.js';
 import { nextCode } from './crm.js';
@@ -259,12 +260,15 @@ export async function getPricingRequest(id: string, user: AuthUser = currentUser
   const pf = projectAccessSql(access, 'p', 2);
   const found = await query(
     `select pr.id::text, pr.code, pr.status, pr.priority, pr.due_on::text, pr.notes, pr.project_id::text, pr.assigned_user_id::text,
-            b.code as boq_code, b.id::text as boq_version_id, p.uid::text as project_uid, p.code as project_code,
-            cust.full_name as customer_name
+            b.code as boq_code, b.id::text as boq_version_id, b.version_no::text as boq_revision, b.handed_off_at::text as technical_approval_at,
+            p.uid::text as project_uid, p.code as project_code, p.ar_name as project_name,
+            cust.full_name as customer_name, un.address as unit_name, u.en_name as assignee
        from public.pricing_requests pr
        join public.projects p on p.id = pr.project_id
        join public.boq_versions b on b.id = pr.boq_version_id
        left join public.customers cust on cust.id = pr.customer_id
+       left join public.units un on un.id = pr.unit_id
+       left join public.users u on u.id = pr.assigned_user_id
       where (pr.id::text = $1 or pr.code = $1) and ${pf.sql}`,
     [id, ...pf.params]
   );
@@ -464,6 +468,52 @@ export async function createPricingVersion(requestId: string, user: AuthUser = c
         req.id,
       ]);
     }
+    if (versionNo > 1) {
+      const prior = await client.query(
+        `select item_code, boq_line_id::text, material_cost::text, labor_cost::text, other_cost::text,
+                selling_unit_price::text, discount_amount::text, tax_amount::text, notes, supplier_quote_ref
+           from public.pricing_lines
+          where version_id = (
+            select id from public.pricing_versions
+             where request_id = $1::uuid and version_no = $2
+             order by version_no desc limit 1
+          )`,
+        [req.id, versionNo - 1]
+      );
+      for (const line of prior.rows) {
+        const totals = computePricingLine({
+          quantity: '0',
+          materialCost: String(line.material_cost || '0'),
+          laborCost: String(line.labor_cost || '0'),
+          otherCost: String(line.other_cost || '0'),
+          sellingUnitPrice: String(line.selling_unit_price || '0'),
+          discountAmount: String(line.discount_amount || '0'),
+          taxAmount: String(line.tax_amount || '0'),
+        });
+        await client.query(
+          `update public.pricing_lines set
+             material_cost = $3, labor_cost = $4, other_cost = $5,
+             unit_cost = $6, selling_unit_price = $7, discount_amount = $8, tax_amount = $9,
+             line_cost = (quantity * $6::numeric), line_sell = (quantity * $7::numeric) - $8::numeric,
+             estimated_profit = ((quantity * $7::numeric) - $8::numeric) - (quantity * $6::numeric),
+             notes = $10, supplier_quote_ref = $11, updated_at = now()
+           where version_id = $1::uuid and boq_line_id is not distinct from $2::uuid`,
+          [
+            inserted.rows[0].id,
+            line.boq_line_id,
+            totals.materialCost,
+            totals.laborCost,
+            totals.otherCost,
+            totals.unitCost,
+            totals.sellingUnitPrice,
+            totals.discountAmount,
+            totals.taxAmount,
+            line.notes || '',
+            line.supplier_quote_ref || null,
+          ]
+        );
+      }
+    }
     noteCommittedSync({});
     return { id: inserted.rows[0].id, versionNo, status: 'draft' };
   });
@@ -474,9 +524,26 @@ export async function getPricingVersion(id: string, user: AuthUser = currentUser
   assertPermission(user, 'pricing.read');
   const flags = quotesFinancialFlags(user);
   const scoped = await scopedPricingVersion(user, id);
-  const version = await query(`select * from public.pricing_versions where id::text = $1`, [scoped.id]);
+  const version = await query(
+    `select v.*, v.id::text, pr.code as request_code, pr.status as request_status, b.code as boq_code,
+            p.code as project_code, cust.full_name as customer_name
+       from public.pricing_versions v
+       join public.pricing_requests pr on pr.id = v.request_id
+       join public.projects p on p.id = pr.project_id
+       join public.boq_versions b on b.id = pr.boq_version_id
+       left join public.customers cust on cust.id = pr.customer_id
+      where v.id::text = $1`,
+    [scoped.id]
+  );
   if (!version.rows[0]) throw notFound('PricingVersion', id);
-  const lines = await query(`select * from public.pricing_lines where version_id = $1::uuid order by sort_order, created_at`, [scoped.id]);
+  const lines = await query(
+    `select pl.*, pl.id::text, uom.code as uom
+       from public.pricing_lines pl
+       left join public.units_of_measure uom on uom.id = pl.uom_id
+      where pl.version_id = $1::uuid
+      order by pl.sort_order, pl.created_at`,
+    [scoped.id]
+  );
   const mapped = lines.rows.map((row) => redactPricing(flags, row));
   const grouped: Record<string, typeof mapped> = {};
   for (const line of mapped) {
@@ -646,19 +713,28 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
   const flags = quotesFinancialFlags(user);
   const scoped = await scopedQuotation(user, id);
   const found = await query(
-    `select q.*, q.id::text, p.code as project_code, p.uid::text as project_uid, cust.full_name as customer_name
+    `select q.*, q.id::text, p.code as project_code, p.uid::text as project_uid, p.ar_name as project_name,
+            cust.full_name as customer_name, un.address as unit_name, pv.version_no::text as pricing_version_no, b.code as boq_code
        from public.customer_quotes q
        join public.projects p on p.id = q.project_id
        left join public.customers cust on cust.id = coalesce(q.customer_id, p.customer_id)
+       left join public.units un on un.id = p.unit_id
+       left join public.pricing_versions pv on pv.id = q.pricing_version_id
+       left join public.boq_versions b on b.id = q.boq_version_id
       where q.id::text = $1
       order by q.revision_no desc
       limit 1`,
     [scoped.id]
   );
   if (!found.rows[0]) throw notFound('Quotation', id);
-  const lines = await query(`select * from public.customer_quote_lines where quote_id = $1::uuid order by created_at`, [
-    found.rows[0].id,
-  ]);
+  const lines = await query(
+    `select l.*, l.id::text, uom.code as uom
+       from public.customer_quote_lines l
+       left join public.units_of_measure uom on uom.id = l.uom_id
+      where l.quote_id = $1::uuid
+      order by l.created_at`,
+    [found.rows[0].id]
+  );
   const comms = await query(
     `select * from public.customer_communications where quote_id = $1::uuid order by occurred_at`,
     [found.rows[0].id]
@@ -677,7 +753,15 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
   );
   return {
     ...redactPricing(flags, found.rows[0]),
-    lines: lines.rows.map((row) => redactPricing(flags, row)),
+    lines: lines.rows.map((row) => {
+      let lineSell: string | undefined;
+      try {
+        lineSell = moneyMul(quantityFromInput(String(row.quantity || '0')), moneyFromInput(String(row.unit_price || '0')));
+      } catch {
+        lineSell = undefined;
+      }
+      return redactPricing(flags, { ...row, line_sell: lineSell });
+    }),
     communications: comms.rows,
     decisions: decisions.rows,
     versions: versions.rows,
@@ -857,12 +941,14 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
   const flags = quotesFinancialFlags(user);
   const scoped = await scopedContract(user, id);
   const found = await query(
-    `select c.*, c.id::text, p.code as project_code, p.uid::text as project_uid, p.commercial_status,
-            q.quote_code, q.status as quote_status, cust.full_name as customer_name
+    `select c.*, c.id::text, p.code as project_code, p.uid::text as project_uid, p.ar_name as project_name, p.commercial_status,
+            q.quote_code, q.status as quote_status, b.code as boq_code, cust.full_name as customer_name, un.address as unit_name
        from public.contracts c
        join public.projects p on p.id = c.project_id
        left join public.customer_quotes q on q.id = c.accepted_quote_id
+       left join public.boq_versions b on b.id = q.boq_version_id
        left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
+       left join public.units un on un.id = coalesce(c.unit_id, p.unit_id)
       where c.id::text = $1`,
     [scoped.id]
   );
@@ -953,8 +1039,8 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
     if (existing.rows[0]) throw conflict('A contract already exists for this quotation', existing.rows[0]);
     const code = await nextCode(client, 'contracts');
     const inserted = await client.query(
-      `insert into public.contracts (code, project_id, accepted_quote_id, currency, status, lead_id, customer_id, contractual_amount)
-       values ($1,$2::bigint,$3::uuid,$4,'draft',$5::bigint,$6::uuid,$7)
+      `insert into public.contracts (code, project_id, accepted_quote_id, currency, status, lead_id, customer_id, unit_id, contractual_amount)
+       values ($1,$2::bigint,$3::uuid,$4,'draft',$5::bigint,$6::uuid,(select unit_id from public.projects where id = $2::bigint),$7)
        returning *`,
       [
         code,
@@ -1208,7 +1294,7 @@ export async function saveAddendumLines(
       cost,
     ]);
     noteCommittedSync({});
-    return addendum;
+    return getAddendum(addendum.id, user);
   });
 }
 
@@ -1218,8 +1304,9 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
   const flags = quotesFinancialFlags(user);
   const scoped = await scopedAddendum(user, id);
   const found = await query(
-    `select a.*, a.id::text, c.code as contract_code, p.code as project_code, cust.full_name as customer_name,
-            a.approved_at::text, a.accepted_at::text, a.created_at::text
+    `select a.*, a.id::text, c.code as contract_code, c.contractual_amount::text as contract_amount_before,
+            p.code as project_code, cust.full_name as customer_name,
+            a.approved_at::text, a.accepted_at::text, a.created_at::text, a.schedule_impact_days::text as schedule_impact_days
        from public.contract_addenda a
        join public.contracts c on c.id = a.contract_id
        join public.projects p on p.id = c.project_id
@@ -1275,12 +1362,16 @@ export async function quotesLookups(kind: string, q: string, user: AuthUser = cu
     assertPermission(user, 'pricing.manage');
     const pf = projectAccessSql(access, 'p', 2);
     const rows = await query(
-      `select b.id::text as value, b.code as label, p.code as hint
+      `select b.id::text as value, b.code as label, p.code as hint,
+              cust.full_name as customer, p.code as project, p.ar_name as location,
+              un.address as unit, b.handed_off_at::text as "handedOffAt", b.version_no::text as revision
          from public.boq_versions b
          join public.projects p on p.id = b.project_id
+         left join public.customers cust on cust.id = p.customer_id
+         left join public.units un on un.id = p.unit_id
          left join public.pricing_requests pr on pr.boq_version_id = b.id
         where b.status in ('handed_off','approved') and pr.id is null and ${pf.sql}
-          and ($1::text is null or b.code ilike $1 or p.code ilike $1)
+          and ($1::text is null or b.code ilike $1 or p.code ilike $1 or cust.full_name ilike $1)
         order by b.handed_off_at desc nulls last
         limit 40`,
       [term, ...pf.params]
@@ -1304,12 +1395,55 @@ export async function quotesLookups(kind: string, q: string, user: AuthUser = cu
     assertPermission(user, 'contracts.read');
     const pf = projectAccessSql(access, 'p', 2);
     const rows = await query(
-      `select c.id::text as value, c.code as label, cust.full_name as hint
+      `select c.id::text as value, c.code as label, cust.full_name as hint,
+              cust.full_name as customer, p.code as project, un.address as unit
          from public.contracts c
          join public.projects p on p.id = c.project_id
          left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
-        where ${pf.sql} and ($1::text is null or c.code ilike $1 or cust.full_name ilike $1)
+         left join public.units un on un.id = coalesce(c.unit_id, p.unit_id)
+        where ${pf.sql} and c.status in ('confirmed','signed','approved')
+          and ($1::text is null or c.code ilike $1 or cust.full_name ilike $1)
         order by c.created_at desc
+        limit 40`,
+      [term, ...pf.params]
+    );
+    return { items: rows.rows };
+  }
+  if (kind === 'pricing_versions') {
+    assertPermission(user, 'quotations.manage');
+    const pf = projectAccessSql(access, 'p', 2);
+    const rows = await query(
+      `select v.id::text as value,
+              (pr.code || ' / V' || v.version_no::text) as label,
+              cust.full_name as hint,
+              cust.full_name as customer, p.code as project, b.code as boq
+         from public.pricing_versions v
+         join public.pricing_requests pr on pr.id = v.request_id
+         join public.projects p on p.id = pr.project_id
+         join public.boq_versions b on b.id = pr.boq_version_id
+         left join public.customers cust on cust.id = pr.customer_id
+         left join public.customer_quotes q on q.pricing_version_id = v.id and q.status <> 'superseded'
+        where v.status = 'approved' and q.id is null and ${pf.sql}
+          and ($1::text is null or pr.code ilike $1 or p.code ilike $1 or cust.full_name ilike $1)
+        order by v.approved_at desc nulls last
+        limit 40`,
+      [term, ...pf.params]
+    );
+    return { items: rows.rows };
+  }
+  if (kind === 'quotations') {
+    assertPermission(user, 'contracts.manage');
+    const pf = projectAccessSql(access, 'p', 2);
+    const rows = await query(
+      `select q.id::text as value, q.quote_code as label, cust.full_name as hint,
+              cust.full_name as customer, p.code as project
+         from public.customer_quotes q
+         join public.projects p on p.id = q.project_id
+         left join public.customers cust on cust.id = coalesce(q.customer_id, p.customer_id)
+         left join public.contracts c on c.accepted_quote_id = q.id
+        where q.status = 'accepted' and c.id is null and ${pf.sql}
+          and ($1::text is null or q.quote_code ilike $1 or cust.full_name ilike $1 or p.code ilike $1)
+        order by q.updated_at desc
         limit 40`,
       [term, ...pf.params]
     );

@@ -10,7 +10,7 @@ import {
   quotesLookups,
   startPricingRequest,
 } from '@/lib/quotes-api';
-import { CrmIcon, STATUS_LABELS, activityLabel, quotesDate, statusLabel, tFor } from './quotes-ui';
+import { CrmIcon, QuotesWorkflow, STATUS_LABELS, activityLabel, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 export function PricingRequestDetail({
   lang,
@@ -25,7 +25,7 @@ export function PricingRequestDetail({
   row: Record<string, unknown>;
   can: (code: string) => boolean;
   busy: boolean;
-  onBusy: (fn: () => Promise<unknown>, ok: string) => void;
+  onBusy: (fn: () => Promise<unknown>, ok: string, after?: (result: unknown) => void) => void;
   onToast: (msg: string, tone?: 'success' | 'danger') => void;
   onOpenPricing: (versionId: string) => void;
 }) {
@@ -48,6 +48,17 @@ export function PricingRequestDetail({
 
   return (
     <div className="flex flex-col gap-6">
+      <QuotesWorkflow
+        lang={lang}
+        currentId={status === 'completed' ? 'draft' : 'request'}
+        nextAction={
+          status === 'pending'
+            ? t('إسناد موظف مسؤول ثم بدء التسعير', 'Assign a responsible employee then start pricing')
+            : latest?.id
+              ? t('فتح مساحة التسعير', 'Open the pricing workspace')
+              : t('إنشاء مسودة تسعير', 'Create a pricing draft')
+        }
+      />
       <nav className="flex items-center gap-1 font-caption text-caption text-on-surface-variant">
         <span>{t('عروض الأسعار والعقود', 'Quotations & contracts')}</span>
         <CrmIcon name="chevron_left" className="text-[14px]" />
@@ -129,7 +140,11 @@ export function PricingRequestDetail({
             <dl className="quotes-dl">
               <div><dt>{t('المقايسة', 'BOQ')}</dt><dd className="font-mono" dir="ltr">{String(row.boq_code || '—')}</dd></div>
               <div><dt>{t('المراجعة', 'Revision')}</dt><dd className="font-mono" dir="ltr">{String(row.boq_revision || '—')}</dd></div>
+              <div><dt>{t('العميل', 'Customer')}</dt><dd>{String(row.customer_name || '—')}</dd></div>
               <div><dt>{t('المشروع', 'Project')}</dt><dd className="font-mono" dir="ltr">{String(row.project_code || '—')}</dd></div>
+              <div><dt>{t('الوحدة', 'Unit')}</dt><dd>{String(row.unit_name || '—')}</dd></div>
+              <div><dt>{t('الاعتماد الفني', 'Technical approval')}</dt><dd className="font-mono" dir="ltr">{quotesDate(row.technical_approval_at, lang)}</dd></div>
+              <div><dt>{t('المسؤول', 'Assignee')}</dt><dd>{String(row.assignee || '—')}</dd></div>
               <div><dt>{t('الاستحقاق', 'Due')}</dt><dd className="font-mono" dir="ltr">{quotesDate(row.due_on, lang)}</dd></div>
             </dl>
             <p className="font-body text-body-sm">{String(row.notes || t('لا توجد ملاحظات', 'No notes'))}</p>

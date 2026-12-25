@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, StatusBadge, TextField } from '@/components/ui';
+import { Button, SelectField, StatusBadge, TextField } from '@/components/ui';
 import type { Lang } from '@/lib/dyar-types';
 import { acceptAddendum, approveAddendum, saveAddendumLines } from '@/lib/quotes-api';
-import { STATUS_LABELS, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
+import { QuotesWorkflow, STATUS_LABELS, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 export function AddendumDetail({
   lang,
@@ -18,22 +18,34 @@ export function AddendumDetail({
   row: Record<string, unknown>;
   can: (code: string) => boolean;
   busy: boolean;
-  onBusy: (fn: () => Promise<unknown>, ok: string) => void;
+  onBusy: (fn: () => Promise<unknown>, ok: string, after?: (result: unknown) => void) => void;
   onDirty: (dirty: boolean) => void;
 }) {
   const t = tFor(lang);
   const status = String(row.status || '');
   const flags = (row.financial || {}) as Record<string, boolean>;
   const existing = ((row.lines as Array<Record<string, string>>) || []).map((line) => ({
+    kind: Number(line.quantity) < 0 ? 'remove' : 'add',
     description: String(line.description || ''),
-    quantity: String(line.quantity || ''),
+    quantity: String(Math.abs(Number(line.quantity || '0')) || line.quantity || ''),
     unitPrice: String(line.unit_price || ''),
     costUnitPrice: String(line.cost_unit_price || ''),
     lineSell: String(line.line_sell || ''),
   }));
-  const [lines, setLines] = useState(existing.length ? existing : [{ description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', lineSell: '' }]);
+  const [lines, setLines] = useState(existing.length ? existing : [{ kind: 'add', description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', lineSell: '' }]);
   return (
     <div className="flex flex-col gap-6">
+      <QuotesWorkflow
+        lang={lang}
+        currentId="planning"
+        nextAction={
+          status === 'draft'
+            ? t('إدخال بنود الإضافة أو التخفيض ثم الاعتماد', 'Enter added or reduced items then approve')
+            : status === 'approved'
+              ? t('تسجيل قبول العميل — دون تعديل العقد الأصلي', 'Record customer acceptance — do not overwrite the original contract')
+              : t('القيمة التعاقدية المعدلة تظهر بعد قبول العميل', 'The revised contractual value appears after customer acceptance')
+        }
+      />
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -45,8 +57,16 @@ export function AddendumDetail({
             <div><dt>{t('المشروع', 'Project')}</dt><dd className="font-mono" dir="ltr">{String(row.project_code || '—')}</dd></div>
             <div><dt>{t('العميل', 'Customer')}</dt><dd>{String(row.customer_name || '—')}</dd></div>
             <div>
+              <dt>{t('قيمة العقد قبل التعديل', 'Contract value before')}</dt>
+              <dd className="font-mono" dir="ltr">{egpDisplay(row.contract_amount_before, lang, { hidden: !flags.selling })}</dd>
+            </div>
+            <div>
               <dt>{t('صافي أثر الملحق', 'Net impact')}</dt>
               <dd className="font-mono" dir="ltr">{egpDisplay(row.selling_amount, lang, { hidden: !flags.selling })}</dd>
+            </div>
+            <div>
+              <dt>{t('أثر الجدول (أيام)', 'Schedule impact (days)')}</dt>
+              <dd className="font-mono" dir="ltr">{String(row.schedule_impact_days || '—')}</dd>
             </div>
           </dl>
           <div className="quotes-readonly">
@@ -86,15 +106,43 @@ export function AddendumDetail({
         <article className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
           <h2 className="font-headline text-headline-sm">{t('محرر بنود الملحق', 'Addendum line editor')}</h2>
           {lines.map((line, index) => (
-            <div key={index} className="grid grid-cols-1 gap-2 md:grid-cols-4">
+            <div key={index} className="grid grid-cols-1 gap-2 md:grid-cols-5">
+              <SelectField
+                label={t('النوع', 'Type')}
+                value={line.kind}
+                options={[
+                  { value: 'add', label: t('إضافة', 'Addition') },
+                  { value: 'remove', label: t('تخفيض / حذف', 'Reduction / removal') },
+                ]}
+                onChange={(e) => { const next = [...lines]; next[index] = { ...line, kind: e.target.value }; setLines(next); onDirty(true); }}
+              />
               <TextField label={t('الوصف', 'Description')} value={line.description} onChange={(e) => { const next = [...lines]; next[index] = { ...line, description: e.target.value }; setLines(next); onDirty(true); }} />
               <TextField label={t('الكمية', 'Qty')} value={line.quantity} onChange={(e) => { const next = [...lines]; next[index] = { ...line, quantity: e.target.value }; setLines(next); onDirty(true); }} />
               {flags.sellingUpdate ? <TextField label={t('سعر البيع', 'Selling')} value={line.unitPrice} onChange={(e) => { const next = [...lines]; next[index] = { ...line, unitPrice: e.target.value }; setLines(next); onDirty(true); }} /> : null}
-              {flags.costsUpdate ? <TextField label={t('التكلفة', 'Cost')} value={line.costUnitPrice} onChange={(e) => { const next = [...lines]; next[index] = { ...line, costUnitPrice: e.target.value }; setLines(next); onDirty(true); }} /> : null}
+              {flags.costsUpdate ? <TextField label={t('تكلفة داخلية', 'Internal cost')} value={line.costUnitPrice} onChange={(e) => { const next = [...lines]; next[index] = { ...line, costUnitPrice: e.target.value }; setLines(next); onDirty(true); }} /> : null}
             </div>
           ))}
-          <Button variant="outline" type="button" onClick={() => { setLines([...lines, { description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', lineSell: '' }]); onDirty(true); }}>{t('بند إضافي', 'Add line')}</Button>
-          <Button disabled={busy} onClick={() => onBusy(async () => { await saveAddendumLines(String(row.id), lines); onDirty(false); }, t('حُفظت بنود الملحق', 'Addendum lines saved'))}>{t('حفظ البنود', 'Save lines')}</Button>
+          <p className="font-caption text-caption">{t('تجاوز التكلفة الداخلية لا يُحوَّل تلقائياً إلى دين على العميل.', 'Internal cost overruns do not automatically become customer debt.')}</p>
+          <Button variant="outline" type="button" onClick={() => { setLines([...lines, { kind: 'add', description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', lineSell: '' }]); onDirty(true); }}>{t('بند إضافي', 'Add line')}</Button>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              onBusy(async () => {
+                await saveAddendumLines(
+                  String(row.id),
+                  lines.map((line) => ({
+                    description: line.description,
+                    quantity: line.kind === 'remove' && !String(line.quantity).startsWith('-') ? `-${line.quantity}` : line.quantity,
+                    unitPrice: line.unitPrice,
+                    costUnitPrice: line.costUnitPrice,
+                  }))
+                );
+                onDirty(false);
+              }, t('حُفظت بنود الملحق', 'Addendum lines saved'))
+            }
+          >
+            {t('حفظ البنود', 'Save lines')}
+          </Button>
         </article>
       ) : (
         <article className="overflow-x-auto rounded-md border border-outline-variant bg-surface">

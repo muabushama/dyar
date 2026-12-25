@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Button, StatusBadge, TextAreaField, TextField } from '@/components/ui';
 import type { Lang } from '@/lib/dyar-types';
 import { approveContract, confirmContract, patchContract, savePaymentStages, submitContract } from '@/lib/quotes-api';
-import { STATUS_LABELS, egpDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
+import { QuotesWorkflow, STATUS_LABELS, egpDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
 
-type StageDraft = { name: string; amount: string; dueOn: string; conditions: string };
+type StageDraft = { name: string; amount: string; percent: string; dueOn: string; conditions: string; notes: string };
 
 export function ContractDetail({
   lang,
@@ -15,13 +15,15 @@ export function ContractDetail({
   busy,
   onBusy,
   onDirty,
+  onOpenAddendum,
 }: {
   lang: Lang;
   row: Record<string, unknown>;
   can: (code: string) => boolean;
   busy: boolean;
-  onBusy: (fn: () => Promise<unknown>, ok: string) => void;
+  onBusy: (fn: () => Promise<unknown>, ok: string, after?: (result: unknown) => void) => void;
   onDirty: (dirty: boolean) => void;
+  onOpenAddendum?: (id: string) => void;
 }) {
   const t = tFor(lang);
   const status = String(row.status || '');
@@ -31,12 +33,15 @@ export function ContractDetail({
   const stages = ((row.paymentStages as Array<Record<string, string>>) || []).map((stage) => ({
     name: String(stage.name || ''),
     amount: String(stage.amount || ''),
+    percent: String(stage.percent || ''),
     dueOn: String(stage.due_on || '').slice(0, 10),
     conditions: String(stage.conditions || ''),
+    notes: String(stage.notes || ''),
   }));
-  const [draft, setDraft] = useState<StageDraft[]>(stages.length ? stages : [{ name: '', amount: '', dueOn: '', conditions: '' }]);
+  const [draft, setDraft] = useState<StageDraft[]>(stages.length ? stages : [{ name: '', amount: '', percent: '', dueOn: '', conditions: '', notes: '' }]);
   const [scope, setScope] = useState(String(row.scope_text || ''));
   const [terms, setTerms] = useState(String(row.terms_text || ''));
+  const [exclusions, setExclusions] = useState(String(row.exclusions_text || ''));
   const [startOn, setStartOn] = useState(String(row.start_on || '').slice(0, 10));
   const [delivery, setDelivery] = useState(String(row.expected_delivery_on || '').slice(0, 10));
   const [section, setSection] = useState<'overview' | 'payments' | 'addenda' | 'docs' | 'audit'>('overview');
@@ -47,6 +52,20 @@ export function ContractDetail({
 
   return (
     <div className="flex flex-col gap-6">
+      <QuotesWorkflow
+        lang={lang}
+        currentId={confirmed ? 'planning' : status === 'approved' ? 'contract_ok' : 'contract_prep'}
+        nextAction={
+          status === 'draft'
+            ? t('استكمال النطاق وجدول الدفعات ثم الإرسال للاعتماد', 'Complete scope and payment stages then submit')
+            : status === 'pending_approval'
+              ? t('اعتماد العقد', 'Approve the contract')
+              : status === 'approved'
+                ? t('تأكيد العقد والتسليم التجاري للتخطيط', 'Confirm the contract and commercially hand off for planning')
+                : t('إنشاء ملحق عند طلب تغيير العميل — دون تعديل العقد الأصلي', 'Create an addendum for customer changes — do not edit the original contract')
+        }
+        blockedReason={locked ? t('العقد المعتمد أو المؤكد للقراءة فقط.', 'Approved or confirmed contracts are read-only.') : undefined}
+      />
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -64,6 +83,8 @@ export function ContractDetail({
             {t('البدء:', 'Start:')} <span className="font-mono text-on-surface" dir="ltr">{quotesDate(startOn, lang)}</span>
             {' · '}{t('التسليم:', 'Delivery:')} <span className="font-mono text-on-surface" dir="ltr">{quotesDate(delivery, lang)}</span>
             {' · '}{t('العرض المرجعي:', 'Quote ref:')} <span className="font-mono text-primary" dir="ltr">{String(row.quote_code || '—')}</span>
+            {' · '}{t('الوحدة:', 'Unit:')} {String(row.unit_name || '—')}
+            {' · '}{t('المقايسة:', 'BOQ:')} <span className="font-mono" dir="ltr">{String(row.boq_code || '—')}</span>
           </p>
         </div>
         {flags.selling ? (
@@ -126,17 +147,19 @@ export function ContractDetail({
             <TextField type="date" label={t('تاريخ البدء', 'Start')} value={startOn} onChange={(e) => { setStartOn(e.target.value); onDirty(true); }} />
             <TextField type="date" label={t('التسليم المتوقع', 'Expected delivery')} value={delivery} onChange={(e) => { setDelivery(e.target.value); onDirty(true); }} />
           </div>
-          <TextAreaField label={t('النطاق', 'Scope')} value={scope} onChange={(e) => { setScope(e.target.value); onDirty(true); }} />
-          <TextAreaField label={t('الشروط القانونية وضمان الأعمال', 'Legal terms and work warranty')} value={terms} onChange={(e) => { setTerms(e.target.value); onDirty(true); }} />
-          <Button disabled={busy} onClick={() => onBusy(async () => { await patchContract(String(row.id), { startOn, expectedDeliveryOn: delivery, scopeText: scope, termsText: terms }); onDirty(false); }, t('تم الحفظ', 'Saved'))}>{t('حفظ العقد', 'Save contract')}</Button>
+          <TextAreaField label={t('نطاق الأعمال', 'Scope of work')} value={scope} onChange={(e) => { setScope(e.target.value); onDirty(true); }} />
+          <TextAreaField label={t('مسؤوليات الطرفين والشروط', 'Responsibilities and terms')} value={terms} onChange={(e) => { setTerms(e.target.value); onDirty(true); }} />
+          <TextAreaField label={t('الاستثناءات', 'Exclusions')} value={exclusions} onChange={(e) => { setExclusions(e.target.value); onDirty(true); }} />
+          <Button disabled={busy} onClick={() => onBusy(async () => { await patchContract(String(row.id), { startOn, expectedDeliveryOn: delivery, scopeText: scope, termsText: terms, exclusionsText: exclusions }); onDirty(false); }, t('تم الحفظ', 'Saved'))}>{t('حفظ العقد', 'Save contract')}</Button>
         </article>
       ) : section === 'overview' ? (
         <article className="grid grid-cols-1 gap-3 rounded-md border border-outline-variant bg-surface p-6 md:grid-cols-2">
           <h2 className="font-headline text-headline-sm md:col-span-2">{t('بيانات العقد', 'Contract information')}</h2>
           <div className="quotes-readonly"><span>{t('تاريخ البدء', 'Start')}</span><p className="font-mono" dir="ltr">{quotesDate(startOn, lang)}</p></div>
           <div className="quotes-readonly"><span>{t('التسليم المتوقع', 'Expected delivery')}</span><p className="font-mono" dir="ltr">{quotesDate(delivery, lang)}</p></div>
-          <div className="quotes-readonly md:col-span-2"><span>{t('النطاق', 'Scope')}</span><p className="whitespace-pre-wrap font-body text-body-sm">{scope || '—'}</p></div>
-          <div className="quotes-readonly md:col-span-2"><span>{t('الشروط القانونية وضمان الأعمال', 'Legal terms')}</span><p className="whitespace-pre-wrap font-body text-body-sm">{terms || '—'}</p></div>
+          <div className="quotes-readonly md:col-span-2"><span>{t('نطاق الأعمال', 'Scope of work')}</span><p className="whitespace-pre-wrap font-body text-body-sm">{scope || '—'}</p></div>
+          <div className="quotes-readonly md:col-span-2"><span>{t('مسؤوليات الطرفين والشروط', 'Responsibilities and terms')}</span><p className="whitespace-pre-wrap font-body text-body-sm">{terms || '—'}</p></div>
+          <div className="quotes-readonly md:col-span-2"><span>{t('الاستثناءات', 'Exclusions')}</span><p className="whitespace-pre-wrap font-body text-body-sm">{exclusions || '—'}</p></div>
         </article>
       ) : null}
 
@@ -146,14 +169,16 @@ export function ContractDetail({
         {editable ? (
           <>
             {draft.map((stage, index) => (
-              <div key={index} className="grid grid-cols-1 gap-2 md:grid-cols-4">
-                <TextField label={t('المرحلة', 'Stage')} value={stage.name} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, name: e.target.value }; setDraft(next); onDirty(true); }} />
+              <div key={index} className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                <TextField label={t('اسم المرحلة', 'Stage name')} value={stage.name} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, name: e.target.value }; setDraft(next); onDirty(true); }} />
                 <TextField label={t('المبلغ', 'Amount')} value={stage.amount} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, amount: e.target.value }; setDraft(next); onDirty(true); }} />
-                <TextField type="date" label={t('الاستحقاق', 'Due')} value={stage.dueOn} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, dueOn: e.target.value }; setDraft(next); onDirty(true); }} />
-                <TextField label={t('الشروط', 'Conditions')} value={stage.conditions} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, conditions: e.target.value }; setDraft(next); onDirty(true); }} />
+                <TextField label={t('النسبة %', 'Percent %')} value={stage.percent} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, percent: e.target.value }; setDraft(next); onDirty(true); }} />
+                <TextField type="date" label={t('الاستحقاق / المعلم', 'Due / milestone')} value={stage.dueOn} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, dueOn: e.target.value }; setDraft(next); onDirty(true); }} />
+                <TextField label={t('شروط الدفع', 'Payment conditions')} value={stage.conditions} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, conditions: e.target.value }; setDraft(next); onDirty(true); }} />
+                <TextField label={t('ملاحظات', 'Notes')} value={stage.notes} onChange={(e) => { const next = [...draft]; next[index] = { ...stage, notes: e.target.value }; setDraft(next); onDirty(true); }} />
               </div>
             ))}
-            <Button variant="outline" type="button" onClick={() => { setDraft([...draft, { name: '', amount: '', dueOn: '', conditions: '' }]); onDirty(true); }}>{t('مرحلة إضافية', 'Add stage')}</Button>
+            <Button variant="outline" type="button" onClick={() => { setDraft([...draft, { name: '', amount: '', percent: '', dueOn: '', conditions: '', notes: '' }]); onDirty(true); }}>{t('مرحلة إضافية', 'Add stage')}</Button>
             <Button disabled={busy} onClick={() => onBusy(async () => { await savePaymentStages(String(row.id), draft); onDirty(false); }, t('حُفظ جدول الدفعات', 'Payment schedule saved'))}>{t('حفظ الجدول', 'Save schedule')}</Button>
           </>
         ) : (
@@ -193,7 +218,9 @@ export function ContractDetail({
             <ul className="mt-2 flex flex-col gap-2">
               {addenda.map((item) => (
                 <li key={String(item.id)} className="flex justify-between gap-2 border-b border-outline-variant py-2">
-                  <span>{t('ملحق', 'Addendum')} {item.addendum_no} · {statusLabel(item.status, lang)}</span>
+                  <button type="button" className="text-start text-primary" onClick={() => onOpenAddendum?.(String(item.id))}>
+                    {t('ملحق', 'Addendum')} {item.addendum_no} · {statusLabel(item.status, lang)}
+                  </button>
                   <span className="font-mono" dir="ltr">{flags.selling ? egpDisplay(item.selling_amount, lang) : '—'}</span>
                 </li>
               ))}

@@ -104,6 +104,57 @@ export function quotesCellValue(row: Record<string, unknown>, key: string, lang:
   return value == null || value === '' ? '—' : String(value);
 }
 
+export const WORKFLOW_STEPS: Array<{ id: string; ar: string; en: string }> = [
+  { id: 'boq', ar: 'مقايسة معتمدة', en: 'Approved BOQ' },
+  { id: 'request', ar: 'طلب تسعير', en: 'Pricing request' },
+  { id: 'draft', ar: 'مسودة تسعير', en: 'Pricing draft' },
+  { id: 'pricing_ok', ar: 'اعتماد التسعير', en: 'Pricing approval' },
+  { id: 'quote_draft', ar: 'مسودة عرض', en: 'Quotation draft' },
+  { id: 'quote_ok', ar: 'اعتماد تجاري', en: 'Commercial approval' },
+  { id: 'accepted', ar: 'قبول العميل', en: 'Customer acceptance' },
+  { id: 'contract_prep', ar: 'تجهيز العقد', en: 'Contract preparation' },
+  { id: 'contract_ok', ar: 'تأكيد العقد', en: 'Contract confirmation' },
+  { id: 'planning', ar: 'تخطيط المشروع', en: 'Project planning' },
+];
+
+export function QuotesWorkflow({
+  lang,
+  currentId,
+  missing,
+  nextAction,
+  blockedReason,
+}: {
+  lang: 'ar' | 'en';
+  currentId: string;
+  missing?: string[];
+  nextAction?: string;
+  blockedReason?: string;
+}) {
+  const t = tFor(lang);
+  const idx = Math.max(0, WORKFLOW_STEPS.findIndex((step) => step.id === currentId));
+  return (
+    <section className="quotes-flow" aria-label={t('مسار العمل التجاري', 'Commercial workflow')}>
+      <ol>
+        {WORKFLOW_STEPS.map((step, i) => (
+          <li key={step.id} data-state={i < idx ? 'done' : i === idx ? 'current' : 'todo'}>
+            <span>{i + 1}</span>
+            {lang === 'ar' ? step.ar : step.en}
+          </li>
+        ))}
+      </ol>
+      <div className="quotes-flow-meta">
+        {nextAction ? <p><strong>{t('الإجراء التالي', 'Next step')}:</strong> {nextAction}</p> : null}
+        {blockedReason ? <p className="quotes-flow-block">{blockedReason}</p> : null}
+        {missing?.length ? (
+          <p>
+            <strong>{t('ناقص', 'Missing')}:</strong> {missing.join(lang === 'ar' ? '، ' : ', ')}
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 export const QUOTES_TABS: Array<{ id: QuotesTab; ar: string; en: string }> = [
   { id: 'overview', ar: 'نظرة عامة', en: 'Overview' },
   { id: 'requests', ar: 'طلبات التسعير', en: 'Pricing Requests' },

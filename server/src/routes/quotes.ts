@@ -2,7 +2,6 @@ import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { asyncRoute } from '../middleware/auth.js';
 import * as quotes from '../services/quotes.js';
-import { renderQuotationPdf } from '../services/quote-pdf.js';
 import { currentUser } from '../auth/context.js';
 import { assertTechMutationsAllowed } from '../preview-guard.js';
 
@@ -138,10 +137,12 @@ quotesRouter.post(
 quotesRouter.get(
   '/quotations/:id/pdf',
   asyncRoute(async (req, res) => {
+    const { renderQuotationPdf } = await import('../services/quote-pdf.js');
     const pdf = await renderQuotationPdf(String(req.params.id), currentUser());
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${pdf.filename}"`);
-    res.send(pdf.buffer);
+    res.setHeader('Content-Length', String(pdf.buffer.length));
+    res.end(pdf.buffer);
   })
 );
 quotesRouter.get('/contracts', asyncRoute(async (req, res) => { res.json(await quotes.listContracts(q(req))); }));

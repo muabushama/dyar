@@ -1,4 +1,4 @@
-import { dyarRequest, type DyarRequestInit } from './dyar-api';
+import { dyarRequest, fetchAuthorizedBlob, type DyarRequestInit } from './dyar-api';
 import { fetchPage, toQuery, type PageResult } from './module-api';
 
 export type { PageResult };
@@ -87,6 +87,19 @@ export function quotationPdfHref(id: string) {
   return `/api/quotes/quotations/${encodeURIComponent(id)}/pdf`;
 }
 
+export async function downloadQuotationPdf(id: string, filename = 'quotation.pdf') {
+  const blob = await fetchAuthorizedBlob(quotationPdfHref(id));
+  if (blob.type && !blob.type.includes('pdf') && !blob.type.includes('octet-stream')) {
+    throw new Error('PDF download failed');
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function listContracts(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
   return fetchPage<Record<string, unknown>>('/api/quotes/contracts', params, init);
 }
@@ -119,9 +132,26 @@ export function confirmContract(id: string) {
   return dyarRequest(`/api/quotes/contracts/${encodeURIComponent(id)}/confirm`, { method: 'POST' });
 }
 
-export function quotesLookups(kind: 'boqs' | 'staff' | 'contracts', q = '', init: DyarRequestInit = {}) {
+export function quotesLookups(
+  kind: 'boqs' | 'staff' | 'contracts' | 'pricing_versions' | 'quotations',
+  q = '',
+  init: DyarRequestInit = {}
+) {
   const suffix = q ? `?q=${encodeURIComponent(q)}` : '';
-  return dyarRequest<{ items: Array<{ value: string; label: string; hint?: string }> }>(`/api/quotes/lookups/${kind}${suffix}`, init);
+  return dyarRequest<{
+    items: Array<{
+      value: string;
+      label: string;
+      hint?: string;
+      customer?: string;
+      project?: string;
+      unit?: string;
+      location?: string;
+      handedOffAt?: string;
+      revision?: string;
+      boq?: string;
+    }>;
+  }>(`/api/quotes/lookups/${kind}${suffix}`, init);
 }
 
 export function getAddendum(id: string, init: DyarRequestInit = {}) {
