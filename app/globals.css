@@ -3,6 +3,10 @@
 @import "../components/screens/crm/crm-stitch.css";
 
 :root {
+  --font-cairo: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, sans-serif;
+  --font-ibm-plex-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-ibm-plex-arabic: "IBM Plex Sans Arabic", "Cairo Variable", "Segoe UI", Tahoma, sans-serif;
+  --font-inter: Inter, system-ui, sans-serif;
   color-scheme: light;
   --dyar-background: #f5f6f8;
   --dyar-on-background: #182230;
@@ -194,12 +198,12 @@
   --color-skeleton: var(--dyar-skeleton);
   --color-skeleton-shine: var(--dyar-skeleton-shine);
 
-  --font-display: var(--font-cairo), "Cairo", sans-serif;
-  --font-headline: var(--font-cairo), "Cairo", sans-serif;
-  --font-title: var(--font-cairo), "Cairo", sans-serif;
-  --font-body: var(--font-cairo), "Cairo", sans-serif;
-  --font-label: var(--font-cairo), "Cairo", sans-serif;
-  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", monospace;
+  --font-display: var(--font-cairo);
+  --font-headline: var(--font-cairo);
+  --font-title: var(--font-cairo);
+  --font-body: var(--font-cairo);
+  --font-label: var(--font-cairo);
+  --font-mono: var(--font-ibm-plex-mono);
 
   --spacing-gutter-xs: 4px;
   --spacing-gutter-sm: 8px;
