@@ -138,9 +138,11 @@ export function CustomersPanel({
   const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm);
 
   const [queryKey, setQueryKey] = useState(q);
+  const [searchDraft, setSearchDraft] = useState(q);
   if (queryKey !== q) {
     setQueryKey(q);
     setOffset(0);
+    if (searchDraft !== q) setSearchDraft(q);
   }
 
   const loadGen = useRef(0);
@@ -171,10 +173,19 @@ export function CustomersPanel({
     }
   }, [filters, offset, q, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, q, offset, filters]);
+
+  useEffect(() => {
+    if (searchDraft === q) return;
+    const timer = window.setTimeout(() => onQuery?.(searchDraft), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchDraft, q, onQuery]);
 
   useResourceSync([RESOURCE_FAMILIES.customers], {
     visible,
@@ -294,8 +305,8 @@ export function CustomersPanel({
           <div className="crm-search">
             <CrmIcon name="search" />
             <TextField
-              value={q}
-              onChange={(event) => onQuery?.(event.target.value)}
+              value={searchDraft}
+              onChange={(event) => setSearchDraft(event.target.value)}
               placeholder={t('ابحث باسم العميل، الكود، أو رقم الهاتف', 'Search by name, code, or phone')}
               aria-label={t('بحث', 'Search')}
             />

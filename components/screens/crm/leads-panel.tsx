@@ -217,10 +217,12 @@ export function LeadsPanel({
     }
   }, [offset, q, statusFilter, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, offset, q, statusFilter]);
 
   useResourceSync([RESOURCE_FAMILIES.leads], {
     visible,

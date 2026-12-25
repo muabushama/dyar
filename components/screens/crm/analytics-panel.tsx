@@ -124,10 +124,12 @@ export function AnalyticsPanel({
     }
   }, [params, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, params]);
 
   useResourceSync([RESOURCE_FAMILIES.analytics], {
     visible,

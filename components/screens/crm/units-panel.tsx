@@ -98,6 +98,7 @@ export function UnitsPanel({
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
   const [search, setSearch] = useState(q);
+  const [committedSearch, setCommittedSearch] = useState(q);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const initialUnits = peekPage<CrmUnit>('/api/crm/units', { q, limit: 25, offset: 0 });
@@ -126,6 +127,7 @@ export function UnitsPanel({
   if (queryKey !== q) {
     setQueryKey(q);
     setSearch(q);
+    setCommittedSearch(q);
     setOffset(0);
   }
 
@@ -134,7 +136,7 @@ export function UnitsPanel({
     const gen = ++loadGen.current;
     const epoch = getSyncEpoch();
     const params = {
-      q: search,
+      q: committedSearch,
       limit,
       offset,
       unitType: filters.unitType || undefined,
@@ -151,7 +153,7 @@ export function UnitsPanel({
     try {
       const page = await listUnits(
         {
-          q: search,
+          q: committedSearch,
           limit,
           offset,
           unitType: filters.unitType || undefined,
@@ -173,7 +175,7 @@ export function UnitsPanel({
     } finally {
       if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
-  }, [filters.finishingStatus, filters.location, filters.unitType, offset, search, t]);
+  }, [committedSearch, filters.finishingStatus, filters.location, filters.unitType, offset, t]);
 
   const loadMetrics = useCallback(async () => {
     if (!can('crm.analytics.read')) {
@@ -194,9 +196,19 @@ export function UnitsPanel({
   }, [can]);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setCommittedSearch(search);
+      setOffset(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, committedSearch, offset, filters.finishingStatus, filters.location, filters.unitType]);
 
   useResourceSync([RESOURCE_FAMILIES.units], {
     visible,
@@ -356,7 +368,6 @@ export function UnitsPanel({
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
-                setOffset(0);
               }}
               placeholder={t('ابحث بكود الوحدة، اسم العميل، أو المنطقة', 'Search by unit code, customer name, or location')}
               aria-label={t('بحث', 'Search')}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { subscribeQueryCache } from '@/lib/query-cache';
 import { isHeavyFamily, subscribeSyncApply } from './coordinator';
 
 export function decideSyncInvalidate(input: { dirty?: boolean; visible: boolean }): 'conflict' | 'defer' | 'reload' {
@@ -30,7 +31,6 @@ export function useResourceSync(
 
   useEffect(() => {
     const matches = (family: string) =>
-      family === '*catchup*' ||
       familiesRef.current.some((item) => family === item || family.startsWith(`${item}/`) || item.startsWith(family));
 
     const run = (fresh: boolean) => {
@@ -58,9 +58,16 @@ export function useResourceSync(
       });
     };
 
-    return subscribeSyncApply((event) => {
-      if (event.families.includes('*catchup*') || event.families.some(matches)) run(event.fresh);
+    const stopApply = subscribeSyncApply((event) => {
+      if (event.families.some(matches)) run(event.fresh);
     });
+    const stopCache = subscribeQueryCache((event) => {
+      if (event.type === 'identity' && visible) run(true);
+    });
+    return () => {
+      stopApply();
+      stopCache();
+    };
   }, [visible, dirty, onInvalidate, onConflict]);
 
   useEffect(() => {

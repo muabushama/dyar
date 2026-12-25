@@ -154,10 +154,12 @@ export function FollowUpsPanel({
     }
   }, [bucket, month, offset, presetCustomerId, presetLeadId, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, bucket, month, offset, presetCustomerId, presetLeadId]);
 
   useResourceSync([RESOURCE_FAMILIES.followUps], {
     visible,

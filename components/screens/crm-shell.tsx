@@ -11,12 +11,7 @@ import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   getCustomerProfile,
   listAssignees,
-  listCampaigns,
   listCrmLookups,
-  listCustomers,
-  listFollowUps,
-  listLeads,
-  listUnits,
   type CrmAssignee,
   type CrmCustomer,
   type CrmFollowUp,
@@ -162,6 +157,8 @@ export function CrmShell() {
     },
     [showToast, t]
   );
+  const loadProfileRef = useRef(loadProfile);
+  loadProfileRef.current = loadProfile;
 
   const openProfile = (id: string) => {
     if (location.crmTab === 'profile' && location.recordId === id) {
@@ -177,8 +174,8 @@ export function CrmShell() {
       return;
     }
     const id = profileId;
-    return later(() => void loadProfile(id));
-  }, [tab, profileId, loadProfile]);
+    return later(() => void loadProfileRef.current(id));
+  }, [tab, profileId]);
 
   useResourceSync([RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads, RESOURCE_FAMILIES.units, RESOURCE_FAMILIES.followUps], {
     visible: tab === 'profile' && Boolean(profileId),
@@ -186,17 +183,6 @@ export function CrmShell() {
       if (profileId) void loadProfile(profileId, fresh);
     },
   });
-
-  const prefetchTab = (id: Tab) => {
-    const run = (job: Promise<unknown>) => {
-      void job.catch(() => undefined);
-    };
-    if (id === 'customers' && can('customers.read')) run(listCustomers({ limit: 25, offset: 0 }));
-    if (id === 'leads' && can('leads.read')) run(listLeads({ limit: 25, offset: 0 }));
-    if (id === 'units' && can('customers.read')) run(listUnits({ limit: 25, offset: 0 }));
-    if (id === 'calendar' && can('leads.follow_up')) run(listFollowUps({ limit: 25, offset: 0 }));
-    if (id === 'campaigns' && can('advertising.read')) run(listCampaigns({ limit: 25, offset: 0 }));
-  };
 
   const tabs: Array<{ id: Tab; ar: string; en: string; show: boolean }> = [
     { id: 'overview', ar: 'نظرة عامة', en: 'Overview', show: can('customers.read') || can('leads.read') },
@@ -228,8 +214,6 @@ export function CrmShell() {
                 role="tab"
                 aria-selected={tab === item.id}
                 className="crm-tab"
-                onMouseEnter={() => prefetchTab(item.id)}
-                onFocus={() => prefetchTab(item.id)}
                 onClick={() => {
                   setPresetCustomerId(undefined);
                   setTab(item.id);

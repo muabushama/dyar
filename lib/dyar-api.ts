@@ -2,12 +2,22 @@ import { isAbortError } from './erp-state';
 import {
   invalidateMutationFamily,
   invalidateQueryCache,
+  queryCacheIdentity,
   setQueryCacheIdentity,
   shouldCacheGet,
   ttlMsFor,
   withQueryCache,
 } from './query-cache';
+import {
+  classifyHttpFailure,
+  isCircuitOpen,
+  recordRequestFailure,
+  recordRequestSuccess,
+  retryAfterMs,
+  shouldSuppressAuthLoop,
+} from './net/safety';
 import { beginLocalMutation, markLocalMutation } from './sync/coordinator';
+import { NETWORK_LIMITS } from './sync/policy';
 import { DyarErpState } from './dyar-types';
 
 const API_URL =
@@ -15,6 +25,9 @@ const API_URL =
   (process.env.NODE_ENV === 'production' ? '' : '');
 
 let memorySessionToken = '';
+const getFlights = new Map<string, Promise<unknown>>();
+let activeGets = 0;
+const getWaiters: Array<() => void> = [];
 
 export function setMemorySessionToken(token: string | null): void {
   memorySessionToken = token || '';
@@ -43,9 +56,41 @@ export function isAccessDenied(error: unknown): boolean {
   return error instanceof DyarApiError && (error.status === 401 || error.status === 403);
 }
 
-export type DyarRequestInit = RequestInit & { skipCache?: boolean };
+export type DyarRequestInit = RequestInit & { skipCache?: boolean; trigger?: string };
 
-async function sendDyarRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+function flightKey(path: string): string {
+  return `${queryCacheIdentity()}::GET::${path}`;
+}
+
+async function acquireGetSlot(): Promise<void> {
+  if (activeGets < NETWORK_LIMITS.maxConcurrentGets) {
+    activeGets += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => getWaiters.push(resolve));
+  activeGets += 1;
+}
+
+function releaseGetSlot(): void {
+  activeGets = Math.max(0, activeGets - 1);
+  const next = getWaiters.shift();
+  if (next) next();
+}
+
+function logNet(entry: Record<string, unknown>): void {
+  if (process.env.NODE_ENV === 'production') return;
+  console.debug('[dyar-net]', entry);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function sendDyarRequest<T>(path: string, init: RequestInit = {}, attempt = 0): Promise<T> {
+  const method = (init.method || 'GET').toUpperCase();
+  if (method === 'GET' && isCircuitOpen(path)) {
+    throw new DyarApiError(403, 'CIRCUIT_OPEN', 'Automatic retries paused for this resource. Use Retry.');
+  }
   const headers = new Headers(init.headers);
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
@@ -53,6 +98,7 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}): Promise
   if (memorySessionToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${memorySessionToken}`);
   }
+  const started = Date.now();
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -62,29 +108,61 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}): Promise
     });
   } catch (error) {
     if (isAbortError(error)) throw error;
+    const kind = 'network' as const;
+    if (method === 'GET' && attempt < NETWORK_LIMITS.maxGetRetries) {
+      const wait = 400 * 2 ** attempt + Math.floor(Math.random() * 200);
+      await sleep(wait);
+      return sendDyarRequest<T>(path, init, attempt + 1);
+    }
+    recordRequestFailure(path, kind);
     throw new DyarApiError(0, 'NETWORK', 'Cannot reach the DYAR API');
   }
 
-  const body = (await response.json().catch(() => ({}))) as {
-    error?: string;
-    code?: string;
-  } & T;
+  const contentType = response.headers.get('content-type');
+  const text = await response.text();
+  let body: ({ error?: string; code?: string } & T) | Record<string, unknown> = {};
+  try {
+    body = text ? (JSON.parse(text) as { error?: string; code?: string } & T) : {};
+  } catch {
+    body = {};
+  }
 
   if (!response.ok) {
-    const { error: _error, code: _code, ...details } = body as Record<string, unknown>;
+    const kind = classifyHttpFailure(response.status, contentType, text);
+    logNet({
+      path: path.split('?')[0],
+      status: response.status,
+      kind,
+      attempt,
+      ms: Date.now() - started,
+    });
+    if (kind === 'auth' && shouldSuppressAuthLoop()) {
+      recordRequestFailure(path, kind);
+      throw new DyarApiError(401, 'AUTH_EXPIRED', 'Session expired');
+    }
+    if (method === 'GET' && (kind === 'server' || kind === 'rateLimit') && attempt < NETWORK_LIMITS.maxGetRetries) {
+      const wait = kind === 'rateLimit' ? retryAfterMs(response) || 5_000 : 400 * 2 ** attempt + Math.floor(Math.random() * 200);
+      await sleep(wait);
+      return sendDyarRequest<T>(path, init, attempt + 1);
+    }
+    recordRequestFailure(path, kind, retryAfterMs(response));
+    const parsed = body as { error?: string; code?: string };
     throw new DyarApiError(
       response.status,
-      body.code || 'API_ERROR',
-      body.error || `API request failed (${response.status})`,
-      details
+      kind === 'hostBlock' ? 'HOST_BLOCK' : parsed.code || 'API_ERROR',
+      kind === 'hostBlock'
+        ? 'Hosting denied this request. Automatic retries stopped.'
+        : parsed.error || `API request failed (${response.status})`,
+      { kind }
     );
   }
 
+  recordRequestSuccess(path);
   return body as T;
 }
 
 export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): Promise<T> {
-  const { skipCache, ...rest } = init;
+  const { skipCache, trigger, ...rest } = init;
   const method = (rest.method || 'GET').toUpperCase();
   let mutationId: string | undefined;
   if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
@@ -93,30 +171,57 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
     headers.set('X-Dyar-Mutation-Id', mutationId);
     rest.headers = headers;
   }
-  if (method === 'GET' && !skipCache && shouldCacheGet(path)) {
-    return withQueryCache(path, () => sendDyarRequest<T>(path, rest), { ttlMs: ttlMsFor(path) });
-  }
-  const result = await sendDyarRequest<T>(path, skipCache ? { ...rest, cache: 'no-store' } : rest);
-  if (method !== 'GET') {
-    invalidateMutationFamily(path);
-    if (path.startsWith('/api/crm')) {
-      invalidateQueryCache('/api/crm/overview');
-      invalidateQueryCache('/api/crm/analytics');
-      if (path.includes('/customers')) {
-        invalidateQueryCache('/api/crm/units');
-        invalidateQueryCache('/api/crm/leads');
-        invalidateQueryCache('/api/crm/follow-ups');
-      }
-      if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
-        invalidateQueryCache('/api/crm/customers');
-      }
+  if (method === 'GET') {
+    const key = flightKey(path);
+    const pending = getFlights.get(key);
+    if (pending) {
+      logNet({ path: path.split('?')[0], deduped: true, trigger: trigger || 'get' });
+      return pending as Promise<T>;
     }
-    if (path.startsWith('/api/projects')) {
+    const run = (async () => {
+      await acquireGetSlot();
+      try {
+        if (shouldCacheGet(path)) {
+          return await withQueryCache(path, () => sendDyarRequest<T>(path, skipCache ? { ...rest, cache: 'no-store' } : rest), {
+            ttlMs: ttlMsFor(path),
+            skipTtl: Boolean(skipCache),
+          });
+        }
+        return await sendDyarRequest<T>(path, skipCache ? { ...rest, cache: 'no-store' } : rest);
+      } finally {
+        releaseGetSlot();
+      }
+    })();
+    getFlights.set(key, run);
+    void run.then(
+      () => {
+        if (getFlights.get(key) === run) getFlights.delete(key);
+      },
+      () => {
+        if (getFlights.get(key) === run) getFlights.delete(key);
+      }
+    );
+    return run;
+  }
+  const result = await sendDyarRequest<T>(path, rest);
+  invalidateMutationFamily(path);
+  if (path.startsWith('/api/crm')) {
+    invalidateQueryCache('/api/crm/overview');
+    invalidateQueryCache('/api/crm/analytics');
+    if (path.includes('/customers')) {
+      invalidateQueryCache('/api/crm/units');
       invalidateQueryCache('/api/crm/leads');
-      invalidateQueryCache('/api/crm/overview');
+      invalidateQueryCache('/api/crm/follow-ups');
     }
-    markLocalMutation(path, mutationId);
+    if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
+      invalidateQueryCache('/api/crm/customers');
+    }
   }
+  if (path.startsWith('/api/projects')) {
+    invalidateQueryCache('/api/crm/leads');
+    invalidateQueryCache('/api/crm/overview');
+  }
+  markLocalMutation(path, mutationId);
   return result;
 }
 

@@ -12,7 +12,8 @@ let cacheGeneration = 0;
 
 export type QueryCacheEvent =
   | { type: 'invalidate'; family: string; generation: number }
-  | { type: 'identity'; generation: number };
+  | { type: 'identity'; generation: number }
+  | { type: 'clear'; generation: number };
 
 type QueryCacheListener = (event: QueryCacheEvent) => void;
 const listeners = new Set<QueryCacheListener>();
@@ -55,7 +56,10 @@ export function queryCacheIdentity(): string {
 
 export function ttlMsFor(path: string): number {
   const base = path.split('?')[0];
-  return LOOKUP_PATHS.has(base) ? LOOKUP_TTL_MS : DEFAULT_TTL_MS;
+  if (LOOKUP_PATHS.has(base)) return LOOKUP_TTL_MS;
+  if (base === '/api/crm/analytics') return 120_000;
+  if (base === '/api/crm/overview') return 60_000;
+  return DEFAULT_TTL_MS;
 }
 
 export function shouldCacheGet(path: string): boolean {
@@ -122,7 +126,7 @@ export function invalidateQueryCache(match?: string): number {
     inflight.clear();
     familyEpoch.clear();
     cacheGeneration += 1;
-    emitCacheEvent({ type: 'identity', generation: cacheGeneration });
+    emitCacheEvent({ type: 'clear', generation: cacheGeneration });
     return size;
   }
   bumpFamilyEpoch(match);
@@ -176,7 +180,7 @@ function startLoad<T>(fullKey: string, loader: () => Promise<T>, identity: strin
 export async function withQueryCache<T>(
   key: string,
   loader: () => Promise<T>,
-  options: { ttlMs?: number } = {}
+  options: { ttlMs?: number; skipTtl?: boolean } = {}
 ): Promise<T> {
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const now = Date.now();
@@ -185,7 +189,7 @@ export async function withQueryCache<T>(
   const epoch = epochFor(key);
   const fullKey = scopedKey(key);
   const hit = store.get(fullKey);
-  if (entryIsLive(hit, key) && now - hit.at < ttlMs) {
+  if (!options.skipTtl && entryIsLive(hit, key) && now - hit.at < ttlMs) {
     return hit.value as T;
   }
   return startLoad(fullKey, loader, identity, generation, epoch);

@@ -22,6 +22,8 @@ async function main() {
   assert.equal(shouldCacheGet('/api/backup'), false);
   assert.equal(ttlMsFor('/api/crm/lookups'), 5 * 60_000);
   assert.equal(ttlMsFor('/api/crm/leads'), 30_000);
+  assert.equal(ttlMsFor('/api/crm/overview'), 60_000);
+  assert.equal(ttlMsFor('/api/crm/analytics'), 120_000);
   assert.equal(cacheFamily('/api/crm/leads/abc/archive'), '/api/crm/leads');
   assert.equal(cacheFamily('/api/projects?limit=25'), '/api/projects');
 
@@ -116,6 +118,26 @@ async function main() {
   });
   assert.deepEqual(recovered, { items: ['ok'] });
   assert.equal(rejects, 2);
+
+  let skipLoads = 0;
+  await withQueryCache('skip-ttl', async () => {
+    skipLoads += 1;
+    return 'first';
+  });
+  const [a, b] = await Promise.all([
+    withQueryCache('skip-ttl', async () => {
+      skipLoads += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return 'fresh-a';
+    }, { skipTtl: true }),
+    withQueryCache('skip-ttl', async () => {
+      skipLoads += 1;
+      return 'fresh-b';
+    }, { skipTtl: true }),
+  ]);
+  assert.equal(a, 'fresh-a');
+  assert.equal(b, 'fresh-a');
+  assert.equal(skipLoads, 2, 'skipTtl must bypass TTL but still single-flight');
 
   console.log('query-cache tests passed');
 }

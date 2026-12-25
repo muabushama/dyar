@@ -6,12 +6,12 @@ import { hrefForModule, parseAppLocation } from '@/lib/nav/routes';
 import {
   broadcastLogout,
   setSyncAuthHandler,
-  requestSyncCatchup,
   setSyncCatchupPolicy,
   startSyncCoordinator,
   stopSyncCoordinator,
   subscribeSyncApply,
 } from '@/lib/sync/coordinator';
+import { resetNetworkSafety } from '@/lib/net/safety';
 import { sessionCacheIdentity } from '@/lib/sync/correlation';
 import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState } from '@/components/ui';
@@ -175,7 +175,6 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       const identity = sessionCacheIdentity(me.user);
       setApiCacheIdentity(identity);
       setSession(me.user);
-      requestSyncCatchup();
       setAuthChecked(true);
       const code = me.user.roles[0]?.code;
       if (code && ROLES.some((item) => item.id === code)) {
@@ -235,7 +234,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         setStateReady(false);
         stateReadyRef.current = false;
         lastLoadedEpoch.current = -1;
-        if (reason === 'expired') void loadSession({ splash: false });
+        if (reason === 'expired') return;
         return;
       }
       void loadSession({ splash: false });
@@ -261,7 +260,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     return subscribeSyncApply((event) => {
       if (!needsErpState) return;
-      if (event.families.includes('/api/state') || event.families.includes('*catchup*') || event.families.includes('/api/auth')) {
+      if (event.families.includes('/api/state') || event.families.includes('/api/auth')) {
         lastLoadedEpoch.current = -1;
         setStateEpoch((value) => value + 1);
       }
@@ -689,6 +688,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [lang, runMutation]);
 
   const retryApi = useCallback(() => {
+    resetNetworkSafety();
     if (!session) {
       setAuthNonce((value) => value + 1);
       return;
