@@ -210,10 +210,12 @@ export function CampaignsPanel({
     }
   }, [can, offset, q, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible, offset, q]);
 
   const detailGen = useRef(0);
   const shownDetailId = useRef<string | null>(null);

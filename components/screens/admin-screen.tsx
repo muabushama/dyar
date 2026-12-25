@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Cluster,
@@ -100,6 +100,7 @@ export function AdminScreen() {
   const [projects, setProjects] = useState<CrmProject[]>([]);
   const [audit, setAudit] = useState<Array<Record<string, unknown>>>([]);
   const [search, setSearch] = useState('');
+  const [committedSearch, setCommittedSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [draftCodes, setDraftCodes] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -126,7 +127,7 @@ export function AdminScreen() {
     try {
       const [userRows, roleRows, permissionRows, departmentRows, projectPage, auditRows] = await Promise.all([
         can('users.read')
-          ? dyarRequest<AdminUser[]>(`/api/admin/users?search=${encodeURIComponent(search)}`)
+          ? dyarRequest<AdminUser[]>(`/api/admin/users?search=${encodeURIComponent(committedSearch)}`)
           : Promise.resolve(null),
         can('roles.manage') || can('permissions.manage')
           ? dyarRequest<AdminRole[]>('/api/admin/roles')
@@ -151,9 +152,16 @@ export function AdminScreen() {
     } finally {
       setLoading(false);
     }
-  }, [can, search, showToast, t]);
+  }, [can, committedSearch, showToast, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCommittedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => later(() => void loadRef.current()), [committedSearch]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, AdminPermission[]>();

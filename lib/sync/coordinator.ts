@@ -1,4 +1,4 @@
-import { cacheFamily, invalidateQueryCache, subscribeQueryCache } from '@/lib/query-cache';
+import { cacheFamily, invalidateQueryCache } from '@/lib/query-cache';
 import { expandFamilies, HEAVY_FAMILIES } from './registry';
 import { createSyncOrigin, openSyncBroadcast, syncAudienceFromUserId } from './broadcast';
 import {
@@ -9,6 +9,7 @@ import {
   type MutationIds,
 } from './correlation';
 import { bumpSyncEpoch, getSyncEpoch } from './session-epoch';
+import { NETWORK_LIMITS, remoteSyncMode, type RemoteSyncMode } from './policy';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : '');
 
@@ -30,10 +31,6 @@ const applyListeners = new Set<Listener>();
 const statusListeners = new Set<StatusListener>();
 const localMutationIds: MutationIds = new Map();
 const HEARTBEAT_STALE_MS = 45_000;
-const POLL_VISIBLE_MS = 8_000;
-const POLL_HIDDEN_MS = 45_000;
-const POLL_WHEN_SSE_MS = 60_000;
-const COALESCE_MS = 40;
 
 let status: SyncConnectionState = 'idle';
 let origin = createSyncOrigin();
@@ -47,7 +44,6 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSseAt = 0;
 let backoffMs = 1_000;
-let unsubscribeCache: (() => void) | null = null;
 let catchupWhileConnected = false;
 let authHandler: AuthHandler | null = null;
 let pendingFamilies = new Set<string>();
@@ -55,7 +51,13 @@ let pendingFresh = false;
 let pendingSource: SyncApplyEvent['source'] = 'sse';
 let coordinatorSessionKey = '';
 let sseOpenAttempts = 0;
+let reconnectWindowStart = 0;
+let reconnectsInWindow = 0;
+let lastCatchupAt = 0;
+let catchupInflight = false;
 let lastLocalBroadcast: { families: string[]; mutationId?: string } | null = null;
+let resolvedMode: RemoteSyncMode = remoteSyncMode();
+let authExpiredAt = 0;
 
 function emitStatus(): void {
   statusListeners.forEach((listener) => listener(status));
@@ -77,11 +79,13 @@ function flushPending(): void {
   if (!families.length && !fresh) return;
   const catchup = families.includes('*catchup*');
   const expanded = expandFamilies(families.filter((family) => family !== '*catchup*'));
-  if (catchup) invalidateQueryCache();
-  else for (const family of expanded) invalidateQueryCache(family);
+  if (catchup && expanded.length === 0) {
+    return;
+  }
+  for (const family of expanded) invalidateQueryCache(family);
   applyListeners.forEach((listener) =>
     listener({
-      families: catchup ? ['*catchup*', ...expanded] : expanded,
+      families: expanded,
       generation: Date.now(),
       source: sourceName,
       fresh,
@@ -97,15 +101,17 @@ function queueApply(
   const remote = sourceName === 'sse' || sourceName === 'broadcast';
   if (remote && isOwnMutationEcho(localMutationIds, options.mutationId)) return;
   if (options.mutationId) rememberMutationId(localMutationIds, options.mutationId);
-  for (const family of families) pendingFamilies.add(family);
+  const filtered = families.filter((family) => family !== '*catchup*');
+  if (!filtered.length) return;
+  for (const family of filtered) pendingFamilies.add(family);
   if (options.fresh) pendingFresh = true;
   pendingSource = sourceName;
   if (!options.skipBroadcast && sourceName === 'local') {
-    lastLocalBroadcast = { families, mutationId: options.mutationId };
-    source?.post({ kind: 'families', families, revision: options.mutationId });
+    lastLocalBroadcast = { families: filtered, mutationId: options.mutationId };
+    source?.post({ kind: 'families', families: filtered, revision: options.mutationId });
   }
   if (!coalesceTimer) {
-    coalesceTimer = setTimeout(flushPending, COALESCE_MS);
+    coalesceTimer = setTimeout(flushPending, NETWORK_LIMITS.coalesceMs);
   }
 }
 
@@ -153,8 +159,23 @@ function sseUrl(): string {
   return `${API_URL || ''}/api/sync/events`;
 }
 
+function canReconnect(): boolean {
+  const now = Date.now();
+  if (now - reconnectWindowStart > 60_000) {
+    reconnectWindowStart = now;
+    reconnectsInWindow = 0;
+  }
+  if (reconnectsInWindow >= NETWORK_LIMITS.maxReconnectsPerMinute) return false;
+  reconnectsInWindow += 1;
+  return true;
+}
+
 function scheduleReconnect(): void {
-  if (!sessionActive) return;
+  if (!sessionActive || resolvedMode !== 'sse') return;
+  if (!canReconnect()) {
+    setStatus('disconnected');
+    return;
+  }
   if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
   const jitter = Math.floor(Math.random() * 400);
   reconnectTimer = globalThis.setTimeout(() => {
@@ -166,7 +187,7 @@ function scheduleReconnect(): void {
 }
 
 function openSse(): void {
-  if (!sessionActive) return;
+  if (!sessionActive || resolvedMode !== 'sse') return;
   sseOpenAttempts += 1;
   if (typeof EventSource === 'undefined') return;
   stopSse();
@@ -197,12 +218,12 @@ function openSse(): void {
       };
       queueApply(payload.families || [], 'sse', { mutationId: payload.mutationId || payload.revision, fresh: true });
     } catch {
-      queueApply(['*catchup*'], 'catchup', { fresh: true });
+      void conservativeCatchup({ force: true });
     }
   });
   eventSource.addEventListener('refresh', () => {
     lastSseAt = Date.now();
-    queueApply(['*catchup*'], 'catchup', { fresh: true });
+    void conservativeCatchup({ force: true });
   });
   eventSource.addEventListener('auth', (event) => {
     let reason: 'expired' | 'permissions' | 'logout' = 'permissions';
@@ -213,6 +234,7 @@ function openSse(): void {
       reason = 'permissions';
     }
     if (reason === 'expired') {
+      authExpiredAt = Date.now();
       setStatus('authExpired');
       stopSse();
     }
@@ -226,9 +248,13 @@ function openSse(): void {
 }
 
 async function conservativeCatchup(options: { force?: boolean } = {}): Promise<void> {
+  if (resolvedMode === 'off') return;
   const epoch = getSyncEpoch();
   if (!sessionActive) return;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  if (catchupInflight) return;
+  const now = Date.now();
+  if (!options.force && now - lastCatchupAt < NETWORK_LIMITS.minCatchupIntervalMs) return;
   const live = status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS;
   if (
     !shouldCatchupWhileSseConnected({
@@ -243,6 +269,8 @@ async function conservativeCatchup(options: { force?: boolean } = {}): Promise<v
   ) {
     return;
   }
+  catchupInflight = true;
+  lastCatchupAt = now;
   try {
     const response = await fetch(`${API_URL || ''}/api/sync/revision`, {
       credentials: 'include',
@@ -251,6 +279,8 @@ async function conservativeCatchup(options: { force?: boolean } = {}): Promise<v
     });
     if (epoch !== getSyncEpoch() || !sessionActive) return;
     if (response.status === 401 || response.status === 403) {
+      if (Date.now() - authExpiredAt < 15_000) return;
+      authExpiredAt = Date.now();
       setStatus('authExpired');
       authHandler?.('expired');
       return;
@@ -259,35 +289,57 @@ async function conservativeCatchup(options: { force?: boolean } = {}): Promise<v
     const body = (await response.json()) as { conservative?: boolean; families?: string[] };
     if (epoch !== getSyncEpoch() || !sessionActive) return;
     if (body.families?.length) queueApply(body.families, 'catchup', { fresh: true });
-    else queueApply(['*catchup*'], 'catchup', { fresh: true });
   } catch {
     if (epoch !== getSyncEpoch()) return;
     if (!eventSource) setStatus('disconnected');
+  } finally {
+    catchupInflight = false;
   }
 }
 
 function pollDelay(): number {
-  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return POLL_HIDDEN_MS;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return NETWORK_LIMITS.pollHiddenMs;
   const live = status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS;
-  if (live && !catchupWhileConnected) return POLL_WHEN_SSE_MS;
-  return POLL_VISIBLE_MS;
+  if (live && !catchupWhileConnected) return NETWORK_LIMITS.pollHiddenMs;
+  return NETWORK_LIMITS.pollVisibleMs;
 }
 
 function armPoll(): void {
+  if (resolvedMode === 'off') return;
   if (pollTimer) globalThis.clearTimeout(pollTimer);
   pollTimer = globalThis.setTimeout(() => {
     pollTimer = null;
     void conservativeCatchup().finally(() => {
-      if (sessionActive) armPoll();
+      if (sessionActive && resolvedMode !== 'off') armPoll();
     });
   }, pollDelay());
 }
 
 function onVisibility(): void {
   if (!sessionActive) return;
-  if (document.visibilityState === 'visible') {
-    if (status !== 'connected') openSse();
-    void conservativeCatchup({ force: true });
+  if (document.visibilityState !== 'visible') return;
+  if (resolvedMode === 'sse' && status !== 'connected') openSse();
+  void conservativeCatchup({ force: true });
+}
+
+async function resolveRemoteMode(): Promise<void> {
+  resolvedMode = remoteSyncMode();
+  if (typeof fetch === 'undefined') return;
+  try {
+    const response = await fetch(`${API_URL || ''}/api/sync/config`, {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) return;
+    const body = (await response.json()) as { remoteSync?: string };
+    const rank = { off: 0, poll: 1, sse: 2 } as const;
+    const serverMode: RemoteSyncMode =
+      body.remoteSync === 'sse' || body.remoteSync === 'poll' || body.remoteSync === 'off' ? body.remoteSync : 'off';
+    const clientMode = remoteSyncMode();
+    resolvedMode = rank[clientMode] <= rank[serverMode] ? clientMode : serverMode;
+  } catch {
+    resolvedMode = remoteSyncMode();
   }
 }
 
@@ -309,14 +361,12 @@ export function startSyncCoordinator(userId: string | null): void {
     }
     queueApply(message.families || [], 'broadcast', { mutationId: message.revision, fresh: true, skipBroadcast: true });
   });
-  unsubscribeCache = subscribeQueryCache((event) => {
-    if (event.type === 'identity') {
-      bumpSyncEpoch();
-      queueApply(['*catchup*', '/api/auth'], 'catchup', { fresh: true });
-    }
+  void resolveRemoteMode().then(() => {
+    if (!sessionActive) return;
+    if (resolvedMode === 'sse') openSse();
+    else if (resolvedMode === 'poll') setStatus('disconnected');
+    armPoll();
   });
-  openSse();
-  armPoll();
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 }
 
@@ -328,8 +378,6 @@ export function stopSyncCoordinator(): void {
   stopSse();
   source?.close();
   source = null;
-  unsubscribeCache?.();
-  unsubscribeCache = null;
   if (pollTimer) globalThis.clearTimeout(pollTimer);
   pollTimer = null;
   if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
@@ -338,6 +386,7 @@ export function stopSyncCoordinator(): void {
   coalesceTimer = null;
   pendingFamilies = new Set();
   localMutationIds.clear();
+  catchupInflight = false;
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
   setStatus('idle');
 }
@@ -360,7 +409,7 @@ export function coordinatorSession(): string {
 
 export function requestSyncCatchup(): void {
   if (!sessionActive) return;
-  queueApply(['*catchup*'], 'catchup', { fresh: true });
+  void conservativeCatchup({ force: true });
 }
 
 export function sseOpenAttemptsForTests(): number {
@@ -376,6 +425,8 @@ export function lastLocalBroadcastForTests(): { families: string[]; mutationId?:
 }
 
 export async function runReconnectCatchupForTests(): Promise<void> {
+  resolvedMode = 'poll';
+  sessionActive = true;
   await conservativeCatchup({ force: true });
 }
 
@@ -385,4 +436,19 @@ export function handleIncomingSyncMessageForTests(message: { kind?: string; fami
     return;
   }
   queueApply(message.families || [], 'broadcast', { mutationId: message.revision, fresh: true, skipBroadcast: true });
+}
+
+export function queueCatchupForTests(): void {
+  pendingFamilies.add('*catchup*');
+  pendingFresh = true;
+  pendingSource = 'catchup';
+  flushPending();
+}
+
+export function resolvedSyncModeForTests(): RemoteSyncMode {
+  return resolvedMode;
+}
+
+export function setResolvedSyncModeForTests(mode: RemoteSyncMode): void {
+  resolvedMode = mode;
 }

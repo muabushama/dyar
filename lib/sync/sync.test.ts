@@ -26,6 +26,7 @@ import {
   handleIncomingSyncMessageForTests,
   lastLocalBroadcastForTests,
   markLocalMutation,
+  queueCatchupForTests,
   runReconnectCatchupForTests,
   setSyncAuthHandler,
   setSyncCatchupPolicy,
@@ -194,9 +195,40 @@ async function main() {
     }
     return originalFetch(input as RequestInfo);
   }) as typeof fetch;
+  const catchupEvents: SyncApplyEvent[] = [];
+  const stopCatchupWatch = subscribeSyncApply((event) => catchupEvents.push(event));
   await runReconnectCatchupForTests();
+  await delay(80);
   globalThis.fetch = originalFetch;
-  assert.ok(revisionFetches >= 1, 'reconnect must catch up even for unrestricted users');
+  assert.ok(revisionFetches >= 1, 'reconnect may read the conservative revision endpoint');
+  assert.equal(
+    catchupEvents.filter((event) => event.source === 'catchup').length,
+    0,
+    'empty conservative revision must not refetch all business data'
+  );
+  stopCatchupWatch();
+  stopSyncCoordinator();
+
+  resetQueryCacheForTests();
+  let identityEvents = 0;
+  let clearEvents = 0;
+  const stopCacheWatch = subscribeQueryCache((event) => {
+    if (event.type === 'identity') identityEvents += 1;
+    if (event.type === 'clear') clearEvents += 1;
+  });
+  const loopEvents: SyncApplyEvent[] = [];
+  const stopLoopWatch = subscribeSyncApply((event) => loopEvents.push(event));
+  startSyncCoordinator('storm-user');
+  queueCatchupForTests();
+  await delay(120);
+  assert.equal(identityEvents, 0, 'global catch-up must not emit an identity event');
+  assert.equal(loopEvents.length, 0, 'empty catch-up must terminate without scheduling resource reloads');
+  invalidateQueryCache();
+  await delay(80);
+  assert.equal(identityEvents, 0, 'global cache clear is not an authentication identity change');
+  assert.equal(clearEvents, 1);
+  stopCacheWatch();
+  stopLoopWatch();
   stopSyncCoordinator();
 
   let authReason: string | null = null;

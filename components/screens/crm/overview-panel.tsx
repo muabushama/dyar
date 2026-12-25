@@ -79,10 +79,13 @@ export function OverviewPanel({
     }
   }, [can, t]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
   useEffect(() => {
     if (!visible) return;
-    return later(() => void load());
-  }, [load, visible]);
+    return later(() => void loadRef.current());
+  }, [visible]);
 
   useResourceSync([RESOURCE_FAMILIES.overview, RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads], {
     visible,

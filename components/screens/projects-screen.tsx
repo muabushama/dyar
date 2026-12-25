@@ -131,7 +131,9 @@ export function ProjectsScreen({
     }
   }, [can, offset, q, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => later(() => void loadRef.current()), [q, offset]);
 
   useResourceSync([RESOURCE_FAMILIES.projects], {
     visible: true,

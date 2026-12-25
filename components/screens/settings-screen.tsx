@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
   Cluster,
@@ -80,7 +80,9 @@ export function SettingsScreen() {
     }
   }, [canUsers, t]);
 
-  useEffect(() => later(() => void loadUsers()), [loadUsers]);
+  const loadUsersRef = useRef(loadUsers);
+  loadUsersRef.current = loadUsers;
+  useEffect(() => later(() => void loadUsersRef.current()), [canUsers]);
 
   const handlePassword = async () => {
     if (passwordForm.nextPassword.length < 12) {
