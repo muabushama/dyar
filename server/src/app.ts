@@ -17,6 +17,7 @@ import { publishFromHttpPath } from './sync/bus.js';
 import { bindRequestSyncContext } from './sync/context.js';
 import { assertTechMutationsAllowed } from './preview-guard.js';
 import { effectiveUploadBytes } from './files/storage.js';
+import { clearSessionCookie } from './auth/session.js';
 
 export function createApp() {
   const app = express();
@@ -158,6 +159,9 @@ export function createApp() {
         return;
       }
       if (err instanceof HttpError) {
+        if (err.status === 401) {
+          clearSessionCookie(res);
+        }
         res.status(err.status).json({
           error: err.message,
           code: err.code,

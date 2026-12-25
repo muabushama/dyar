@@ -702,6 +702,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
+    resetNetworkSafety();
     setMemorySessionToken(result.token);
     setApiCacheIdentity(sessionCacheIdentity(result.user));
     setSession(result.user);

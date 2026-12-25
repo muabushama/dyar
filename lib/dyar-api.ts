@@ -10,9 +10,11 @@ import {
 } from './query-cache';
 import {
   classifyHttpFailure,
+  isAuthRecoveryPath,
   isCircuitOpen,
   recordRequestFailure,
   recordRequestSuccess,
+  resetNetworkSafety,
   retryAfterMs,
   shouldSuppressAuthLoop,
 } from './net/safety';
@@ -88,7 +90,7 @@ function sleep(ms: number): Promise<void> {
 
 async function sendDyarRequest<T>(path: string, init: RequestInit = {}, attempt = 0): Promise<T> {
   const method = (init.method || 'GET').toUpperCase();
-  if (method === 'GET' && isCircuitOpen(path)) {
+  if (method === 'GET' && isCircuitOpen(path) && !isAuthRecoveryPath(path, method)) {
     throw new DyarApiError(403, 'CIRCUIT_OPEN', 'Automatic retries paused for this resource. Use Retry.');
   }
   const headers = new Headers(init.headers);
@@ -136,7 +138,7 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}, attempt 
       attempt,
       ms: Date.now() - started,
     });
-    if (kind === 'auth' && shouldSuppressAuthLoop()) {
+    if (kind === 'auth' && !isAuthRecoveryPath(path, method) && shouldSuppressAuthLoop()) {
       recordRequestFailure(path, kind);
       throw new DyarApiError(401, 'AUTH_EXPIRED', 'Session expired');
     }
