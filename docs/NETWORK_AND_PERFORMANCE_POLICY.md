@@ -105,6 +105,8 @@ Pilot:
 4. Confirm two independent accounts on two devices; measure worker count / whether events cross processes.
 5. Rollback: set **runtime** `DYAR_REMOTE_SYNC=off` and restart Node (stops SSE even if an old client was built with `sse`). Then rebuild with `NEXT_PUBLIC_DYAR_REMOTE_SYNC=off`.
 
+Live eligible/ineligible assignee dispatch is `npm run test:assignee-dispatch`. It writes fixtures only after an explicit isolated-database authorization (`DYAR_ISOLATED_TEST_DATABASE=1` and `DYAR_ISOLATED_TEST_DATABASE_URL` to loopback `dyar_isolated_test`). `npm run test:cache` does not run it and must not be pointed at production.
+
 ## Diagnostics
 
 In development, `[dyar-net]` logs path (no query string), status, cache/dedupe, duration, and circuit class. Production stays quiet. Never log tokens, cookies, or customer payloads.

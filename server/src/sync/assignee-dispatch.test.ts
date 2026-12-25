@@ -1,14 +1,20 @@
 /**
  * Eligible vs ineligible own_assigned employees on live SSE.
- * Uses committed assignee context from the persisted customer row.
+ * Database-writing. Requires an explicitly authorized isolated test database.
+ * Never run against production. Not part of test:cache.
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../app.js';
 import { hashPassword } from '../auth/password.js';
-import { closeDatabase, query } from '../db.js';
+import { query } from '../db.js';
 import { assertRuntimeReady } from '../readiness.js';
+import {
+  assertIsolatedLiveIdentity,
+  attachIsolatedTestDatabase,
+  detachIsolatedTestDatabase,
+} from './isolated-test-database.js';
 
 const PASSWORD = 'AssigneeSync#2026A';
 const RUN = `asg_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
@@ -19,23 +25,57 @@ async function json(res: Response) {
 }
 
 async function cleanup() {
-  if (fixture.customerIds.length) {
-    await query(`delete from public.customer_phones where customer_id = any($1::uuid[])`, [
-      fixture.customerIds.filter((id) => id && id !== 'undefined'),
-    ]);
-    await query(`delete from public.customer_status_history where customer_id = any($1::uuid[])`, [fixture.customerIds]);
-    await query(`delete from public.customer_interactions where customer_id = any($1::uuid[])`, [fixture.customerIds]);
-    await query(`delete from public.customers where id = any($1::uuid[])`, [fixture.customerIds]);
+  const errors: string[] = [];
+  const run = async (label: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (error) {
+      errors.push(`${label}: ${error instanceof Error ? error.message : 'failed'}`);
+    }
+  };
+  const customerIds = fixture.customerIds.filter((id) => id && id !== 'undefined');
+  if (customerIds.length) {
+    await run('customer_phones', () =>
+      query(`delete from public.customer_phones where customer_id = any($1::uuid[])`, [customerIds]).then(() => undefined)
+    );
+    await run('customer_status_history', () =>
+      query(`delete from public.customer_status_history where customer_id = any($1::uuid[])`, [customerIds]).then(
+        () => undefined
+      )
+    );
+    await run('customer_interactions', () =>
+      query(`delete from public.customer_interactions where customer_id = any($1::uuid[])`, [customerIds]).then(
+        () => undefined
+      )
+    );
+    await run('customers', () =>
+      query(`delete from public.customers where id = any($1::uuid[])`, [customerIds]).then(() => undefined)
+    );
   }
   if (fixture.userIds.length) {
-    await query(`delete from public.user_sessions where user_id = any($1::uuid[])`, [fixture.userIds]);
-    await query(`delete from public.user_permissions where user_id = any($1::uuid[])`, [fixture.userIds]);
-    await query(`delete from public.user_access_scopes where user_id = any($1::uuid[])`, [fixture.userIds]);
-    await query(`delete from public.user_roles where user_id = any($1::uuid[])`, [fixture.userIds]);
-    await query(
-      `update public.users set is_active = false, login_enabled = false, is_synthetic = true, updated_at = now() where id = any($1::uuid[])`,
-      [fixture.userIds]
+    await run('user_sessions', () =>
+      query(`delete from public.user_sessions where user_id = any($1::uuid[])`, [fixture.userIds]).then(() => undefined)
     );
+    await run('user_permissions', () =>
+      query(`delete from public.user_permissions where user_id = any($1::uuid[])`, [fixture.userIds]).then(() => undefined)
+    );
+    await run('user_access_scopes', () =>
+      query(`delete from public.user_access_scopes where user_id = any($1::uuid[])`, [fixture.userIds]).then(
+        () => undefined
+      )
+    );
+    await run('user_roles', () =>
+      query(`delete from public.user_roles where user_id = any($1::uuid[])`, [fixture.userIds]).then(() => undefined)
+    );
+    await run('users', () =>
+      query(
+        `update public.users set is_active = false, login_enabled = false, is_synthetic = true, updated_at = now() where id = any($1::uuid[])`,
+        [fixture.userIds]
+      ).then(() => undefined)
+    );
+  }
+  if (errors.length) {
+    throw new Error(`fixture cleanup failed: ${errors.join('; ')}`);
   }
 }
 
@@ -94,11 +134,23 @@ function collectSse(url: string, token: string): { events: string[]; stop: () =>
 async function main() {
   const previous = process.env.DYAR_REMOTE_SYNC;
   process.env.DYAR_REMOTE_SYNC = 'sse';
+  let isolatedAttached = false;
+  let server: ReturnType<ReturnType<typeof createApp>['listen']> | undefined;
+  let eligibleSse: ReturnType<typeof collectSse> | undefined;
+  let ineligibleSse: ReturnType<typeof collectSse> | undefined;
+  let testError: unknown;
   try {
+    attachIsolatedTestDatabase();
+    isolatedAttached = true;
     await assertRuntimeReady();
+    const identity = await query<{ db_name: string; db_user: string; server_addr: string | null }>(
+      `select current_database() as db_name, current_user as db_user, inet_server_addr()::text as server_addr`
+    );
+    assertIsolatedLiveIdentity(identity.rows[0] || {});
+
     const app = createApp();
-    const server = app.listen(0);
-    await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+    server = app.listen(0);
+    await new Promise<void>((resolve) => server!.once('listening', () => resolve()));
     const { port } = server.address() as AddressInfo;
     const base = `http://127.0.0.1:${port}`;
     const hash = hashPassword(PASSWORD);
@@ -131,7 +183,10 @@ async function main() {
       [`${RUN}_in`, hash]
     );
     fixture.userIds.push(ineligibleUser.rows[0].id);
-    await query(`insert into public.user_roles (user_id, role_id) values ($1,$2)`, [ineligibleUser.rows[0].id, salesRole.rows[0].id]);
+    await query(`insert into public.user_roles (user_id, role_id) values ($1,$2)`, [
+      ineligibleUser.rows[0].id,
+      salesRole.rows[0].id,
+    ]);
     await query(`insert into public.user_access_scopes (user_id, scope_type) values ($1,'own_assigned')`, [
       ineligibleUser.rows[0].id,
     ]);
@@ -153,11 +208,16 @@ async function main() {
     const eligibleToken = await login(`${RUN}_el`);
     const ineligibleToken = await login(`${RUN}_in`);
 
-    const eligibleSse = collectSse(`${base}/api/sync/events`, eligibleToken);
-    const ineligibleSse = collectSse(`${base}/api/sync/events`, ineligibleToken);
+    eligibleSse = collectSse(`${base}/api/sync/events`, eligibleToken);
+    ineligibleSse = collectSse(`${base}/api/sync/events`, ineligibleToken);
     await Promise.race([
       Promise.all([eligibleSse.ready, ineligibleSse.ready]),
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`sse hello timeout ${eligibleSse.events.join('|')} / ${ineligibleSse.events.join('|')}`)), 8000)),
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`sse hello timeout ${eligibleSse!.events.join('|')} / ${ineligibleSse!.events.join('|')}`)),
+          8000
+        )
+      ),
     ]);
     assert.equal(
       eligibleSse.events.some((item) => item.startsWith('error:')),
@@ -198,13 +258,28 @@ async function main() {
     assert.equal(eligibleChange, true, 'eligible restricted employee must receive live CRM change');
     assert.equal(ineligibleChange, false, 'ineligible restricted employee must not receive live CRM change');
 
-    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
     console.log('assignee dispatch sse tests passed');
+  } catch (error) {
+    testError = error;
   } finally {
+    eligibleSse?.stop();
+    ineligibleSse?.stop();
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+    }
     if (previous === undefined) delete process.env.DYAR_REMOTE_SYNC;
     else process.env.DYAR_REMOTE_SYNC = previous;
-    await cleanup();
-    await closeDatabase();
+    let cleanupError: unknown;
+    if (isolatedAttached) {
+      try {
+        await cleanup();
+      } catch (error) {
+        cleanupError = error;
+      }
+      await detachIsolatedTestDatabase();
+    }
+    if (testError) throw testError;
+    if (cleanupError) throw cleanupError;
   }
 }
 
