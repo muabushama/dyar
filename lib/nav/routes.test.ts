@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { hrefForCrmTab, hrefForModule, parseAppLocation } from './routes.ts';
+import { hrefForCrmTab, hrefForModule, hrefForTechTab, parseAppLocation } from './routes.ts';
 
 async function main() {
   assert.equal(parseAppLocation('/').module, 'overview');
@@ -23,6 +23,20 @@ async function main() {
   assert.equal(survey.valid, true);
   assert.equal(survey.recordId, '11111111-1111-4111-8111-111111111111');
   assert.equal(parseAppLocation('/tech/nope').valid, false);
+  const drawing = parseAppLocation('/tech/drawings/42');
+  assert.equal(drawing.valid, true);
+  assert.equal(drawing.recordId, '42');
+  const boqCode = parseAppLocation('/tech/boq/BOQ-004');
+  assert.equal(boqCode.valid, true);
+  assert.equal(boqCode.recordId, 'BOQ-004');
+  const scoped = parseAppLocation('/tech/surveys', 'project=11111111-1111-4111-8111-111111111111&view=calendar');
+  assert.equal(scoped.projectId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(scoped.view, 'calendar');
+  assert.equal(
+    hrefForTechTab('surveys', null, { project: '11111111-1111-4111-8111-111111111111', view: 'calendar' }),
+    '/tech/surveys?project=11111111-1111-4111-8111-111111111111&view=calendar'
+  );
+  assert.equal(hrefForTechTab('drawings', '99'), '/tech/drawings/99');
   console.log('nav routes tests passed');
 }
 

@@ -16,6 +16,8 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 **Phase 4 — Technical Office** on `feature/technical-office`. Draft PR: https://github.com/muabushama/dyar/pull/11
 
+Presentation must match Stitch project `9430699551433759440` (TO-D01–D25 / TO-M01–M12). See `docs/technical-office/DESIGN_REFERENCES.md`.
+
 Isolated loopback Postgres + six `/api/tech/*` tabs verified locally. Additive `011_technical_office.sql` is **not** in production `REQUIRED_MIGRATIONS`. Reports: `docs/technical-office/`.
 
 ## Blockers / owner-only

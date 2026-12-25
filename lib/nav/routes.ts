@@ -11,6 +11,7 @@ export type AppLocation = {
   crmTab: CrmTab;
   techTab: TechTab;
   recordId: string | null;
+  projectId: string | null;
   view: string | null;
   href: string;
   valid: boolean;
@@ -83,6 +84,14 @@ export function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID_RE.test(value));
 }
 
+/** Technical Office records may be UUID, bigint drawing ids, or human codes (SRV-001, BOQ-004). */
+export function isTechRecordId(value: string | null | undefined): value is string {
+  if (!value) return false;
+  if (isUuid(value)) return true;
+  if (/^\d{1,18}$/.test(value)) return true;
+  return /^[A-Za-z]{2,8}-[\w.-]+$/.test(value);
+}
+
 export function hrefForModule(module: ModuleId): string {
   return MODULE_PATHS[module] || '/overview';
 }
@@ -99,11 +108,21 @@ export function hrefForProject(recordId?: string | null): string {
   return isUuid(recordId) ? `/projects/${recordId}` : '/projects';
 }
 
-export function hrefForTechTab(tab: TechTab, recordId?: string | null): string {
-  if (tab === 'overview') return '/tech';
-  const segment = TECH_TAB_TO_SEGMENT[tab];
-  if (isUuid(recordId)) return `/tech/${segment}/${recordId}`;
-  return `/tech/${segment}`;
+export function hrefForTechTab(
+  tab: TechTab,
+  recordId?: string | null,
+  extra?: { project?: string | null; view?: string | null }
+): string {
+  let path = '/tech';
+  if (tab !== 'overview') {
+    const segment = TECH_TAB_TO_SEGMENT[tab];
+    path = isTechRecordId(recordId) ? `/tech/${segment}/${encodeURIComponent(recordId)}` : `/tech/${segment}`;
+  }
+  const params = new URLSearchParams();
+  if (extra?.project) params.set('project', extra.project);
+  if (extra?.view && ALLOWED_VIEWS.has(extra.view)) params.set('view', extra.view);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }
 
 export function parseAppLocation(pathname: string, search = ''): AppLocation {
@@ -111,6 +130,7 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   const viewRaw = params.get('view');
   const view = viewRaw && ALLOWED_VIEWS.has(viewRaw) ? viewRaw : null;
+  const projectId = params.get('project');
   const parts = path.split('/').filter(Boolean);
 
   const invalid = (module: ModuleId, extra: Partial<AppLocation> = {}): AppLocation => ({
@@ -118,19 +138,21 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
     crmTab: 'overview',
     techTab: 'overview',
     recordId: null,
+    projectId,
     view,
     href: path,
     valid: false,
     ...extra,
   });
 
+  const base = { recordId: null as string | null, projectId, view };
+
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'overview')) {
     return {
       module: 'overview',
       crmTab: 'overview',
       techTab: 'overview',
-      recordId: null,
-      view,
+      ...base,
       href: path === '/' ? '/overview' : path,
       valid: true,
     };
@@ -138,25 +160,25 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
 
   if (parts[0] === 'crm') {
     if (parts.length === 1 || (parts.length === 2 && (parts[1] === 'overview' || parts[1] === ''))) {
-      return { module: 'sales', crmTab: 'overview', techTab: 'overview', recordId: null, view, href: path, valid: true };
+      return { module: 'sales', crmTab: 'overview', techTab: 'overview', ...base, href: path, valid: true };
     }
     const tab = CRM_TABS[parts[1]];
     if (!tab) return invalid('sales');
     if (parts.length === 2) {
-      return { module: 'sales', crmTab: tab, techTab: 'overview', recordId: null, view, href: path, valid: true };
+      return { module: 'sales', crmTab: tab, techTab: 'overview', ...base, href: path, valid: true };
     }
     if (parts.length === 3 && isUuid(parts[2])) {
       if (parts[1] === 'customers') {
-        return { module: 'sales', crmTab: 'profile', techTab: 'overview', recordId: parts[2], view, href: path, valid: true };
+        return { module: 'sales', crmTab: 'profile', techTab: 'overview', ...base, recordId: parts[2], href: path, valid: true };
       }
       if (parts[1] === 'campaigns') {
-        return { module: 'sales', crmTab: 'campaigns', techTab: 'overview', recordId: parts[2], view, href: path, valid: true };
+        return { module: 'sales', crmTab: 'campaigns', techTab: 'overview', ...base, recordId: parts[2], href: path, valid: true };
       }
       if (parts[1] === 'opportunities') {
-        return { module: 'sales', crmTab: 'leads', techTab: 'overview', recordId: parts[2], view, href: path, valid: true };
+        return { module: 'sales', crmTab: 'leads', techTab: 'overview', ...base, recordId: parts[2], href: path, valid: true };
       }
       if (parts[1] === 'units') {
-        return { module: 'sales', crmTab: 'units', techTab: 'overview', recordId: parts[2], view, href: path, valid: true };
+        return { module: 'sales', crmTab: 'units', techTab: 'overview', ...base, recordId: parts[2], href: path, valid: true };
       }
     }
     return invalid('sales', { crmTab: tab });
@@ -164,15 +186,18 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
 
   if (parts[0] === 'tech') {
     if (parts.length === 1 || (parts.length === 2 && parts[1] === 'overview')) {
-      return { module: 'tech', crmTab: 'overview', techTab: 'overview', recordId: null, view, href: path, valid: true };
+      return { module: 'tech', crmTab: 'overview', techTab: 'overview', ...base, href: path, valid: true };
     }
     const tab = TECH_TABS[parts[1]];
     if (!tab) return invalid('tech');
     if (parts.length === 2) {
-      return { module: 'tech', crmTab: 'overview', techTab: tab, recordId: null, view, href: path, valid: true };
+      return { module: 'tech', crmTab: 'overview', techTab: tab, ...base, href: path, valid: true };
     }
-    if (parts.length === 3 && isUuid(parts[2])) {
-      return { module: 'tech', crmTab: 'overview', techTab: tab, recordId: parts[2], view, href: path, valid: true };
+    if (parts.length === 3) {
+      const recordId = decodeURIComponent(parts[2]);
+      if (isTechRecordId(recordId)) {
+        return { module: 'tech', crmTab: 'overview', techTab: tab, ...base, recordId, href: path, valid: true };
+      }
     }
     return invalid('tech', { techTab: tab });
   }
@@ -180,10 +205,10 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
   const moduleId = PATH_TO_MODULE.get(parts[0]);
   if (!moduleId) return invalid('overview');
   if (parts.length === 1) {
-    return { module: moduleId, crmTab: 'overview', techTab: 'overview', recordId: null, view, href: path, valid: true };
+    return { module: moduleId, crmTab: 'overview', techTab: 'overview', ...base, href: path, valid: true };
   }
   if (parts.length === 2 && isUuid(parts[1]) && (moduleId === 'projects' || moduleId === 'qc')) {
-    return { module: moduleId, crmTab: 'overview', techTab: 'overview', recordId: parts[1], view, href: path, valid: true };
+    return { module: moduleId, crmTab: 'overview', techTab: 'overview', ...base, recordId: parts[1], href: path, valid: true };
   }
   return invalid(moduleId);
 }

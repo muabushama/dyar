@@ -235,7 +235,7 @@ export async function dyarFetch(path: string, init: DyarRequestInit = {}): Promi
   return dyarRequest<DyarErpState>(path, init);
 }
 
-export async function downloadCsv(path: string, filename: string): Promise<void> {
+export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
   const headers = new Headers();
   if (memorySessionToken) headers.set('Authorization', `Bearer ${memorySessionToken}`);
   const response = await fetch(`${API_URL}${path}`, { headers, credentials: 'include' });
@@ -243,7 +243,11 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     throw new DyarApiError(response.status, 'API_ERROR', body.error || `Export failed (${response.status})`);
   }
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  const blob = await fetchAuthorizedBlob(path);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

@@ -22,7 +22,8 @@ Follow `AGENTS.md` (auth, DB, modules) and `.cursor/rules/github-sync.mdc` (comm
 ## Context
 
 - Cite canonical docs (`docs/NETWORK_AND_PERFORMANCE_POLICY.md`, `docs/SECURITY.md`, `docs/technical-office/*`) instead of copying them.
-- Stitch MCP: fetch only the screens needed; reuse prior refs. Do not pixel-clone unless asked.
+- Stitch MCP: fetch only the screens needed; reuse prior refs.
+- When the owner asks to implement a design, approved Stitch canvases are **mandatory** implementation references (high visual fidelity). Do not treat them as optional inspiration.
 
 ## Runtime
 

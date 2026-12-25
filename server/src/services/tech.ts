@@ -58,6 +58,10 @@ function committed(projectId: unknown, resourceId?: unknown, assignee?: unknown)
 
 type QueryFn = (text: string, params?: unknown[]) => Promise<pg.QueryResult>;
 
+function recountWhere(sql: string, drop: number) {
+  return sql.replace(/\$(\d+)/g, (_match, n: string) => `$${Number(n) - drop}`);
+}
+
 async function loadProject(exec: QueryFn, _user: AuthUser, id: string, acc: ProjectAccess) {
   const pf = projectAccessSql(acc, 'p', 2);
   const result = await exec(
@@ -123,6 +127,38 @@ export async function techOverview(user: AuthUser = currentUser()) {
       limit 8`,
     pf.params
   );
+  const upcomingSurveys = await query(
+    `select s.id::text, s.code, s.status, s.scheduled_at::text as "scheduledAt",
+            p.uid::text as "projectId", p.code as "projectCode", c.full_name as "customerName",
+            u.ar_name as "engineerAr", u.en_name as "engineerEn"
+       from public.site_surveys s
+       join public.projects p on p.id = s.project_id
+       left join public.customers c on c.id = p.customer_id
+       left join public.users u on u.id = s.engineer_user_id
+      where s.status in ('proposed','scheduled','pending_approval') and ${pf.sql}
+      order by s.scheduled_at nulls last
+      limit 6`,
+    pf.params
+  );
+  const recentDrawings = await query(
+    `select d.id::text, d.code, d.title, d.drawing_kind, d.status, d.current_revision_no,
+            p.uid::text as project_id, p.code as project_code
+       from public.drawing_requests d
+       join public.projects p on p.id = d.project_id
+      where ${pf.sql}
+      order by d.created_at desc
+      limit 6`,
+    pf.params
+  );
+  const recentBoqs = await query(
+    `select b.id::text, b.code, b.version_no, b.status, b.title, p.uid::text as project_id, p.code as project_code
+       from public.boq_versions b
+       join public.projects p on p.id = b.project_id
+      where b.status in ('draft','in_review') and ${pf.sql}
+      order by b.created_at desc
+      limit 6`,
+    pf.params
+  );
   const row = counts.rows[0];
   return {
     counts: {
@@ -136,6 +172,9 @@ export async function techOverview(user: AuthUser = currentUser()) {
       boqsAwaitingReview: Number(row?.boqs_review || 0),
     },
     incoming: incoming.rows,
+    upcomingSurveys: upcomingSurveys.rows,
+    recentDrawings: recentDrawings.rows,
+    recentBoqs: recentBoqs.rows,
   };
 }
 
@@ -152,7 +191,7 @@ export async function listWorkspaces(raw: Record<string, unknown>, user: AuthUse
     where.push(`(p.code ilike $${params.length} or p.ar_name ilike $${params.length} or p.en_name ilike $${params.length} or c.full_name ilike $${params.length})`);
   }
   const sqlWhere = where.join(' and ');
-  const total = await query<{ n: string }>(`select count(*)::text as n from public.projects p left join public.customers c on c.id = p.customer_id where ${sqlWhere}`, params.slice(2));
+  const total = await query<{ n: string }>(`select count(*)::text as n from public.projects p left join public.customers c on c.id = p.customer_id where ${recountWhere(sqlWhere, 2)}`, params.slice(2));
   const rows = await query(
     `select p.uid::text as id, p.id::text as project_id, p.code, p.ar_name, p.en_name, p.status, p.commercial_status,
             p.created_at::text, c.full_name as customer_name, c.code as customer_code, u.address as unit_code,
@@ -293,7 +332,7 @@ export async function listSurveys(raw: Record<string, unknown>, user: AuthUser =
   }
   if (raw.projectId) {
     params.push(String(raw.projectId));
-    where.push(`(p.uid::text = $${params.length} or p.id::text = $${params.length} or p.code = $${params.length})`);
+    where.push(`(p.uid::text = $${params.length}::text or p.id::text = $${params.length}::text or p.code = $${params.length}::text)`);
   }
   if (page.q) {
     params.push(`%${page.q}%`);
@@ -301,7 +340,7 @@ export async function listSurveys(raw: Record<string, unknown>, user: AuthUser =
   }
   const sqlWhere = where.join(' and ');
   const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.site_surveys s join public.projects p on p.id = s.project_id where ${sqlWhere}`,
+    `select count(*)::text as n from public.site_surveys s join public.projects p on p.id = s.project_id where ${recountWhere(sqlWhere, 2)}`,
     params.slice(2)
   );
   const rows = await query(
@@ -337,7 +376,23 @@ export async function getSurvey(id: string, user: AuthUser = currentUser()) {
   );
   const row = result.rows[0];
   if (!row) throw notFound('Survey', id);
-  return mapSurvey(row as Record<string, unknown>);
+  const documents = await query(
+    `select f.id::text as file_id, f.original_name, f.mime_type, f.byte_size::text
+       from public.survey_documents sd
+       join public.document_versions dv on dv.id = sd.document_version_id
+       join public.files f on f.id = dv.file_id
+      where sd.survey_id = $1::uuid
+      order by sd.created_at`,
+    [row.id]
+  );
+  const history = await query(
+    `select proposed_at::text, status, request_source
+       from public.survey_schedule_history
+      where survey_id = $1::uuid
+      order by proposed_at`,
+    [row.id]
+  );
+  return { ...mapSurvey(row as Record<string, unknown>), documents: documents.rows, history: history.rows };
 }
 
 export async function scheduleSurvey(
@@ -487,15 +542,19 @@ export async function listDrawings(raw: Record<string, unknown>, user: AuthUser 
   const where = [pf.sql];
   if (raw.projectId) {
     params.push(String(raw.projectId));
-    where.push(`(p.uid::text = $${params.length} or p.id::text = $${params.length})`);
+    where.push(`(p.uid::text = $${params.length}::text or p.id::text = $${params.length}::text)`);
   }
   if (raw.kind) {
     params.push(String(raw.kind));
     where.push(`d.drawing_kind = $${params.length}`);
   }
+  if (page.q) {
+    params.push(`%${page.q}%`);
+    where.push(`(d.code ilike $${params.length} or d.title ilike $${params.length} or p.code ilike $${params.length})`);
+  }
   const sqlWhere = where.join(' and ');
   const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.drawing_requests d join public.projects p on p.id = d.project_id where ${sqlWhere}`,
+    `select count(*)::text as n from public.drawing_requests d join public.projects p on p.id = d.project_id where ${recountWhere(sqlWhere, 2)}`,
     params.slice(2)
   );
   const rows = await query(
@@ -713,11 +772,15 @@ export async function listRooms(raw: Record<string, unknown>, user: AuthUser = c
   const where = [pf.sql];
   if (raw.projectId) {
     params.push(String(raw.projectId));
-    where.push(`(p.uid::text = $${params.length} or p.id::text = $${params.length})`);
+    where.push(`(p.uid::text = $${params.length}::text or p.id::text = $${params.length}::text)`);
+  }
+  if (page.q) {
+    params.push(`%${page.q}%`);
+    where.push(`(r.name ilike $${params.length} or p.code ilike $${params.length})`);
   }
   const sqlWhere = where.join(' and ');
   const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.rooms r join public.projects p on p.id = r.project_id where ${sqlWhere}`,
+    `select count(*)::text as n from public.rooms r join public.projects p on p.id = r.project_id where ${recountWhere(sqlWhere, 2)}`,
     params.slice(2)
   );
   const rows = await query(
@@ -850,11 +913,15 @@ export async function listBoqs(raw: Record<string, unknown>, user: AuthUser = cu
   const where = [pf.sql];
   if (raw.projectId) {
     params.push(String(raw.projectId));
-    where.push(`(p.uid::text = $${params.length} or p.id::text = $${params.length})`);
+    where.push(`(p.uid::text = $${params.length}::text or p.id::text = $${params.length}::text)`);
+  }
+  if (page.q) {
+    params.push(`%${page.q}%`);
+    where.push(`(b.code ilike $${params.length} or b.title ilike $${params.length} or p.code ilike $${params.length})`);
   }
   const sqlWhere = where.join(' and ');
   const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.boq_versions b join public.projects p on p.id = b.project_id where ${sqlWhere}`,
+    `select count(*)::text as n from public.boq_versions b join public.projects p on p.id = b.project_id where ${recountWhere(sqlWhere, 2)}`,
     params.slice(2)
   );
   const rows = await query(

@@ -14,7 +14,7 @@ import {
 import { resetNetworkSafety } from '@/lib/net/safety';
 import { sessionCacheIdentity } from '@/lib/sync/correlation';
 import { AuthSplash } from '@/components/screens/module-skeleton';
-import { Button, ErrorState } from '@/components/ui';
+import { Button, ErrorState, type ToastTone } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
 import { isAbortError, moduleNeedsErpState } from './erp-state';
 import { moneyFormat } from './money';
@@ -42,7 +42,8 @@ interface DyarContextValue {
   setActiveModule: (module: ModuleId) => void;
   state: DyarErpState;
   toast: string | null;
-  showToast: (msg: string) => void;
+  toastTone: ToastTone;
+  showToast: (msg: string, tone?: ToastTone) => void;
   fmtNum: (val: number) => string;
   fmtCurrency: (val: number | string | null | undefined) => string;
   fmtDate: (iso: string) => string;
@@ -150,6 +151,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
   const [state, setState] = useState<DyarErpState>(EMPTY_ERP_STATE);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<ToastTone>('success');
   const [apiLoading, setApiLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [authNonce, setAuthNonce] = useState(0);
@@ -319,7 +321,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     emitPreferences();
   }, []);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, tone: ToastTone = 'success') => {
+    setToastTone(tone);
     setToast(msg);
   }, []);
 
@@ -408,7 +411,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   );
 
   const failToast = useCallback(() => {
-    showToast(lang === 'ar' ? 'تعذر حفظ التغيير على الخادم' : 'Could not save the change to the server');
+    showToast(lang === 'ar' ? 'تعذر حفظ التغيير على الخادم' : 'Could not save the change to the server', 'danger');
   }, [lang, showToast]);
 
   const runMutation = useCallback(
@@ -751,6 +754,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         setActiveModule,
         state,
         toast,
+        toastTone,
         showToast,
         fmtNum,
         fmtCurrency,

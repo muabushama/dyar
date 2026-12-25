@@ -52,6 +52,7 @@ export function DyarShell({
     setActiveModule,
     state,
     toast,
+    toastTone,
     fmtNum,
     markAllNotificationsRead,
     session,
@@ -565,7 +566,7 @@ export function DyarShell({
         </main>
       </div>
 
-      <ToastViewport message={toast} tone="success" />
+      <ToastViewport message={toast} tone={toastTone} />
     </div>
   );
 }
