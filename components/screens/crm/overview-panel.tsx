@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
 import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { peekQueryCache } from '@/lib/query-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import {
   ChartSkeleton,
@@ -45,24 +49,33 @@ export function OverviewPanel({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!cachedOverview);
 
-  const load = useCallback(async () => {
-    if (peekQueryCache('/api/crm/overview')) setLoading(false);
-    else setLoading(true);
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
+    if (peekQueryCache('/api/crm/overview') && !fresh) setLoading(false);
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const today = new Date().toISOString().slice(0, 10);
       const [overview, analyticsPage] = await Promise.all([
-        getCrmOverview(),
+        getCrmOverview(init),
         can('crm.analytics.read')
-          ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' })
+          ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init)
           : Promise.resolve(null),
       ]);
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setData(overview);
       setAnalytics(analyticsPage);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setData(null);
+        setAnalytics(null);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, t]);
 
@@ -70,6 +83,11 @@ export function OverviewPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.overview, RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads], {
+    visible,
+    onInvalidate: ({ fresh }) => void load(fresh),
+  });
 
   const pipeline = (data?.pipeline || {}) as Record<string, number>;
   const recentCustomers = (data?.recentCustomers || []) as Array<Record<string, unknown>>;

@@ -7,6 +7,7 @@ import {
   ttlMsFor,
   withQueryCache,
 } from './query-cache';
+import { beginLocalMutation, markLocalMutation } from './sync/coordinator';
 import { DyarErpState } from './dyar-types';
 
 const API_URL =
@@ -36,6 +37,10 @@ export class DyarApiError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+export function isAccessDenied(error: unknown): boolean {
+  return error instanceof DyarApiError && (error.status === 401 || error.status === 403);
 }
 
 export type DyarRequestInit = RequestInit & { skipCache?: boolean };
@@ -81,10 +86,17 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}): Promise
 export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): Promise<T> {
   const { skipCache, ...rest } = init;
   const method = (rest.method || 'GET').toUpperCase();
+  let mutationId: string | undefined;
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    mutationId = beginLocalMutation();
+    const headers = new Headers(rest.headers);
+    headers.set('X-Dyar-Mutation-Id', mutationId);
+    rest.headers = headers;
+  }
   if (method === 'GET' && !skipCache && shouldCacheGet(path)) {
     return withQueryCache(path, () => sendDyarRequest<T>(path, rest), { ttlMs: ttlMsFor(path) });
   }
-  const result = await sendDyarRequest<T>(path, rest);
+  const result = await sendDyarRequest<T>(path, skipCache ? { ...rest, cache: 'no-store' } : rest);
   if (method !== 'GET') {
     invalidateMutationFamily(path);
     if (path.startsWith('/api/crm')) {
@@ -103,6 +115,7 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
       invalidateQueryCache('/api/crm/leads');
       invalidateQueryCache('/api/crm/overview');
     }
+    markLocalMutation(path, mutationId);
   }
   return result;
 }

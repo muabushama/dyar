@@ -159,15 +159,15 @@ export function listAssignees(q?: string, purpose = 'sales') {
   return dyarRequest<{ items: CrmAssignee[] }>(`/api/crm/users/assignees${toQuery({ q, purpose, limit: 100 })}`);
 }
 
-export function listCustomers(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmCustomer>('/api/crm/customers', params);
+export function listCustomers(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmCustomer>('/api/crm/customers', params, init);
 }
 
 export function getCustomer(id: string) {
   return dyarRequest<CrmCustomer>(`/api/crm/customers/${encodeURIComponent(id)}`);
 }
 
-export function getCustomerProfile(id: string) {
+export function getCustomerProfile(id: string, init: DyarRequestInit = {}) {
   return dyarRequest<{
     customer: CrmCustomer;
     units: CrmUnit[];
@@ -176,7 +176,7 @@ export function getCustomerProfile(id: string) {
     followUps: CrmFollowUp[];
     interactions: Array<Record<string, unknown>>;
     lifecycleHistory: Array<Record<string, unknown>>;
-  }>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
+  }>(`/api/crm/customers/${encodeURIComponent(id)}/profile`, init);
 }
 
 export function createCustomer(body: Record<string, unknown>) {
@@ -261,8 +261,8 @@ export function requestLeadSurvey(id: string, body: { scheduledAt: string; notes
   });
 }
 
-export function listFollowUps(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmFollowUp>('/api/crm/follow-ups', params);
+export function listFollowUps(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmFollowUp>('/api/crm/follow-ups', params, init);
 }
 
 export function completeFollowUp(id: string) {
@@ -305,8 +305,8 @@ export function archiveUnit(id: string) {
   return dyarRequest(`/api/crm/units/${encodeURIComponent(id)}/archive`, { method: 'POST' });
 }
 
-export function listCampaigns(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmCampaign>('/api/crm/campaigns', params);
+export function listCampaigns(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmCampaign>('/api/crm/campaigns', params, init);
 }
 
 export function createCampaign(body: Record<string, unknown>) {
@@ -324,28 +324,35 @@ export function archiveCampaign(id: string) {
   return dyarRequest(`/api/crm/campaigns/${encodeURIComponent(id)}/archive`, { method: 'POST' });
 }
 
-export function listProjects(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmProject>('/api/projects', params);
+export function listProjects(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmProject>('/api/projects', params, init);
 }
 
 export function createPreliminaryProject(body: Record<string, unknown>) {
   return dyarRequest('/api/projects', { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function getCrmAnalytics(params: Record<string, string | number | undefined> = {}) {
-  return dyarRequest<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
+export function getCrmAnalytics(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`, init);
 }
 
-export function getCrmOverview() {
-  return dyarRequest<Record<string, unknown>>('/api/crm/overview');
+export function getCrmOverview(init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>('/api/crm/overview', init);
 }
 
 export function getCampaign(id: string) {
   return dyarRequest<CrmCampaign>(`/api/crm/campaigns/${encodeURIComponent(id)}`);
 }
 
-export function getCampaignPerformance(id: string, params: Record<string, string | number | undefined> = {}) {
-  return dyarRequest<Record<string, unknown>>(`/api/crm/campaigns/${encodeURIComponent(id)}/performance${toQuery(params)}`);
+export function getCampaignPerformance(
+  id: string,
+  params: Record<string, string | number | undefined> = {},
+  init: DyarRequestInit = {}
+) {
+  return dyarRequest<Record<string, unknown>>(
+    `/api/crm/campaigns/${encodeURIComponent(id)}/performance${toQuery(params)}`,
+    init
+  );
 }
 
 

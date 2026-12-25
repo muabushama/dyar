@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -44,6 +46,8 @@ import {
   type CrmUnit,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { optionalDate, optionalText, optionalUuid, positiveDecimal, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -113,6 +117,8 @@ export function LeadsPanel({
   onProjectsChanged,
   onOpenProject,
   presetCustomerId,
+  viewMode,
+  onViewMode,
 }: {
   lang: Lang;
   q: string;
@@ -127,6 +133,8 @@ export function LeadsPanel({
   onProjectsChanged: () => void;
   onOpenProject?: (code: string) => void;
   presetCustomerId?: string;
+  viewMode?: 'kanban' | 'table';
+  onViewMode?: (view: 'kanban' | 'table') => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
@@ -158,7 +166,12 @@ export function LeadsPanel({
   const [surveyAt, setSurveyAt] = useState('');
   const [surveyNotes, setSurveyNotes] = useState('');
   const [confirmAck, setConfirmAck] = useState(false);
-  const [view, setView] = useState<'kanban' | 'table'>('kanban');
+  const [viewState, setViewState] = useState<'kanban' | 'table'>('kanban');
+  const view = viewMode || viewState;
+  const setView = (next: 'kanban' | 'table') => {
+    setViewState(next);
+    onViewMode?.(next);
+  };
   const [edit, setEdit] = useState({ location: '', area: '', finishing: '', assignedUserId: '', campaignId: '', source: '', unitId: '', followUp: '' });
   const limit = 25;
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
@@ -169,29 +182,38 @@ export function LeadsPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const params = { q, limit, offset, status: statusFilter || undefined };
-    const cached = peekPage<CrmLead>('/api/crm/leads', params);
+    const cached = fresh ? undefined : peekPage<CrmLead>('/api/crm/leads', params);
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const [page, board] = await Promise.all([
-        listLeads(params),
-        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }),
+        listLeads(params, init),
+        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }, init),
       ]);
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       setPipeline(board.items);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setPipeline([]);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [offset, q, statusFilter, t]);
 
@@ -199,6 +221,13 @@ export function LeadsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.leads], {
+    visible,
+    dirty: Boolean(kind),
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
 
   const searchCustomers = useCallback((query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));

@@ -9,6 +9,8 @@ import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { crmRouter } from './routes/crm.js';
 import { erpRouter } from './routes/erp.js';
+import { syncRouter } from './routes/sync.js';
+import { publishFromHttpPath } from './sync/bus.js';
 
 export function createApp() {
   const app = express();
@@ -18,11 +20,29 @@ export function createApp() {
     cors({
       origin: config.corsOrigin.split(',').map((value) => value.trim()),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id'],
     })
   );
   app.use(express.json({ limit: '10mb' }));
   app.use(attachRequestId);
+  app.use((req, res, next) => {
+    const originalEnd = res.end.bind(res);
+    let published = false;
+    res.end = function endWithSync(...args: Parameters<typeof originalEnd>) {
+      if (!published) {
+        published = true;
+        const path = String(req.originalUrl || req.url || '').split('?')[0];
+        try {
+          const mutationId = req.header('x-dyar-mutation-id') || req.header('X-Dyar-Mutation-Id');
+          publishFromHttpPath(path, res.statusCode, req.method, mutationId);
+        } catch {
+          // never fail the HTTP response because of fan-out
+        }
+      }
+      return originalEnd(...args);
+    } as typeof res.end;
+    next();
+  });
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
@@ -36,6 +56,7 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/crm', requireSession, crmRouter);
+  app.use('/api/sync', requireSession, syncRouter);
   app.use('/api', requireSession, erpRouter);
   app.use(handleAuthError);
 

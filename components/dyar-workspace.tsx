@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ThemeProvider } from '@/components/theme-provider';
-import { DyarProvider, useDyar } from '@/lib/dyar-context';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DyarShell } from '@/components/dyar-shell';
 import { ExecutiveDashboardScreen } from '@/components/screens/executive-dashboard';
 import { CrmShell } from '@/components/screens/crm-shell';
@@ -18,21 +17,24 @@ import { LoginScreen } from '@/components/screens/login-screen';
 import { AdminScreen } from '@/components/screens/admin-screen';
 import { ModuleSkeleton } from '@/components/screens/module-skeleton';
 import { Button, ErrorState, Page } from '@/components/ui';
+import { useDyar } from '@/lib/dyar-context';
 import { moduleNeedsErpState } from '@/lib/erp-state';
+import { hrefForModule, parseAppLocation } from '@/lib/nav/routes';
+import { SyncConnectionDot } from '@/components/sync-connection-dot';
 
-function DyarWorkspace() {
-  const { activeModule, setActiveModule, session, login, lang, toggleLang, stateReady, stateError, retryApi } =
-    useDyar();
-  const [loginError, setLoginError] = useState<string | null>(null);
-  const [loginBusy, setLoginBusy] = useState(false);
+function ModuleOutlet() {
+  const { activeModule, setActiveModule, session, lang, stateReady, stateError, retryApi } = useDyar();
+  const pathname = usePathname() || '/';
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const location = parseAppLocation(pathname, searchParams.toString());
   const [openNewTaskFlag, setOpenNewTaskFlag] = useState(false);
   const [openNewProjectFlag, setOpenNewProjectFlag] = useState(false);
   const [mobileInitialTab, setMobileInitialTab] = useState<'ir' | 'dsr' | 'snag' | 'mr'>('ir');
 
   const handleQuickAction = (action: 'newLead' | 'newTask' | 'newIR' | 'newMR' | 'newProject') => {
-    if (action === 'newLead') {
-      setActiveModule('sales');
-    } else if (action === 'newTask') {
+    if (action === 'newLead') setActiveModule('sales');
+    else if (action === 'newTask') {
       setOpenNewTaskFlag(true);
       setActiveModule('hr');
     } else if (action === 'newIR') {
@@ -46,6 +48,10 @@ function DyarWorkspace() {
       setActiveModule('projects');
     }
   };
+
+  useEffect(() => {
+    if (!location.valid) router.replace(hrefForModule(location.module));
+  }, [location.valid, location.module, router]);
 
   const waitingForState = moduleNeedsErpState(activeModule) && !stateReady;
 
@@ -67,14 +73,9 @@ function DyarWorkspace() {
     if (activeModule === 'sales') return <CrmShell />;
     if (activeModule === 'qc') return <QualityControlScreen />;
     if (activeModule === 'hr') {
-      return (
-        <HrEngineersScreen
-          initialTaskModal={openNewTaskFlag}
-          onClearModalFlag={() => setOpenNewTaskFlag(false)}
-        />
-      );
+      return <HrEngineersScreen initialTaskModal={openNewTaskFlag} onClearModalFlag={() => setOpenNewTaskFlag(false)} />;
     }
-    if (activeModule === 'field') return <MobileFieldScreen initialTab={mobileInitialTab} />;
+    if (activeModule === 'field') return <MobileFieldScreen initialTab={location.view === 'dsr' || location.view === 'snag' || location.view === 'mr' ? location.view : mobileInitialTab} />;
     if (activeModule === 'admin') return <AdminScreen />;
     if (activeModule === 'settings') return <SettingsScreen />;
     if (activeModule === 'reports') return <ReportsScreen />;
@@ -83,11 +84,36 @@ function DyarWorkspace() {
         <ProjectsScreen
           initialCreateOpen={openNewProjectFlag}
           onClearCreateFlag={() => setOpenNewProjectFlag(false)}
+          recordId={location.recordId}
         />
       );
     }
     return <ErpModuleView moduleId={activeModule} />;
   };
+
+  if (!session) return null;
+
+  return (
+    <DyarShell onQuickAction={handleQuickAction} syncSlot={<SyncConnectionDot />}>
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={activeModule}
+          initial={false}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+        >
+          {renderModule()}
+        </motion.div>
+      </AnimatePresence>
+    </DyarShell>
+  );
+}
+
+export function DyarWorkspace() {
+  const { session, login, lang, toggleLang } = useDyar();
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
 
   if (!session) {
     return (
@@ -112,28 +138,8 @@ function DyarWorkspace() {
   }
 
   return (
-    <DyarShell onQuickAction={handleQuickAction}>
-      <AnimatePresence initial={false}>
-        <motion.div
-          key={activeModule}
-          initial={false}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-        >
-          {renderModule()}
-        </motion.div>
-      </AnimatePresence>
-    </DyarShell>
-  );
-}
-
-export default function HomePage() {
-  return (
-    <ThemeProvider>
-      <DyarProvider>
-        <DyarWorkspace />
-      </DyarProvider>
-    </ThemeProvider>
+    <Suspense fallback={<ModuleSkeleton />}>
+      <ModuleOutlet />
+    </Suspense>
   );
 }

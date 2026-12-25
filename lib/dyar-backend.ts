@@ -26,6 +26,10 @@ async function getApp(): Promise<Express> {
   return boot;
 }
 
+export async function ensureDyarBackend(): Promise<void> {
+  await getApp();
+}
+
 export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
   const expressApp = await getApp();
   const url = new URL(request.url);

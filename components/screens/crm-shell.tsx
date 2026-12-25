@@ -1,7 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { hrefForCrmTab, hrefForModule, parseAppLocation, withView, type CrmTab } from '@/lib/nav/routes';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { ErrorState, Page, Skeleton, Surface } from '@/components/ui';
+import { DyarApiError } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   getCustomerProfile,
   listAssignees,
@@ -31,13 +37,22 @@ import { OverviewPanel } from './crm/overview-panel';
 import { UnitsPanel } from './crm/units-panel';
 import { later, tFor } from './crm/crm-ui';
 
-type Tab = 'overview' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
+type Tab = CrmTab;
 
 export function CrmShell() {
-  const { lang, session, showToast, setActiveModule } = useDyar();
+  const { lang, session, showToast } = useDyar();
+  const pathname = usePathname() || '/crm';
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const location = parseAppLocation(pathname, searchParams.toString());
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)), [session]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const tab = location.crmTab;
+  const setTab = (next: Tab, recordId?: string | null) => {
+    const href = hrefForCrmTab(next, recordId);
+    const view = next === 'leads' || next === 'calendar' ? location.view : null;
+    router.push(view ? withView(href, view) : href);
+  };
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['overview']));
   const [q, setQ] = useState('');
   const [lookups, setLookups] = useState<CrmLookup[]>(() => peekGet<{ items: CrmLookup[] }>('/api/crm/lookups')?.value.items ?? []);
@@ -46,7 +61,7 @@ export function CrmShell() {
   const [assigneesError, setAssigneesError] = useState<string | null>(null);
   const [managers, setManagers] = useState<CrmAssignee[]>([]);
   const [campaignManagers, setCampaignManagers] = useState<CrmAssignee[]>([]);
-  const [profileId, setProfileId] = useState<string | null>(null);
+  const profileId = tab === 'profile' ? location.recordId : null;
   const [profileLoading, setProfileLoading] = useState(false);
   const [profile, setProfile] = useState<{
     customer: CrmCustomer;
@@ -57,6 +72,8 @@ export function CrmShell() {
     interactions: Array<Record<string, unknown>>;
     lifecycleHistory: Array<Record<string, unknown>>;
   } | null>(null);
+  const [profileUnavailable, setProfileUnavailable] = useState<number | null>(null);
+  const profileGen = useRef(0);
   const [presetCustomerId, setPresetCustomerId] = useState<string | undefined>();
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [highlightLeadId, setHighlightLeadId] = useState<string | null>(null);
@@ -108,24 +125,67 @@ export function CrmShell() {
     [can, canAssign]
   );
 
-  const openProfile = async (id: string) => {
-    setProfileId(id);
-    setTab('profile');
-    const cached = peekGet<NonNullable<typeof profile>>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
-    if (cached) {
-      setProfile(cached.value);
-      setProfileLoading(false);
-    } else {
-      setProfileLoading(true);
+  const loadProfile = useCallback(
+    async (id: string, fresh = false) => {
+      const gen = ++profileGen.current;
+      const epoch = getSyncEpoch();
+      setProfile((current) => (current?.customer.id === id ? current : null));
+      setProfileUnavailable(null);
+      const cached = fresh
+        ? undefined
+        : peekGet<NonNullable<typeof profile>>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
+      if (cached && cached.value.customer.id === id) {
+        setProfile(cached.value);
+        setProfileLoading(false);
+      } else {
+        setProfile((current) => {
+          if (current?.customer.id === id) return current;
+          return null;
+        });
+      }
+      try {
+        const next = await getCustomerProfile(id, fresh ? { skipCache: true } : {});
+        if (gen !== profileGen.current || epoch !== getSyncEpoch()) return;
+        setProfile(next);
+        setProfileUnavailable(null);
+      } catch (err) {
+        if (gen !== profileGen.current || epoch !== getSyncEpoch()) return;
+        const status = err instanceof DyarApiError ? err.status : 0;
+        if (status === 401 || status === 403 || status === 404) {
+          setProfile(null);
+          setProfileUnavailable(status || 403);
+        }
+        showToast(err instanceof Error ? err.message : t('تعذر فتح الملف', 'Unable to open profile'));
+      } finally {
+        if (gen === profileGen.current && epoch === getSyncEpoch()) setProfileLoading(false);
+      }
+    },
+    [showToast, t]
+  );
+
+  const openProfile = (id: string) => {
+    if (location.crmTab === 'profile' && location.recordId === id) {
+      void loadProfile(id, true);
+      return;
     }
-    try {
-      setProfile(await getCustomerProfile(id));
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('تعذر فتح الملف', 'Unable to open profile'));
-    } finally {
-      setProfileLoading(false);
-    }
+    router.push(hrefForCrmTab('profile', id));
   };
+
+  useEffect(() => {
+    if (tab !== 'profile' || !profileId) {
+      profileGen.current += 1;
+      return;
+    }
+    const id = profileId;
+    return later(() => void loadProfile(id));
+  }, [tab, profileId, loadProfile]);
+
+  useResourceSync([RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads, RESOURCE_FAMILIES.units, RESOURCE_FAMILIES.followUps], {
+    visible: tab === 'profile' && Boolean(profileId),
+    onInvalidate: ({ fresh }) => {
+      if (profileId) void loadProfile(profileId, fresh);
+    },
+  });
 
   const prefetchTab = (id: Tab) => {
     const run = (job: Promise<unknown>) => {
@@ -229,8 +289,10 @@ export function CrmShell() {
             onProjectsChanged={() => {
               if (profileId) void openProfile(profileId);
             }}
-            onOpenProject={() => setActiveModule('projects')}
+            onOpenProject={() => router.push(hrefForModule('projects'))}
             presetCustomerId={presetCustomerId}
+            viewMode={location.view === 'table' ? 'table' : 'kanban'}
+            onViewMode={(next) => router.replace(withView(hrefForCrmTab('leads'), next))}
           />
         </div>
       ) : null}
@@ -243,7 +305,15 @@ export function CrmShell() {
 
       {show('calendar') && permitted('calendar') ? (
         <div hidden={tab !== 'calendar'} className={tab === 'calendar' ? 'crm-enter' : undefined}>
-          <FollowUpsPanel lang={lang} visible={tab === 'calendar'} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
+          <FollowUpsPanel
+            lang={lang}
+            visible={tab === 'calendar'}
+            can={can}
+            onToast={showToast}
+            presetCustomerId={presetCustomerId}
+            viewMode={location.view === 'calendar' ? 'calendar' : 'agenda'}
+            onViewMode={(next) => router.replace(withView(hrefForCrmTab('calendar'), next))}
+          />
         </div>
       ) : null}
 
@@ -258,6 +328,8 @@ export function CrmShell() {
             assignees={campaignManagers}
             onToast={showToast}
             onOpenCustomer={(id) => void openProfile(id)}
+            detailId={tab === 'campaigns' ? location.recordId : null}
+            onDetailId={(id) => router.push(hrefForCrmTab('campaigns', id))}
           />
         </div>
       ) : null}
@@ -268,7 +340,17 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {tab === 'profile' && profileLoading && !profile ? (
+      {tab === 'profile' && profileUnavailable ? (
+        <ErrorState
+          message={
+            profileUnavailable === 403
+              ? t('ليست لديك صلاحية عرض هذا العميل.', 'You do not have permission to view this customer.')
+              : t('هذا العميل غير موجود.', 'This customer is not available.')
+          }
+        />
+      ) : null}
+
+      {tab === 'profile' && profileLoading && !profile && !profileUnavailable ? (
         <div className="grid gap-4 lg:grid-cols-12">
           <Surface className="lg:col-span-4">
             <Skeleton className="h-6 w-48" />
@@ -295,8 +377,8 @@ export function CrmShell() {
           highlightedId={highlightLeadId}
           onBack={() => setTab('customers')}
           onToast={showToast}
-          onRefresh={() => profileId ? openProfile(profileId) : undefined}
-          onOpenProject={() => setActiveModule('projects')}
+          onRefresh={() => (profileId ? void loadProfile(profileId, true) : undefined)}
+          onOpenProject={() => router.push(hrefForModule('projects'))}
         />
       ) : null}
 

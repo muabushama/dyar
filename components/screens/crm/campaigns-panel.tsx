@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -35,6 +37,8 @@ import {
   type CrmLookup,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { optionalDate, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -96,6 +100,8 @@ export function CampaignsPanel({
   assignees,
   onToast,
   onOpenCustomer,
+  detailId: detailIdProp,
+  onDetailId,
 }: {
   lang: Lang;
   q: string;
@@ -105,6 +111,8 @@ export function CampaignsPanel({
   assignees: CrmAssignee[];
   onToast: (msg: string) => void;
   onOpenCustomer?: (id: string) => void;
+  detailId?: string | null;
+  onDetailId?: (id: string | null) => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
@@ -118,7 +126,12 @@ export function CampaignsPanel({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CrmCampaign | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailIdState, setDetailIdState] = useState<string | null>(null);
+  const detailId = detailIdProp !== undefined && detailIdProp !== null ? detailIdProp : detailIdState;
+  const setDetailId = (id: string | null) => {
+    setDetailIdState(id);
+    onDetailId?.(id);
+  };
   const [performance, setPerformance] = useState<Record<string, unknown> | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [filters, setFilters] = useState({
@@ -148,38 +161,52 @@ export function CampaignsPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
-    const cached = peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
+    const cached = fresh ? undefined : peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
-      const page = await listCampaigns({ q, limit, offset });
+      const page = await listCampaigns({ q, limit, offset }, init);
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       try {
-        const activePage = await listCampaigns({ status: 'active', limit: 1 });
+        const activePage = await listCampaigns({ status: 'active', limit: 1 }, init);
+        if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
         setActiveTotal(activePage.total);
       } catch {
+        if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
         setActiveTotal(page.items.filter((row) => row.status === 'active').length);
       }
       if (can('crm.analytics.read')) {
         const today = new Date().toISOString().slice(0, 10);
         try {
-          setAnalytics(await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }));
+          const nextAnalytics = await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init);
+          if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+          setAnalytics(nextAnalytics);
         } catch {
+          if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
           setAnalytics(null);
         }
       }
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setAnalytics(null);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, offset, q, t]);
 
@@ -188,15 +215,33 @@ export function CampaignsPanel({
     return later(() => void load());
   }, [load, visible]);
 
-  const loadDetail = useCallback(async () => {
-    if (!detailId) return;
-    setDetailLoading(true);
+  const detailGen = useRef(0);
+  const shownDetailId = useRef<string | null>(null);
+  const loadDetail = useCallback(async (fresh = false) => {
+    if (!detailId) {
+      detailGen.current += 1;
+      shownDetailId.current = null;
+      setPerformance(null);
+      setDetailLoading(false);
+      return;
+    }
+    const gen = ++detailGen.current;
+    const epoch = getSyncEpoch();
+    if (shownDetailId.current !== detailId) {
+      setPerformance(null);
+    }
     try {
-      setPerformance(await getCampaignPerformance(detailId, filters));
+      const next = await getCampaignPerformance(detailId, filters, fresh ? { skipCache: true } : {});
+      if (gen !== detailGen.current || epoch !== getSyncEpoch()) return;
+      shownDetailId.current = detailId;
+      setPerformance(next);
     } catch (err) {
+      if (gen !== detailGen.current || epoch !== getSyncEpoch()) return;
+      shownDetailId.current = null;
+      setPerformance(null);
       onToast(err instanceof Error ? err.message : t('تعذر فتح الحملة', 'Unable to open campaign'));
     } finally {
-      setDetailLoading(false);
+      if (gen === detailGen.current && epoch === getSyncEpoch()) setDetailLoading(false);
     }
   }, [detailId, filters, onToast, t]);
 
@@ -204,6 +249,16 @@ export function CampaignsPanel({
     if (!visible) return;
     return later(() => void loadDetail());
   }, [loadDetail, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.campaigns], {
+    visible,
+    dirty: open,
+    onInvalidate: ({ fresh }) => {
+      void load(fresh);
+      void loadDetail(fresh);
+    },
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
 
   const closeForm = () => {
     if (!confirmDiscard(dirty && open, t)) return;

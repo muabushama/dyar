@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -30,7 +31,9 @@ import {
   type CrmLookup,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
-import { DyarApiError, downloadCsv } from '@/lib/dyar-api';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
+import { DyarApiError, downloadCsv, isAccessDenied } from '@/lib/dyar-api';
 import { toQuery } from '@/lib/module-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
@@ -140,24 +143,31 @@ export function CustomersPanel({
     setOffset(0);
   }
 
-  const load = useCallback(async () => {
-    const cached = peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
+    const cached = fresh ? undefined : peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
     try {
-      const page = await listCustomers({ q, limit, offset, ...filters });
+      const page = await listCustomers({ q, limit, offset, ...filters }, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [filters, offset, q, t]);
 
@@ -165,6 +175,13 @@ export function CustomersPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.customers], {
+    visible,
+    dirty: dirty && open,
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
 
   const searchCampaigns = useCallback(
     (query: string) => {

@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
+import { useRouter } from 'next/navigation';
+import { hrefForProject, isUuid } from '@/lib/nav/routes';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { z } from 'zod';
 import {
   Button,
@@ -63,11 +69,14 @@ const emptyForm = { name: '', customerId: '', unitId: '', leadId: '', managerUse
 export function ProjectsScreen({
   initialCreateOpen = false,
   onClearCreateFlag,
+  recordId = null,
 }: {
   initialCreateOpen?: boolean;
   onClearCreateFlag?: () => void;
+  recordId?: string | null;
 }) {
   const { lang, session, fmtCurrency, fmtDate, fmtNum, setActiveModule, showToast, retryApi } = useDyar();
+  const router = useRouter();
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
   const [q, setQ] = useState('');
@@ -92,26 +101,46 @@ export function ProjectsScreen({
   const limit = 25;
   const dirty = JSON.stringify(form) !== JSON.stringify(emptyForm);
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     if (!can('projects.read')) {
+      setRows([]);
+      setTotal(0);
       setError(t('ليست لديك صلاحية عرض المشاريع.', 'You do not have permission to view projects.'));
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!fresh) setLoading(true);
     setError(null);
     try {
-      const page = await listProjects({ q, limit, offset });
+      const page = await listProjects({ q, limit, offset }, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err) || !can('projects.read')) {
+        setRows([]);
+        setTotal(0);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, offset, q, t]);
 
   useEffect(() => later(() => void load()), [load]);
+
+  useResourceSync([RESOURCE_FAMILIES.projects], {
+    visible: true,
+    dirty: open,
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => showToast?.(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
+
+  const shownDetail = recordId ? rows.find((row) => String(row.id) === recordId) || null : detail;
 
   useEffect(() => {
     const stop = later(() => {
@@ -235,7 +264,10 @@ export function ProjectsScreen({
               <Surface
                 key={String(project.uid || project.code || project.id)}
                 className="flex cursor-pointer flex-col gap-3"
-                onClick={() => setDetail(project)}
+                onClick={() => {
+                  setDetail(project);
+                  if (isUuid(String(project.id))) router.push(hrefForProject(String(project.id)));
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-mono-sm text-accent">{project.code}</span>
@@ -412,28 +444,36 @@ export function ProjectsScreen({
         </Stack>
       </Drawer>
 
-      <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''} closeLabel={t('إغلاق', 'Close')}>
-        {detail ? (
+      <Dialog
+        open={Boolean(shownDetail)}
+        onClose={() => {
+          setDetail(null);
+          router.push('/projects');
+        }}
+        title={shownDetail ? (lang === 'ar' ? shownDetail.ar_name : shownDetail.en_name) : ''}
+        closeLabel={t('إغلاق', 'Close')}
+      >
+        {shownDetail ? (
           <Stack>
-            <p className="font-mono text-mono-sm">{detail.code}</p>
+            <p className="font-mono text-mono-sm">{shownDetail.code}</p>
             <p className="font-body text-body-sm">
               {t('الحالة التجارية', 'Commercial status')}:{' '}
-              {detail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
+              {shownDetail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
             </p>
             <p className="font-body text-body-sm">
-              {t('العميل', 'Customer')}: {lang === 'ar' ? detail.ar_client : detail.en_client}
+              {t('العميل', 'Customer')}: {lang === 'ar' ? shownDetail.ar_client : shownDetail.en_client}
             </p>
             <p className="font-body text-body-sm">
-              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? detail.ar_pm : detail.en_pm}
+              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? shownDetail.ar_pm : shownDetail.en_pm}
             </p>
             <p className="font-body text-body-sm">
-              {t('التعاقد', 'Contract')}: {moneyOrDash(detail.contract, fmtCurrency)}
+              {t('التعاقد', 'Contract')}: {moneyOrDash(shownDetail.contract, fmtCurrency)}
             </p>
             <p className="font-body text-body-sm">
-              {t('التكلفة', 'Cost')}: {moneyOrDash(detail.cost, fmtCurrency)}
+              {t('التكلفة', 'Cost')}: {moneyOrDash(shownDetail.cost, fmtCurrency)}
             </p>
             <p className="font-body text-body-sm">
-              {t('الربح', 'Profit')}: {moneyOrDash(detail.profit, fmtCurrency)}
+              {t('الربح', 'Profit')}: {moneyOrDash(shownDetail.profit, fmtCurrency)}
             </p>
           </Stack>
         ) : null}

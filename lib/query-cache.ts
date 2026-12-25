@@ -10,6 +10,26 @@ const familyEpoch = new Map<string, number>();
 let cacheIdentity = 'anonymous';
 let cacheGeneration = 0;
 
+export type QueryCacheEvent =
+  | { type: 'invalidate'; family: string; generation: number }
+  | { type: 'identity'; generation: number };
+
+type QueryCacheListener = (event: QueryCacheEvent) => void;
+const listeners = new Set<QueryCacheListener>();
+
+export function queryCacheGeneration(): number {
+  return cacheGeneration;
+}
+
+export function subscribeQueryCache(listener: QueryCacheListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function emitCacheEvent(event: QueryCacheEvent): void {
+  listeners.forEach((listener) => listener(event));
+}
+
 const LOOKUP_PATHS = new Set([
   '/api/crm/lookups',
   '/api/crm/users/assignees',
@@ -26,6 +46,7 @@ export function setQueryCacheIdentity(identity: string | null): void {
   store.clear();
   inflight.clear();
   familyEpoch.clear();
+  emitCacheEvent({ type: 'identity', generation: cacheGeneration });
 }
 
 export function queryCacheIdentity(): string {
@@ -101,6 +122,7 @@ export function invalidateQueryCache(match?: string): number {
     inflight.clear();
     familyEpoch.clear();
     cacheGeneration += 1;
+    emitCacheEvent({ type: 'identity', generation: cacheGeneration });
     return size;
   }
   bumpFamilyEpoch(match);
@@ -118,6 +140,7 @@ export function invalidateQueryCache(match?: string): number {
       inflight.delete(key);
     }
   }
+  emitCacheEvent({ type: 'invalidate', family: cacheFamily(match), generation: cacheGeneration });
   return removed;
 }
 
@@ -172,6 +195,7 @@ export function resetQueryCacheForTests(): void {
   store.clear();
   inflight.clear();
   familyEpoch.clear();
+  listeners.clear();
   cacheIdentity = 'anonymous';
   cacheGeneration = 0;
 }

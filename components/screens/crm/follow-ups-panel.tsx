@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   Button,
   Cluster,
@@ -27,6 +29,8 @@ import {
   type CrmLead,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import {
   CrmIcon,
@@ -54,6 +58,8 @@ export function FollowUpsPanel({
   onToast,
   presetCustomerId,
   presetLeadId,
+  viewMode,
+  onViewMode,
 }: {
   lang: Lang;
   visible?: boolean;
@@ -61,6 +67,8 @@ export function FollowUpsPanel({
   onToast: (msg: string) => void;
   presetCustomerId?: string;
   presetLeadId?: string;
+  viewMode?: View;
+  onViewMode?: (view: View) => void;
 }) {
   const t = tFor(lang);
   const [offset, setOffset] = useState(0);
@@ -70,7 +78,12 @@ export function FollowUpsPanel({
   const [rows, setRows] = useState<CrmFollowUp[]>(initialFollow?.value.items ?? []);
   const [calendarRows, setCalendarRows] = useState<CrmFollowUp[]>([]);
   const [total, setTotal] = useState(0);
-  const [view, setView] = useState<View>('agenda');
+  const [viewState, setViewState] = useState<View>('agenda');
+  const view = viewMode || viewState;
+  const setView = (next: View) => {
+    setViewState(next);
+    onViewMode?.(next);
+  };
   const [bucket, setBucket] = useState<Bucket>('today');
   const [target, setTarget] = useState<CrmFollowUp | null>(null);
   const [date, setDate] = useState('');
@@ -90,40 +103,54 @@ export function FollowUpsPanel({
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const limit = 25;
 
-  const load = useCallback(async () => {
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const status = bucket === 'completed' || bucket === 'cancelled' ? bucket : bucket || undefined;
-    const cached = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
+    const cached = fresh
+      ? undefined
+      : peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId });
     if (cached) {
       setRows(cached.value.items);
       setTotal(cached.value.total);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
+    const init = fresh ? { skipCache: true } : {};
     try {
       const from = `${month}-01`;
       const toDate = new Date(`${month}-01T00:00:00`);
       toDate.setMonth(toDate.getMonth() + 1);
       toDate.setDate(0);
       const [page, calendar] = await Promise.all([
-        listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId }),
-        listFollowUps({
-          limit: 100,
-          offset: 0,
-          from,
-          to: toDate.toISOString().slice(0, 10),
-          customerId: presetCustomerId,
-          leadId: presetLeadId,
-        }),
+        listFollowUps({ limit, offset, status, customerId: presetCustomerId, leadId: presetLeadId }, init),
+        listFollowUps(
+          {
+            limit: 100,
+            offset: 0,
+            from,
+            to: toDate.toISOString().slice(0, 10),
+            customerId: presetCustomerId,
+            leadId: presetLeadId,
+          },
+          init
+        ),
       ]);
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       setCalendarRows(calendar.items);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setCalendarRows([]);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [bucket, month, offset, presetCustomerId, presetLeadId, t]);
 
@@ -131,6 +158,13 @@ export function FollowUpsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.followUps], {
+    visible,
+    dirty: createOpen,
+    onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
+  });
 
   const searchCustomers = (query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));

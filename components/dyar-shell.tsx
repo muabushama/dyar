@@ -38,9 +38,11 @@ interface SearchResultItem {
 export function DyarShell({
   children,
   onQuickAction,
+  syncSlot,
 }: {
   children: React.ReactNode;
   onQuickAction?: (action: 'newLead' | 'newTask' | 'newIR' | 'newMR' | 'newProject') => void;
+  syncSlot?: React.ReactNode;
 }) {
   const {
     lang,
@@ -120,9 +122,11 @@ export function DyarShell({
   }, [hasPermission, session, sessionRoleCodes]);
 
   const moduleAllowed = visibleModules.some((m) => m.id === activeModule);
-  if (!moduleAllowed && activeModule !== 'overview') {
-    setActiveModule('overview');
-  }
+  useEffect(() => {
+    if (!moduleAllowed && activeModule !== 'overview') {
+      setActiveModule('overview');
+    }
+  }, [moduleAllowed, activeModule, setActiveModule]);
 
   const sessionRole = session?.roles[0];
   const catalogRole = ROLES.find((r) => r.id === role) || ROLES[0];
@@ -432,6 +436,7 @@ export function DyarShell({
               )}
             </div>
 
+            {syncSlot}
             <ThemeSwitcher lang={lang} compact />
 
             <button

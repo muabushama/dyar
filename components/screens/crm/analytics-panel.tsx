@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Cluster, ComboboxField, DataTable, DatePickerField, DonutChart, ErrorState, FunnelChart, GroupedBarChart, LineChart, Stack, Surface, TextField } from '@/components/ui';
 import { getCrmAnalytics, listAssignees, listCampaigns, type CrmAssignee, type CrmCampaign, type CrmLookup } from '@/lib/crm-api';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { peekGet } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { toQuery } from '@/lib/module-api';
 import type { Lang } from '@/lib/dyar-types';
 import { ChartSkeleton, CrmIcon, FilterChip, MetricCard, MetricSkeleton, PageIntro, ViewToggle, formatCrmMoney, formatPercent, later, lookupCombobox, lookupLabel, stageLabel, tFor } from './crm-ui';
@@ -97,21 +101,26 @@ export function AnalyticsPanel({
     [filters]
   );
 
-  const load = useCallback(async () => {
-    const cached = peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
+  const loadGen = useRef(0);
+  const load = useCallback(async (fresh = false) => {
+    const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
+    const cached = fresh ? undefined : peekGet<Record<string, unknown>>(`/api/crm/analytics${toQuery(params)}`);
     if (cached) {
       setData(cached.value);
       setLoading(false);
-    } else {
-      setLoading(true);
     }
     setError(null);
     try {
-      setData(await getCrmAnalytics(params));
+      const next = await getCrmAnalytics(params, fresh ? { skipCache: true } : {});
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      setData(next);
     } catch (err) {
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) setData(null);
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [params, t]);
 
@@ -119,6 +128,11 @@ export function AnalyticsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.analytics], {
+    visible,
+    onInvalidate: ({ fresh }) => void load(fresh),
+  });
   useEffect(
     () => {
       if (!visible) return;

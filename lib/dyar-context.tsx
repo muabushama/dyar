@@ -1,6 +1,18 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { hrefForModule, parseAppLocation } from '@/lib/nav/routes';
+import {
+  broadcastLogout,
+  setSyncAuthHandler,
+  requestSyncCatchup,
+  setSyncCatchupPolicy,
+  startSyncCoordinator,
+  stopSyncCoordinator,
+  subscribeSyncApply,
+} from '@/lib/sync/coordinator';
+import { sessionCacheIdentity } from '@/lib/sync/correlation';
 import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
@@ -126,7 +138,16 @@ const DyarContext = createContext<DyarContextValue | null>(null);
 export function DyarProvider({ children }: { children: React.ReactNode }) {
   const lang = useSyncExternalStore(subscribePreferences, readStoredLang, getServerLang);
   const role = useSyncExternalStore(subscribePreferences, readStoredRole, getServerRole);
-  const [activeModule, setActiveModule] = useState<ModuleId>('overview');
+  const pathname = usePathname() || '/';
+  const router = useRouter();
+  const activeModule = parseAppLocation(pathname).module;
+  const setActiveModule = useCallback(
+    (module: ModuleId) => {
+      if (parseAppLocation(pathname).module === module) return;
+      router.push(hrefForModule(module));
+    },
+    [pathname, router]
+  );
   const [state, setState] = useState<DyarErpState>(EMPTY_ERP_STATE);
   const [toast, setToast] = useState<string | null>(null);
   const [apiLoading, setApiLoading] = useState(true);
@@ -146,13 +167,15 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     langRef.current = lang;
   }, [lang]);
 
-  const loadSession = useCallback(async () => {
-    setApiLoading(true);
+  const loadSession = useCallback(async (opts?: { splash?: boolean }) => {
+    if (opts?.splash !== false) setApiLoading(true);
     setApiError(null);
     try {
       const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me', { skipCache: true });
-      setApiCacheIdentity(`${me.user.id}:${(me.user.permissions || []).slice().sort().join(',')}`);
+      const identity = sessionCacheIdentity(me.user);
+      setApiCacheIdentity(identity);
       setSession(me.user);
+      requestSyncCatchup();
       setAuthChecked(true);
       const code = me.user.roles[0]?.code;
       if (code && ROLES.some((item) => item.id === code)) {
@@ -164,6 +187,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         emitPreferences();
       }
     } catch (error) {
+      stopSyncCoordinator();
+      setApiCacheIdentity(null);
       setSession(null);
       setAuthChecked(true);
       setState(EMPTY_ERP_STATE);
@@ -198,6 +223,50 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [loadSession, authNonce]);
+
+  useEffect(() => {
+    setSyncAuthHandler((reason) => {
+      if (reason === 'expired' || reason === 'logout') {
+        stopSyncCoordinator();
+        setMemorySessionToken(null);
+        setApiCacheIdentity(null);
+        setSession(null);
+        setState(EMPTY_ERP_STATE);
+        setStateReady(false);
+        stateReadyRef.current = false;
+        lastLoadedEpoch.current = -1;
+        if (reason === 'expired') void loadSession({ splash: false });
+        return;
+      }
+      void loadSession({ splash: false });
+    });
+    return () => setSyncAuthHandler(null);
+  }, [loadSession]);
+
+  useEffect(() => {
+    if (!session?.id) {
+      stopSyncCoordinator();
+      return;
+    }
+    startSyncCoordinator(session.id);
+    return () => stopSyncCoordinator();
+  }, [session?.id]);
+
+  useEffect(() => {
+    if (!session) return;
+    const unrestricted = (session.scopes || []).some((scope) => scope.scopeType === 'all_resources');
+    setSyncCatchupPolicy(!unrestricted);
+  }, [session]);
+
+  useEffect(() => {
+    return subscribeSyncApply((event) => {
+      if (!needsErpState) return;
+      if (event.families.includes('/api/state') || event.families.includes('*catchup*') || event.families.includes('/api/auth')) {
+        lastLoadedEpoch.current = -1;
+        setStateEpoch((value) => value + 1);
+      }
+    });
+  }, [needsErpState]);
 
   useEffect(() => {
     if (!session || !needsErpState) return;
@@ -634,7 +703,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ username, password }),
     });
     setMemorySessionToken(result.token);
-    setApiCacheIdentity(`${result.user.id}:${(result.user.permissions || []).slice().sort().join(',')}`);
+    setApiCacheIdentity(sessionCacheIdentity(result.user));
     setSession(result.user);
     setAuthChecked(true);
     setApiError(null);
@@ -652,6 +721,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore network failures on logout
     }
+    broadcastLogout();
+    stopSyncCoordinator();
     setMemorySessionToken(null);
     setApiCacheIdentity(null);
     setSession(null);
