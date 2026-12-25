@@ -11,6 +11,7 @@ import {
   assertIsolatedMigrateUrl,
   assertIsolatedTestDatabaseAuthorized,
   assertIsolatedTestDatabaseUrl,
+  isolatedRuntimeEnabled,
 } from './isolated-test-database.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -101,6 +102,17 @@ async function main() {
       ),
     /NODE_ENV=production/
   );
+  assert.equal(
+    assertIsolatedTestDatabaseAuthorized(
+      env({
+        [ISOLATED_TEST_FLAG]: '1',
+        [ISOLATED_TEST_URL_ENV]: isolatedUrl,
+        DATABASE_RUNTIME_URL: isolatedUrl,
+      })
+    ),
+    isolatedUrl,
+    'local isolated API may use the same loopback runtime URL as tests'
+  );
   assert.throws(
     () =>
       assertIsolatedTestDatabaseAuthorized(
@@ -108,9 +120,10 @@ async function main() {
           [ISOLATED_TEST_FLAG]: '1',
           [ISOLATED_TEST_URL_ENV]: isolatedUrl,
           DATABASE_RUNTIME_URL: isolatedUrl,
+          NODE_ENV: 'production',
         })
       ),
-    /must not be DATABASE_RUNTIME_URL/
+    /NODE_ENV=production/
   );
   assert.equal(
     assertIsolatedTestDatabaseAuthorized(
@@ -122,6 +135,9 @@ async function main() {
     ),
     isolatedUrl
   );
+  assert.equal(isolatedRuntimeEnabled(env({ [ISOLATED_TEST_FLAG]: '1' })), true);
+  assert.equal(isolatedRuntimeEnabled(env({ [ISOLATED_TEST_FLAG]: '1', NODE_ENV: 'production' })), false);
+  assert.equal(isolatedRuntimeEnabled(env({})), false);
 
   assert.doesNotThrow(() =>
     assertIsolatedLiveIdentity({

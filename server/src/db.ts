@@ -2,6 +2,12 @@ import pg from 'pg';
 import { config } from './config.js';
 import { assertAuthorizedDatabaseUrl } from './project.js';
 import { SUPABASE_CA_PEM } from './supabase-ca.js';
+import {
+  ISOLATED_MIGRATE_URL_ENV,
+  assertIsolatedMigrateUrl,
+  assertIsolatedTestDatabaseUrl,
+  isolatedRuntimeEnabled,
+} from './sync/isolated-identity.js';
 
 const { Pool, types } = pg;
 
@@ -60,7 +66,29 @@ function state(): DatabaseState {
   return bag[STATE_KEY];
 }
 
+function isolatedPoolFactory(connectionString: string): PoolLike {
+  const username = decodeURIComponent(new URL(connectionString).username).toLowerCase();
+  const meta = username.startsWith('dyar_runtime')
+    ? assertIsolatedTestDatabaseUrl(connectionString)
+    : assertIsolatedMigrateUrl(connectionString);
+  const url = new URL(connectionString);
+  return new Pool({
+    host: meta.host,
+    port: meta.port,
+    user: meta.user,
+    password: decodeURIComponent(url.password),
+    database: meta.database,
+    ssl: false,
+    max: 8,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 12_000,
+  });
+}
+
 function defaultPoolFactory(connectionString: string): PoolLike {
+  if (isolatedRuntimeEnabled()) {
+    return isolatedPoolFactory(connectionString);
+  }
   const meta = assertAuthorizedDatabaseUrl(connectionString);
   const url = new URL(connectionString);
   return new Pool({
@@ -89,6 +117,24 @@ function currentUrl(mode: DatabaseMode): string {
   const override = globalBag()[URL_OVERRIDE_KEY];
   if (typeof override === 'string' && override) {
     return override;
+  }
+  if (isolatedRuntimeEnabled()) {
+    if (mode === 'migration') {
+      const migrateUrl = (process.env[ISOLATED_MIGRATE_URL_ENV] || '').trim();
+      if (!migrateUrl) {
+        throw new Error(`Missing ${ISOLATED_MIGRATE_URL_ENV} for isolated migrate`);
+      }
+      assertIsolatedMigrateUrl(migrateUrl);
+      return migrateUrl;
+    }
+    if (!config.databaseRuntimeUrl) {
+      throw new Error('Missing DATABASE_RUNTIME_URL for the dyar_runtime role');
+    }
+    const meta = assertIsolatedTestDatabaseUrl(config.databaseRuntimeUrl);
+    if (!meta.user.toLowerCase().startsWith('dyar_runtime')) {
+      throw new Error('DATABASE_RUNTIME_URL must use the dyar_runtime role');
+    }
+    return config.databaseRuntimeUrl;
   }
   if (mode === 'migration') {
     if (!config.databaseMigrationUrl) {

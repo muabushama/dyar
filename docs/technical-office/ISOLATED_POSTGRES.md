@@ -1,8 +1,17 @@
 # Isolated PostgreSQL (no Docker, no production)
 
-This machine had **no `psql` / PostgreSQL service** when Phase 4 release readiness ran. Owner action is required before database-writing tests.
+This worktree uses a **loopback-only** PostgreSQL 17 cluster under `C:\Minee\Projects\dyar-local-postgres` (outside the repo). The EDB winget installer returned HTTP 403, so binaries came from `theseus-rs/postgresql-binaries`. Data, passwords, and the admin login file stay outside git.
 
-## Install (Windows, administrator)
+Listen address is `127.0.0.1` only. Production URLs are never copied into this worktree.
+
+To start the cluster after a reboot:
+
+```powershell
+$bin = "C:\Minee\Projects\dyar-local-postgres\pg\postgresql-17.12.0-x86_64-pc-windows-msvc\bin"
+& "$bin\pg_ctl.exe" -D "C:\Minee\Projects\dyar-local-postgres\data" -l "C:\Minee\Projects\dyar-local-postgres\pg.log" -o "-p 5432 -h 127.0.0.1" start
+```
+
+## Install (Windows, administrator alternative)
 
 1. Open an elevated PowerShell.
 2. `winget install PostgreSQL.PostgreSQL.17 --accept-package-agreements --accept-source-agreements`
@@ -17,6 +26,8 @@ psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE USER dyar_runtime WITH LOGI
 psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE dyar_isolated_test OWNER postgres;"
 psql -h 127.0.0.1 -U postgres -d dyar_isolated_test -c "GRANT CONNECT ON DATABASE dyar_isolated_test TO dyar_runtime;"
 ```
+
+Local isolated API uses `DYAR_ISOLATED_TEST_DATABASE=1` plus a loopback `DATABASE_RUNTIME_URL` as `dyar_runtime` (no project ref, no SSL). That path is fail-closed in `db.ts` and never calls `assertAuthorizedDatabaseUrl`. Do not copy production URLs into this worktree’s `server/.env`.
 
 ## Environment (never copy production URLs)
 
