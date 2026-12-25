@@ -25,12 +25,14 @@ import {
 
 export function OverviewPanel({
   lang,
+  visible = true,
   can,
   lookups,
   onOpenTab,
   onOpenCustomer,
 }: {
   lang: Lang;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   onOpenTab: (tab: 'customers' | 'leads' | 'calendar' | 'campaigns') => void;
@@ -64,7 +66,10 @@ export function OverviewPanel({
     }
   }, [can, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
 
   const pipeline = (data?.pipeline || {}) as Record<string, number>;
   const recentCustomers = (data?.recentCustomers || []) as Array<Record<string, unknown>>;

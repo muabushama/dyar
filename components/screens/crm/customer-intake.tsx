@@ -22,6 +22,7 @@ import {
   createUnit,
   listCampaigns,
   listCustomers,
+  listLeads,
   listUnits,
   scheduleLeadFollowUp,
   type CrmAssignee,
@@ -31,6 +32,12 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import {
+  followUpComplete,
+  followUpStarted,
+  intakeFinishSummary,
+  saveDraftsSequentially,
+} from '@/lib/crm-intake-save';
 import { DyarApiError } from '@/lib/dyar-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
@@ -364,28 +371,36 @@ export function CustomerIntakeDrawer({
 
   const saveUnits = async () => {
     if (!customer) return;
+    for (const draft of units) {
+      if (draft.saved && draft.id) continue;
+      if (!draft.address.trim() || !draft.unitType) {
+        setErrors({ [`unit-${draft.key}`]: t('نوع الوحدة والعنوان مطلوبان', 'Unit type and address are required') });
+        return;
+      }
+    }
     setBusy(true);
     try {
-      const next = [...units];
-      for (let i = 0; i < next.length; i += 1) {
-        const draft = next[i];
-        if (draft.saved && draft.id) continue;
-        if (!draft.address.trim() || !draft.unitType) {
-          setErrors({ [`unit-${draft.key}`]: t('نوع الوحدة والعنوان مطلوبان', 'Unit type and address are required') });
-          setBusy(false);
-          return;
+      const next = await saveDraftsSequentially(
+        units,
+        (draft) =>
+          createUnit({
+            customerId: customer.id,
+            address: draft.address.trim(),
+            unitType: draft.unitType,
+            areaName: draft.areaName || undefined,
+            areaM2: draft.areaM2 || undefined,
+            finishingStatus: draft.finishingStatus || undefined,
+            surveyNotes: draft.notes || undefined,
+          }),
+        (saved) => setUnits(saved),
+        async (draft, knownIds) => {
+          const page = await listUnits({ customerId: customer.id, limit: 50 });
+          const match = page.items.find(
+            (unit) => unit.address.trim() === draft.address.trim() && unit.unit_type === draft.unitType && !knownIds.has(unit.id)
+          );
+          return match?.id ?? null;
         }
-        const created = await createUnit({
-          customerId: customer.id,
-          address: draft.address.trim(),
-          unitType: draft.unitType,
-          areaName: draft.areaName || undefined,
-          areaM2: draft.areaM2 || undefined,
-          finishingStatus: draft.finishingStatus || undefined,
-          surveyNotes: draft.notes || undefined,
-        });
-        next[i] = { ...draft, id: created.id, saved: true };
-      }
+      );
       setUnits(next);
       setErrors({});
       setStep(3);
@@ -433,32 +448,40 @@ export function CustomerIntakeDrawer({
     }
     setBusy(true);
     try {
-      const next = [...opportunities];
       const leads = [...createdLeads];
-      for (let i = 0; i < next.length; i += 1) {
-        const draft = next[i];
-        if (draft.saved) continue;
-        if (!draft.location.trim()) continue;
-        const unit = units.find((item) => item.key === draft.unitKey);
-        const created = await createLead({
-          customerId: customer.id,
-          arLoc: draft.location,
-          enLoc: draft.location,
-          area: draft.area,
-          arFinish: draft.finishing,
-          enFinish: draft.finishing,
-          source: draft.source || undefined,
-          assignedUserId: draft.assignedUserId || undefined,
-          campaignId: draft.source === 'campaign' ? draft.campaignId : null,
-          unitId: unit?.id || undefined,
-          notes: draft.notes || undefined,
-        });
-        next[i] = { ...draft, id: created.id, saved: true };
-        leads.push(created);
-      }
+      const next = await saveDraftsSequentially(
+        opportunities,
+        async (draft) => {
+          const unit = units.find((item) => item.key === draft.unitKey);
+          const created = await createLead({
+            customerId: customer.id,
+            arLoc: draft.location,
+            enLoc: draft.location,
+            area: draft.area,
+            arFinish: draft.finishing,
+            enFinish: draft.finishing,
+            source: draft.source || undefined,
+            assignedUserId: draft.assignedUserId || undefined,
+            campaignId: draft.source === 'campaign' ? draft.campaignId : null,
+            unitId: unit?.id || undefined,
+            notes: draft.notes || undefined,
+          });
+          leads.push(created);
+          return created;
+        },
+        (saved) => setOpportunities(saved),
+        async (draft, knownIds) => {
+          const page = await listLeads({ customerId: customer.id, limit: 50 });
+          const match = page.items.find(
+            (lead) => lead.ar_loc.trim() === draft.location.trim() && lead.customer_id === customer.id && !knownIds.has(lead.id)
+          );
+          return match?.id ?? null;
+        },
+        (draft) => Boolean(draft.location.trim())
+      );
       setOpportunities(next);
       setCreatedLeads(leads);
-      if (leads[0] && !followLeadKey) setFollowLeadKey(next.find((item) => item.id)?.key || '');
+      if (!followLeadKey) setFollowLeadKey(next.find((item) => item.id)?.key || '');
       setErrors({});
       setStep(4);
     } catch (err) {
@@ -468,12 +491,19 @@ export function CustomerIntakeDrawer({
     }
   };
 
-  const finish = async () => {
+  const finish = async (scheduleFollow: boolean) => {
     if (!customer || submitting) return;
+    if (scheduleFollow && followUpStarted(follow) && !followUpComplete(follow)) {
+      setErrors({
+        follow: t('أكمل تاريخ ووقت وملاحظات المتابعة قبل الجدولة', 'Complete the follow-up date, time, and notes before scheduling'),
+      });
+      return;
+    }
     setSubmitting(true);
     setBusy(true);
     try {
-      if (follow.date && follow.notes.trim() && !follow.saved) {
+      let followSaved = follow.saved;
+      if (scheduleFollow && followUpComplete(follow) && !follow.saved) {
         const lead = opportunities.find((item) => item.key === followLeadKey && item.id) || opportunities.find((item) => item.id);
         if (!lead?.id) {
           onToast(t('جدولة المتابعة تتطلب فرصة بيع محفوظة', 'Scheduling a follow-up requires a saved opportunity'));
@@ -488,14 +518,21 @@ export function CustomerIntakeDrawer({
           channel: follow.channel,
           assignedUserId: follow.assignedUserId || undefined,
         });
+        followSaved = true;
         setFollow({ ...follow, saved: true });
       }
-      const summary = [
-        reused ? t('عميل قائم', 'Existing customer') : t('عميل جديد', 'New customer'),
-        `${units.filter((item) => item.saved).length} ${t('وحدة', 'units')}`,
-        `${opportunities.filter((item) => item.saved).length} ${t('فرصة', 'opportunities')}`,
-        follow.saved ? t('متابعة مجدولة', 'Follow-up scheduled') : t('بدون متابعة', 'No follow-up'),
-      ].join(' · ');
+      const summary = intakeFinishSummary({
+        reused,
+        unitCount: units.filter((item) => item.saved).length,
+        opportunityCount: opportunities.filter((item) => item.saved).length,
+        followSaved,
+        existingCustomer: t('عميل قائم', 'Existing customer'),
+        newCustomer: t('عميل جديد', 'New customer'),
+        units: t('وحدة', 'units'),
+        opportunities: t('فرصة', 'opportunities'),
+        followScheduled: t('متابعة مجدولة', 'Follow-up scheduled'),
+        noFollow: t('بدون متابعة', 'No follow-up'),
+      });
       setOutcome(summary);
       onToast(summary);
       onComplete(customer.id);
@@ -572,10 +609,10 @@ export function CustomerIntakeDrawer({
             <Button variant="outline" onClick={() => setStep(3)} disabled={busy}>
               {t('رجوع', 'Back')}
             </Button>
-            <Button variant="outline" onClick={() => void finish()} disabled={busy || submitting}>
+            <Button variant="outline" onClick={() => void finish(false)} disabled={busy || submitting}>
               {t('تخطي إنهاء', 'Skip and finish')}
             </Button>
-            <Button onClick={() => void finish()} disabled={busy || submitting}>
+            <Button onClick={() => void finish(true)} disabled={busy || submitting}>
               {t('إنهاء وفتح ملف العميل', 'Finish and open profile')}
             </Button>
           </Cluster>
@@ -914,7 +951,12 @@ export function CustomerIntakeDrawer({
                   error={assigneesError}
                 />
                 <DatePickerField label={t('التاريخ', 'Date')} value={follow.date} onChange={(value) => setFollow({ ...follow, date: value })} />
-                <TimePickerField label={t('الوقت', 'Time')} optionalLabel={optional} value={follow.time} onChange={(value) => setFollow({ ...follow, time: value })} />
+                <TimePickerField
+                  label={t('الوقت', 'Time')}
+                  optionalLabel={followUpStarted(follow) ? undefined : optional}
+                  value={follow.time}
+                  onChange={(value) => setFollow({ ...follow, time: value })}
+                />
                 <ComboboxField
                   label={t('طريقة التواصل', 'Communication method')}
                   value={follow.channel}
@@ -936,6 +978,7 @@ export function CustomerIntakeDrawer({
                 {t('لا توجد فرصة بيع محفوظة لجدولة متابعة. يمكن إنهاء التسجيل الآن.', 'No saved opportunity is available for a follow-up. You can finish intake now.')}
               </p>
             )}
+            {errors.follow ? <p className="font-body text-body-sm text-danger">{errors.follow}</p> : null}
             {outcome ? <p className="font-label text-label-md">{outcome}</p> : null}
           </FormSection>
         ) : null}

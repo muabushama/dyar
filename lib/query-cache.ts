@@ -1,10 +1,11 @@
 const DEFAULT_TTL_MS = 30_000;
 const LOOKUP_TTL_MS = 5 * 60_000;
 
-type CacheEntry = { value: unknown; at: number; identity: string; generation: number };
+type CacheEntry = { value: unknown; at: number; identity: string; generation: number; epoch: number };
 
 const store = new Map<string, CacheEntry>();
 const inflight = new Map<string, Promise<unknown>>();
+const familyEpoch = new Map<string, number>();
 
 let cacheIdentity = 'anonymous';
 let cacheGeneration = 0;
@@ -24,6 +25,7 @@ export function setQueryCacheIdentity(identity: string | null): void {
   cacheGeneration += 1;
   store.clear();
   inflight.clear();
+  familyEpoch.clear();
 }
 
 export function queryCacheIdentity(): string {
@@ -54,14 +56,42 @@ function scopedKey(key: string): string {
   return `${cacheIdentity}::${key}`;
 }
 
+function rawKey(scoped: string): string {
+  return scoped.includes('::') ? scoped.slice(scoped.indexOf('::') + 2) : scoped;
+}
+
+function epochFor(path: string): number {
+  return familyEpoch.get(cacheFamily(path)) ?? 0;
+}
+
+function bumpFamilyEpoch(path: string): void {
+  const family = cacheFamily(path);
+  familyEpoch.set(family, epochFor(path) + 1);
+}
+
+function entryIsLive(entry: CacheEntry | undefined, key: string): entry is CacheEntry {
+  return Boolean(
+    entry &&
+      entry.identity === cacheIdentity &&
+      entry.generation === cacheGeneration &&
+      entry.epoch === epochFor(key)
+  );
+}
+
 export function peekQueryCache<T>(key: string): { value: T; at: number } | undefined {
   const entry = store.get(scopedKey(key));
-  if (!entry || entry.identity !== cacheIdentity) return undefined;
+  if (!entryIsLive(entry, key)) return undefined;
   return { value: entry.value as T, at: entry.at };
 }
 
 export function setQueryCache(key: string, value: unknown, at = Date.now()): void {
-  store.set(scopedKey(key), { value, at, identity: cacheIdentity, generation: cacheGeneration });
+  store.set(scopedKey(key), {
+    value,
+    at,
+    identity: cacheIdentity,
+    generation: cacheGeneration,
+    epoch: epochFor(key),
+  });
 }
 
 export function invalidateQueryCache(match?: string): number {
@@ -69,19 +99,21 @@ export function invalidateQueryCache(match?: string): number {
     const size = store.size;
     store.clear();
     inflight.clear();
+    familyEpoch.clear();
     cacheGeneration += 1;
     return size;
   }
+  bumpFamilyEpoch(match);
   let removed = 0;
   for (const key of [...store.keys()]) {
-    const raw = key.includes('::') ? key.slice(key.indexOf('::') + 2) : key;
+    const raw = rawKey(key);
     if (raw === match || raw.startsWith(match) || key.startsWith(match)) {
       store.delete(key);
       removed += 1;
     }
   }
   for (const key of [...inflight.keys()]) {
-    const raw = key.includes('::') ? key.slice(key.indexOf('::') + 2) : key;
+    const raw = rawKey(key);
     if (raw === match || raw.startsWith(match) || key.startsWith(match)) {
       inflight.delete(key);
     }
@@ -95,20 +127,26 @@ export function invalidateMutationFamily(path: string): string {
   return family;
 }
 
-function startLoad<T>(fullKey: string, loader: () => Promise<T>, identity: string, generation: number): Promise<T> {
+function startLoad<T>(fullKey: string, loader: () => Promise<T>, identity: string, generation: number, epoch: number): Promise<T> {
   const pending = inflight.get(fullKey);
   if (pending) return pending as Promise<T>;
   const request = (async () => {
     const value = await loader();
-    if (identity === cacheIdentity && generation === cacheGeneration) {
-      store.set(fullKey, { value, at: Date.now(), identity, generation });
+    const key = rawKey(fullKey);
+    if (identity === cacheIdentity && generation === cacheGeneration && epoch === epochFor(key)) {
+      store.set(fullKey, { value, at: Date.now(), identity, generation, epoch });
     }
     return value;
   })();
   inflight.set(fullKey, request);
-  void request.finally(() => {
-    if (inflight.get(fullKey) === request) inflight.delete(fullKey);
-  });
+  void request.then(
+    () => {
+      if (inflight.get(fullKey) === request) inflight.delete(fullKey);
+    },
+    () => {
+      if (inflight.get(fullKey) === request) inflight.delete(fullKey);
+    }
+  );
   return request as Promise<T>;
 }
 
@@ -121,18 +159,19 @@ export async function withQueryCache<T>(
   const now = Date.now();
   const identity = cacheIdentity;
   const generation = cacheGeneration;
+  const epoch = epochFor(key);
   const fullKey = scopedKey(key);
   const hit = store.get(fullKey);
-  const validHit = Boolean(hit && hit.identity === identity && hit.generation === generation);
-  if (validHit && hit && now - hit.at < ttlMs) {
+  if (entryIsLive(hit, key) && now - hit.at < ttlMs) {
     return hit.value as T;
   }
-  return startLoad(fullKey, loader, identity, generation);
+  return startLoad(fullKey, loader, identity, generation, epoch);
 }
 
 export function resetQueryCacheForTests(): void {
   store.clear();
   inflight.clear();
+  familyEpoch.clear();
   cacheIdentity = 'anonymous';
   cacheGeneration = 0;
 }

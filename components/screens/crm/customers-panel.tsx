@@ -85,6 +85,7 @@ const emptyForm = {
 export function CustomersPanel({
   lang,
   q,
+  visible = true,
   can,
   lookups,
   assignees,
@@ -97,6 +98,7 @@ export function CustomersPanel({
 }: {
   lang: Lang;
   q: string;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
@@ -159,7 +161,10 @@ export function CustomersPanel({
     }
   }, [filters, offset, q, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
 
   const searchCampaigns = useCallback(
     (query: string) => {
@@ -171,7 +176,10 @@ export function CustomersPanel({
     [can]
   );
 
-  useEffect(() => later(() => searchCampaigns('')), [searchCampaigns]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => searchCampaigns(''));
+  }, [searchCampaigns, visible]);
 
   const closeForm = () => {
     if (!confirmDiscard(dirty && open, t)) return;

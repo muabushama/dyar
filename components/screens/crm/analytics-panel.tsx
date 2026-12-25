@@ -56,10 +56,12 @@ const emptyFilters = {
 
 export function AnalyticsPanel({
   lang,
+  visible = true,
   can,
   lookups,
 }: {
   lang: Lang;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
 }) {
@@ -113,21 +115,26 @@ export function AnalyticsPanel({
     }
   }, [params, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
   useEffect(
-    () =>
-      later(() => {
+    () => {
+      if (!visible) return;
+      return later(() => {
         if (can('advertising.read')) {
           void listCampaigns({ limit: 50 }).then((page) => setCampaigns(page.items)).catch(() => setCampaigns([]));
         }
         if (can('leads.update')) {
           void listAssignees().then((page) => setAssignees(page.items)).catch(() => setAssignees([]));
         }
-      }),
-    [can]
+      });
+    },
+    [can, visible]
   );
 
-  const active = Object.entries(filters).filter(([key, value]) => value && !['preset', 'from', 'to', 'grain'].includes(key));
+  const activeFilters = Object.entries(filters).filter(([key, value]) => value && !['preset', 'from', 'to', 'grain'].includes(key));
 
   return (
     <Stack>
@@ -165,12 +172,12 @@ export function AnalyticsPanel({
             <Button
               size="sm"
               variant="outline"
-              className={filtersOpen || active.length ? 'border-primary bg-primary-container text-on-primary-container' : ''}
+              className={filtersOpen || activeFilters.length ? 'border-primary bg-primary-container text-on-primary-container' : ''}
               onClick={() => setFiltersOpen((current) => !current)}
             >
               <CrmIcon name="tune" />
               {t('تصفية متقدمة', 'Advanced filters')}
-              {active.length ? ` (${active.length})` : ''}
+              {activeFilters.length ? ` (${activeFilters.length})` : ''}
             </Button>
           </Cluster>
         }
@@ -179,8 +186,8 @@ export function AnalyticsPanel({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-label text-label-sm text-on-surface-variant">{t('الفلاتر النشطة', 'Active filters')}:</span>
-            {active.length ? (
-              active.map(([key, value]) => {
+            {activeFilters.length ? (
+              activeFilters.map(([key, value]) => {
                 const campaign = campaigns.find((item) => item.id === value);
                 const person = assignees.find((item) => item.id === value);
                 const shown =

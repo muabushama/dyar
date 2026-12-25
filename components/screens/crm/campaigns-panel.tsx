@@ -90,6 +90,7 @@ const emptyForm = {
 export function CampaignsPanel({
   lang,
   q,
+  visible = true,
   can,
   lookups,
   assignees,
@@ -98,6 +99,7 @@ export function CampaignsPanel({
 }: {
   lang: Lang;
   q: string;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
@@ -181,7 +183,10 @@ export function CampaignsPanel({
     }
   }, [can, offset, q, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
 
   const loadDetail = useCallback(async () => {
     if (!detailId) return;
@@ -195,7 +200,10 @@ export function CampaignsPanel({
     }
   }, [detailId, filters, onToast, t]);
 
-  useEffect(() => later(() => void loadDetail()), [loadDetail]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void loadDetail());
+  }, [loadDetail, visible]);
 
   const closeForm = () => {
     if (!confirmDiscard(dirty && open, t)) return;

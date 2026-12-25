@@ -77,6 +77,7 @@ const emptyForm = {
 export function UnitsPanel({
   lang,
   q,
+  visible = true,
   can,
   lookups,
   onToast,
@@ -84,6 +85,7 @@ export function UnitsPanel({
 }: {
   lang: Lang;
   q: string;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   onToast: (msg: string) => void;
@@ -177,8 +179,14 @@ export function UnitsPanel({
     }
   }, [can]);
 
-  useEffect(() => later(() => void load()), [load]);
-  useEffect(() => later(() => void loadMetrics()), [loadMetrics]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void loadMetrics());
+  }, [loadMetrics, visible]);
 
   const searchCustomers = (query: string) => {
     void listCustomers({ q: query, limit: 25 })
@@ -186,7 +194,10 @@ export function UnitsPanel({
       .catch(() => setCustomers([]));
   };
 
-  useEffect(() => later(() => searchCustomers('')), []);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => searchCustomers(''));
+  }, [visible]);
 
   const close = () => {
     if (!confirmDiscard(dirty && open, t)) return;
