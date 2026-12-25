@@ -9,7 +9,7 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import { fetchPage, type PageResult } from '@/lib/module-api';
 import { dyarRequest } from '@/lib/dyar-api';
-import { STATUS_LABELS, confirmDiscard, later, quotesCellValue, statusLabel, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { STATUS_LABELS, confirmDiscard, egpDisplay, later, quotesCellValue, statusLabel, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesResourcePanel({
   lang,
@@ -19,6 +19,8 @@ export function QuotesResourcePanel({
   canRead,
   titleAr,
   titleEn,
+  subtitleAr,
+  subtitleEn,
   recordId,
   onOpen,
   drawerDirty,
@@ -36,6 +38,8 @@ export function QuotesResourcePanel({
   canRead: boolean;
   titleAr: string;
   titleEn: string;
+  subtitleAr?: string;
+  subtitleEn?: string;
   recordId?: string | null;
   onOpen: (id: string | null) => void;
   drawerDirty?: boolean;
@@ -116,16 +120,16 @@ export function QuotesResourcePanel({
   if (recordId) {
     return (
       <div className="flex flex-col gap-4">
-        <Button
+        <button
           type="button"
-          variant="outline"
+          className="quotes-back"
           onClick={() => {
             if (!confirmDiscard(Boolean(drawerDirty), t)) return;
             onOpen(null);
           }}
         >
           {t('رجوع للقائمة', 'Back to list')}
-        </Button>
+        </button>
         {detail ? detail(detailRow && String(detailRow.id) === recordId ? detailRow : null) : <Skeleton className="h-64" />}
       </div>
     );
@@ -140,7 +144,10 @@ export function QuotesResourcePanel({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-headline text-headline-lg text-on-surface">{t(titleAr, titleEn)}</h1>
+        <div className="flex flex-col gap-1">
+          <h1 className="font-headline text-headline-lg text-on-surface">{t(titleAr, titleEn)}</h1>
+          {subtitleAr ? <p className="font-body text-body-md text-on-surface-variant">{t(subtitleAr, subtitleEn || subtitleAr)}</p> : null}
+        </div>
         {actions}
       </div>
       {kpis && path.includes('/addenda') ? (
@@ -152,19 +159,19 @@ export function QuotesResourcePanel({
           {kpis.additions != null ? (
             <article className="rounded-md border border-outline-variant bg-surface p-4">
               <span className="font-caption text-caption text-on-surface-subtle">{t('إجمالي الإضافات', 'Total additions')}</span>
-              <p className="font-mono text-headline-md font-bold text-success" dir="ltr">{String(kpis.additions)}</p>
+              <p className="font-mono text-headline-md font-bold text-success" dir="ltr">{egpDisplay(kpis.additions, lang)}</p>
             </article>
           ) : null}
           {kpis.deductions != null ? (
             <article className="rounded-md border border-outline-variant bg-surface p-4">
               <span className="font-caption text-caption text-on-surface-subtle">{t('إجمالي الخصومات', 'Total deductions')}</span>
-              <p className="font-mono text-headline-md font-bold text-danger" dir="ltr">{String(kpis.deductions)}</p>
+              <p className="font-mono text-headline-md font-bold text-danger" dir="ltr">{egpDisplay(kpis.deductions, lang)}</p>
             </article>
           ) : null}
           {kpis.net != null ? (
             <article className="rounded-md border border-outline-variant bg-surface p-4">
               <span className="font-caption text-caption text-on-surface-subtle">{t('صافي أثر الملاحق', 'Net addenda impact')}</span>
-              <p className="font-mono text-headline-md font-bold text-primary" dir="ltr">{String(kpis.net)}</p>
+              <p className="font-mono text-headline-md font-bold text-primary" dir="ltr">{egpDisplay(kpis.net, lang)}</p>
             </article>
           ) : null}
         </section>
@@ -202,7 +209,18 @@ export function QuotesResourcePanel({
               <tr key={String(row.id)} className="cursor-pointer" onClick={() => openRow(String(row.id))}>
                 {columns.map((col) => (
                   <td key={col.key} className={col.key === 'code' || col.key === 'quote_code' ? 'font-mono' : 'font-body text-body-sm'}>
-                    {col.key === 'status' || col.key === 'priority' ? (
+                    {col.key === 'actions' ? (
+                      <button
+                        type="button"
+                        className="h-8 rounded border border-outline-variant px-2 font-label text-caption"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openRow(String(row.id));
+                        }}
+                      >
+                        {t('التفاصيل', 'Details')}
+                      </button>
+                    ) : col.key === 'status' || col.key === 'priority' ? (
                       <StatusBadge tone={STATUS_LABELS[String(row[col.key] || '')]?.tone || 'neutral'}>{statusLabel(row[col.key], lang)}</StatusBadge>
                     ) : col.key === 'customer_name' ? (
                       <>
@@ -238,7 +256,7 @@ export function QuotesResourcePanel({
                 .slice(0, 3)
                 .map((col) => (
                   <span key={col.key}>
-                    {t(col.ar, col.en)}: {String(row[col.key] ?? '—')}
+                    {t(col.ar, col.en)}: {quotesCellValue(row, col.key, lang)}
                   </span>
                 ))}
             </div>

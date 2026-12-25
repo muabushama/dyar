@@ -10,7 +10,7 @@ import {
   quotesLookups,
   startPricingRequest,
 } from '@/lib/quotes-api';
-import { CrmIcon, STATUS_LABELS, statusLabel, tFor } from './quotes-ui';
+import { CrmIcon, STATUS_LABELS, activityLabel, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 export function PricingRequestDetail({
   lang,
@@ -126,6 +126,12 @@ export function PricingRequestDetail({
               <CrmIcon name="lock" className="text-[16px]" />{' '}
               {t('تظل المقايسة المعتمدة فنياً ثابتة دون تعديل؛ أي تغيير في الكميات يتطلب طلب توضيح فني.', 'The approved BOQ stays immutable. Quantity changes require a technical clarification.')}
             </p>
+            <dl className="quotes-dl">
+              <div><dt>{t('المقايسة', 'BOQ')}</dt><dd className="font-mono" dir="ltr">{String(row.boq_code || '—')}</dd></div>
+              <div><dt>{t('المراجعة', 'Revision')}</dt><dd className="font-mono" dir="ltr">{String(row.boq_revision || '—')}</dd></div>
+              <div><dt>{t('المشروع', 'Project')}</dt><dd className="font-mono" dir="ltr">{String(row.project_code || '—')}</dd></div>
+              <div><dt>{t('الاستحقاق', 'Due')}</dt><dd className="font-mono" dir="ltr">{quotesDate(row.due_on, lang)}</dd></div>
+            </dl>
             <p className="font-body text-body-sm">{String(row.notes || t('لا توجد ملاحظات', 'No notes'))}</p>
           </article>
           <article className="flex flex-col gap-3 rounded-md border border-outline-variant bg-surface p-6">
@@ -172,8 +178,8 @@ export function PricingRequestDetail({
             <h2 className="mb-3 font-headline text-headline-sm">{t('النشاط', 'Activity')}</h2>
             {events.map((event) => (
               <div key={String(event.id || event.created_at)} className="mb-3 border-s-2 border-primary ps-3">
-                <div className="font-label text-label-sm">{statusLabel(event.event_type, lang)}</div>
-                <div className="font-caption text-caption text-on-surface-variant">{String(event.created_at || '')}</div>
+                <div className="font-label text-label-sm">{activityLabel(event.event_type, lang)}</div>
+                <div className="font-caption text-caption text-on-surface-variant">{quotesDate(event.created_at, lang)}</div>
               </div>
             ))}
           </article>

@@ -15,9 +15,9 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 ## Current
 
-**Phase 5 — Quotations & Contracts** on `feature/quotations-contracts` (Draft PR #12). Final acceptance 2026-12-25: `scopedQuotation` reads status under `FOR UPDATE`; lock regression passed; browser six tabs + BOQ→confirmed contract→accepted addendum; idle overview GETs limited to auth/sync/overview. Payment stages remain **unverified** until accounting allocations exist.
+**Phase 5 — Quotations & Contracts** on `feature/quotations-contracts` (Draft PR #12). Owner UI reconstruction 2026-12-25: Stitch HTML converted into quotes React screens (overview, lists, request/quote/contract/addendum details, pricing sheet). Paired screenshots: `docs/quotations-contracts/review/`. Payment stages remain **unverified** until accounting allocations exist.
 
-Presentation must match Stitch project `9430699551433759440` (QC-D01–D31 / QC-M01–M31 / QC-DARK-*). See `docs/quotations-contracts/DESIGN_REFERENCES.md`.
+Presentation must match Stitch project `9430699551433759440`. Comparison notes: `docs/quotations-contracts/review/COMPARISON.md`.
 
 Additive `012_quotations_contracts.sql` is **not** in production `REQUIRED_MIGRATIONS`. Isolated migrate applies 000–012.
 

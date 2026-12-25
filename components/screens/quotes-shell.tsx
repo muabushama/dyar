@@ -96,8 +96,10 @@ export function QuotesShell() {
               family="/api/quotes/requests"
               path="/api/quotes/requests"
               canRead={canPerm('pricing.read')}
-              titleAr="طلبات التسعير"
-              titleEn="Pricing Requests"
+              titleAr="طلبات التسعير الواردة"
+              titleEn="Incoming pricing requests"
+              subtitleAr="المقايسات المعتمدة فنياً والمحولة من المكتب الفني لإعداد التسعير التجاري."
+              subtitleEn="Technically approved BOQs handed off for commercial pricing."
               recordId={tab === 'requests' ? location.recordId : null}
               onOpen={(id) => go('requests', id)}
               drawerDirty={drawerDirty || detailDirty}
@@ -112,8 +114,9 @@ export function QuotesShell() {
                 { key: 'boq_revision', ar: 'المراجعة', en: 'Rev' },
                 { key: 'priority', ar: 'الأولوية', en: 'Priority' },
                 { key: 'assignee', ar: 'المسعّر', en: 'Assignee' },
-                { key: 'due_on', ar: 'الاستحقاق', en: 'Due' },
+                { key: 'due_on', ar: 'الاستحقاق المستهدف', en: 'Target due' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
+                { key: 'actions', ar: 'الإجراءات', en: 'Actions' },
               ]}
               statusFilters={[
                 { value: '', ar: 'الكل', en: 'All' },
@@ -170,26 +173,36 @@ export function QuotesShell() {
               family="/api/quotes/quotations"
               path="/api/quotes/quotations"
               canRead={canPerm('quotations.read')}
-              titleAr="عروض الأسعار"
-              titleEn="Quotations"
+              titleAr="إدارة عروض الأسعار"
+              titleEn="Quotations management"
+              subtitleAr="متابعة دورة حياة عروض الأسعار من المسودة وحتى القبول أو التعديل."
+              subtitleEn="Follow quotations from draft through acceptance or revision."
               recordId={tab === 'quotations' ? location.recordId : null}
               onOpen={(id) => go('quotations', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               mutationEpoch={mutationEpoch}
               columns={[
-                { key: 'quote_code', ar: 'الرمز', en: 'Code' },
-                { key: 'status', ar: 'الحالة', en: 'Status' },
+                { key: 'quote_code', ar: 'رقم العرض', en: 'Quote no.' },
                 { key: 'customer_name', ar: 'العميل', en: 'Customer' },
-                { key: 'selling_total', ar: 'القيمة', en: 'Amount' },
-                { key: 'valid_until', ar: 'الصلاحية', en: 'Valid until' },
+                { key: 'project_code', ar: 'المشروع', en: 'Project' },
+                { key: 'revision_no', ar: 'النسخة', en: 'Revision' },
+                { key: 'valid_until', ar: 'تاريخ الصلاحية', en: 'Valid until' },
+                { key: 'selling_total', ar: 'القيمة المعتمدة', en: 'Approved amount' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+                { key: 'actions', ar: 'الإجراءات', en: 'Actions' },
               ]}
               statusFilters={[
                 { value: '', ar: 'الكل', en: 'All' },
                 { value: 'draft', ar: 'مسودة', en: 'Draft' },
+                { value: 'pending_approval', ar: 'بانتظار الاعتماد الداخلي', en: 'Pending approval' },
                 { value: 'approved', ar: 'معتمد', en: 'Approved' },
-                { value: 'sent', ar: 'مُرسل', en: 'Sent' },
+                { value: 'sent', ar: 'مرسل', en: 'Sent' },
+                { value: 'negotiation', ar: 'قيد التفاوض', en: 'Negotiation' },
                 { value: 'accepted', ar: 'مقبول', en: 'Accepted' },
+                { value: 'rejected', ar: 'مرفوض', en: 'Rejected' },
+                { value: 'expired', ar: 'منتهي الصلاحية', en: 'Expired' },
+                { value: 'superseded', ar: 'مستبدل بنسخة أحدث', en: 'Superseded' },
               ]}
               detail={(row) =>
                 row ? <QuotationDetail lang={lang} row={row} can={canPerm} busy={busy} onBusy={run} onDirty={setDetailDirty} /> : null
@@ -206,16 +219,20 @@ export function QuotesShell() {
               canRead={canPerm('contracts.read')}
               titleAr="العقود"
               titleEn="Contracts"
+              subtitleAr="متابعة العقود من المسودة حتى التأكيد والتسليم التجاري للتنفيذ."
+              subtitleEn="Track contracts from draft through commercial handoff."
               recordId={tab === 'contracts' ? location.recordId : null}
               onOpen={(id) => go('contracts', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
               mutationEpoch={mutationEpoch}
               columns={[
-                { key: 'code', ar: 'الرمز', en: 'Code' },
+                { key: 'code', ar: 'رقم العقد', en: 'Contract no.' },
+                { key: 'customer_name', ar: 'المشروع والعميل', en: 'Project and customer' },
+                { key: 'quote_code', ar: 'مرجع العرض', en: 'Quote ref' },
+                { key: 'contractual_amount', ar: 'القيمة الأساسية', en: 'Base amount' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
-                { key: 'customer_name', ar: 'العميل', en: 'Customer' },
-                { key: 'contractual_amount', ar: 'القيمة', en: 'Amount' },
+                { key: 'actions', ar: 'إجراءات', en: 'Actions' },
               ]}
               detail={(row) =>
                 row ? <ContractDetail lang={lang} row={row} can={canPerm} busy={busy} onBusy={run} onDirty={setDetailDirty} /> : null
@@ -245,6 +262,7 @@ export function QuotesShell() {
                 { key: 'net_change', ar: 'صافي التعديل', en: 'Net change' },
                 { key: 'revised_amount', ar: 'قيمة العقد المعدلة', en: 'Revised contract' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
+                { key: 'actions', ar: 'إجراء', en: 'Action' },
               ]}
               actions={
                 canPerm('contracts.manage') ? (
@@ -282,7 +300,7 @@ export function QuotesShell() {
             searchPlaceholder={t('بحث عن مقايسة', 'Search BOQ')}
             onSearch={(q) => void quotesLookups('boqs', q).then((res) => setBoqs(res.items || []))}
           />
-          <TextField label={t('الاستحقاق', 'Due')} value={form.dueOn || ''} onChange={(e) => setForm({ ...form, dueOn: e.target.value })} />
+          <TextField type="date" label={t('الاستحقاق', 'Due')} value={form.dueOn || ''} onChange={(e) => setForm({ ...form, dueOn: e.target.value })} />
           <TextAreaField label={t('ملاحظات', 'Notes')} value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           <Button type="submit" disabled={busy}>{t('حفظ', 'Save')}</Button>
         </form>

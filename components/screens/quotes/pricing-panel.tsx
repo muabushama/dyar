@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, ErrorState, Skeleton, StatusBadge } from '@/components/ui';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { queryCacheIdentity } from '@/lib/query-cache';
@@ -10,6 +10,7 @@ import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
 import {
   approvePricingVersion,
+  comparePricingVersions,
   createQuotation,
   getPricingRequest,
   getPricingVersion,
@@ -17,7 +18,7 @@ import {
   savePricingLines,
   submitPricingVersion,
 } from '@/lib/quotes-api';
-import { confirmDiscard, later, STATUS_LABELS, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { CrmIcon, confirmDiscard, later, STATUS_LABELS, egpDisplay, qtyDisplay, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesPricingPanel({
   lang,
@@ -44,6 +45,11 @@ export function QuotesPricingPanel({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dirty, setDirty] = useState(false);
+  const [mode, setMode] = useState<'sheet' | 'summary' | 'compare'>('sheet');
+  const [siblings, setSiblings] = useState<Array<Record<string, string>>>([]);
+  const [compareId, setCompareId] = useState('');
+  const [compare, setCompare] = useState<Record<string, unknown> | null>(null);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const gen = useRef(0);
 
   const load = useCallback(
@@ -57,6 +63,14 @@ export function QuotesPricingPanel({
           const next = await getPricingVersion(recordId, fresh ? { skipCache: true } : {});
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
           setDetail(next);
+          const requestId = String(next.request_id || '');
+          if (requestId) {
+            const req = await getPricingRequest(requestId, { skipCache: true });
+            if (n !== gen.current) return;
+            const versions = ((req.versions as Array<Record<string, string>>) || []).filter((v) => String(v.id) !== recordId);
+            setSiblings(versions);
+            if (versions.length && !compareId) setCompareId(String(versions[0].id));
+          }
         } else {
           const page = await listPricingRequests({ q, limit: 25 }, fresh ? { skipCache: true } : {});
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
@@ -70,7 +84,6 @@ export function QuotesPricingPanel({
         if (n === gen.current) setLoading(false);
       }
     },
-    // Language changes must not refetch business data.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- omit t
     [can, q, recordId]
   );
@@ -88,43 +101,76 @@ export function QuotesPricingPanel({
       onToast?.(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
 
+  const flags = (detail?.financial || {}) as Record<string, boolean>;
+  const totals = (detail?.totals || {}) as Record<string, string | undefined>;
+  const lines = useMemo(() => ((detail?.lines || []) as Array<Record<string, string>>), [detail]);
+  const grouped = useMemo(() => {
+    const fromApi = detail?.grouped as Record<string, Array<Record<string, string>>> | undefined;
+    if (fromApi && Object.keys(fromApi).length) return fromApi;
+    const next: Record<string, Array<Record<string, string>>> = {};
+    for (const line of lines) {
+      const key = String(line.work_category || 'other');
+      next[key] = next[key] || [];
+      next[key].push(line);
+    }
+    return next;
+  }, [detail, lines]);
+
+  const missingSell = flags.selling
+    ? lines.filter((line) => !line.selling_unit_price || String(line.selling_unit_price) === '0')
+    : [];
+
   if (!visible) return null;
   if (error) return <ErrorState message={error} />;
   if (loading) return <Skeleton className="h-64" />;
 
-  const flags = (detail?.financial || {}) as Record<string, boolean>;
-  const lines = ((detail?.lines || []) as Array<Record<string, string>>);
+  const colSpan = 5 + (flags.costs ? 5 : 0) + (flags.selling ? 2 : 0) + (flags.profits ? 1 : 0);
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="font-headline text-headline-lg">{t('إعداد التسعير', 'Pricing workspace')}</h1>
+    <div className="flex flex-col gap-6">
       {!recordId ? (
         <>
+          <div className="flex flex-col gap-1">
+            <h1 className="font-headline text-headline-lg">{t('إعداد التسعير', 'Pricing workspace')}</h1>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {t('افتح نسخة تسعير مكتملة أو قيد الإعداد لتعديل بنود التكلفة والبيع.', 'Open a pricing version to edit cost and selling lines.')}
+            </p>
+          </div>
           <TechToolbar search={search} onSearch={onSearch} searchLabel={t('بحث', 'Search')} />
-          <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
-            <table className="min-w-full">
+          <div className="quotes-table-wrap overflow-x-auto rounded-md border border-outline-variant bg-surface">
+            <table className="quotes-table">
               <thead>
-                <tr className="bg-surface-subtle">
-                  <th className="px-3 py-2 text-start font-label text-label-sm">{t('الطلب', 'Request')}</th>
-                  <th className="px-3 py-2 text-start font-label text-label-sm">{t('الحالة', 'Status')}</th>
+                <tr>
+                  <th>{t('الطلب', 'Request')}</th>
+                  <th>{t('العميل', 'Customer')}</th>
+                  <th>{t('المشروع', 'Project')}</th>
+                  <th>{t('الحالة', 'Status')}</th>
+                  <th>{t('الإجراءات', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((row) => (
-                  <tr
-                    key={String(row.id)}
-                    className="cursor-pointer border-t border-outline-variant"
-                    onClick={() => {
-                      void getPricingRequest(String(row.id)).then((detail) => {
-                        const versions = (detail.versions as Array<{ id: string }> | undefined) || [];
-                        const latest = versions[versions.length - 1];
-                        onOpen(latest?.id || String(row.id));
-                      });
-                    }}
-                  >
-                    <td className="px-3 py-2 font-mono text-body-sm" dir="ltr">{String(row.code)}</td>
-                    <td className="px-3 py-2">
+                  <tr key={String(row.id)}>
+                    <td className="font-mono font-bold text-primary" dir="ltr">{String(row.code)}</td>
+                    <td>{String(row.customer_name || '—')}</td>
+                    <td className="font-mono" dir="ltr">{String(row.project_code || '—')}</td>
+                    <td>
                       <StatusBadge tone={STATUS_LABELS[String(row.status || '')]?.tone || 'neutral'}>{statusLabel(row.status, lang)}</StatusBadge>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="h-8 rounded border border-outline-variant px-2 font-label text-caption"
+                        onClick={() => {
+                          void getPricingRequest(String(row.id)).then((detailRow) => {
+                            const versions = (detailRow.versions as Array<{ id: string }> | undefined) || [];
+                            const latest = versions[versions.length - 1];
+                            onOpen(latest?.id || String(row.id));
+                          });
+                        }}
+                      >
+                        {t('فتح مساحة التسعير', 'Open workspace')}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -134,123 +180,345 @@ export function QuotesPricingPanel({
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {can('pricing.manage') && detail?.status === 'draft' ? (
-              <Button
-                type="button"
-                onClick={async () => {
-                  const payload = Object.entries(drafts).map(([id, values]) => ({ id, ...values }));
-                  try {
-                    await savePricingLines(recordId, payload);
-                    setDirty(false);
-                    setDrafts({});
-                    onToast?.(t('تم الحفظ', 'Saved'));
-                    void load(true);
-                  } catch (err) {
-                    onToast?.(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'), 'danger');
-                  }
-                }}
-              >
-                {t('حفظ', 'Save')}
-              </Button>
-            ) : null}
-            {can('pricing.manage') && detail?.status === 'draft' ? (
-              <Button type="button" variant="outline" onClick={() => void submitPricingVersion(recordId).then(() => load(true))}>
-                {t('إرسال للاعتماد', 'Submit')}
-              </Button>
-            ) : null}
-            {can('pricing.approve') && detail?.status === 'pending_approval' ? (
-              <Button type="button" onClick={() => void approvePricingVersion(recordId).then(() => load(true))}>
-                {t('اعتماد التسعير', 'Approve pricing')}
-              </Button>
-            ) : null}
-            {can('quotations.manage') && detail?.status === 'approved' ? (
-              <Button type="button" onClick={() => void createQuotation({ pricingVersionId: recordId }).then(() => onToast?.(t('تم إنشاء العرض', 'Quotation created')))}>
-                {t('إنشاء عرض سعر', 'Create quotation')}
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" onClick={() => { if (dirty && !confirmDiscard(true, t)) return; onOpen(null); }}>
-              {t('رجوع', 'Back')}
-            </Button>
-          </div>
-          <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
-            <table className="min-w-full">
-              <thead className="bg-surface-subtle">
-                <tr>
-                  <th className="px-2 py-2 text-start font-label text-caption">{t('البند', 'Item')}</th>
-                  <th className="px-2 py-2 text-start font-label text-caption">{t('الكمية', 'Qty')}</th>
-                  {flags.costs ? <th className="px-2 py-2 text-start font-label text-caption">{t('خامات', 'Material')}</th> : null}
-                  {flags.costs ? <th className="px-2 py-2 text-start font-label text-caption">{t('عمالة', 'Labor')}</th> : null}
-                  {flags.costs ? <th className="px-2 py-2 text-start font-label text-caption">{t('أخرى', 'Other')}</th> : null}
-                  {flags.selling ? <th className="px-2 py-2 text-start font-label text-caption">{t('سعر البيع', 'Selling')}</th> : null}
-                  {flags.profits ? <th className="px-2 py-2 text-start font-label text-caption">{t('الربح', 'Profit')}</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line) => (
-                  <tr key={String(line.id)} className="border-t border-outline-variant">
-                    <td className="px-2 py-1 font-body text-body-sm">{line.description}</td>
-                    <td className="px-2 py-1 font-mono text-caption" dir="ltr">{line.quantity}</td>
-                    {flags.costs ? (
-                      <td className="px-2 py-1">
-                        <input
-                          className="h-8 w-24 rounded border border-outline-variant bg-surface px-2 font-mono text-caption"
-                          defaultValue={line.material_cost}
-                          disabled={!flags.costsUpdate || detail?.status !== 'draft'}
-                          onChange={(event) => {
-                            setDirty(true);
-                            setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], materialCost: event.target.value } }));
-                          }}
-                        />
-                      </td>
-                    ) : null}
-                    {flags.costs ? (
-                      <td className="px-2 py-1">
-                        <input
-                          className="h-8 w-24 rounded border border-outline-variant bg-surface px-2 font-mono text-caption"
-                          defaultValue={line.labor_cost}
-                          disabled={!flags.costsUpdate || detail?.status !== 'draft'}
-                          onChange={(event) => {
-                            setDirty(true);
-                            setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], laborCost: event.target.value } }));
-                          }}
-                        />
-                      </td>
-                    ) : null}
-                    {flags.costs ? (
-                      <td className="px-2 py-1">
-                        <input
-                          className="h-8 w-24 rounded border border-outline-variant bg-surface px-2 font-mono text-caption"
-                          defaultValue={line.other_cost}
-                          disabled={!flags.costsUpdate || detail?.status !== 'draft'}
-                          onChange={(event) => {
-                            setDirty(true);
-                            setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], otherCost: event.target.value } }));
-                          }}
-                        />
-                      </td>
-                    ) : null}
-                    {flags.selling ? (
-                      <td className="px-2 py-1">
-                        <input
-                          className="h-8 w-24 rounded border border-outline-variant bg-surface px-2 font-mono text-caption"
-                          defaultValue={line.selling_unit_price}
-                          disabled={!flags.sellingUpdate || detail?.status !== 'draft'}
-                          onChange={(event) => {
-                            setDirty(true);
-                            setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], sellingUnitPrice: event.target.value } }));
-                          }}
-                        />
-                      </td>
-                    ) : null}
-                    {flags.profits ? <td className="px-2 py-1 font-mono text-caption" dir="ltr">{line.estimated_profit}</td> : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!flags.costs && !flags.selling ? (
-            <p className="font-body text-body-sm text-on-surface-variant">{t('العرض مقيد الصلاحية. التكاليف وأسعار البيع مخفية.', 'Restricted view. Costs and selling prices are hidden.')}</p>
+          <section className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-headline text-headline-lg">
+                  {t('إعداد التسعير:', 'Pricing workspace:')}{' '}
+                  <span className="font-mono" dir="ltr">V{String(detail?.version_no || '')}</span>
+                </h1>
+                <span className="rounded bg-surface-muted px-2 py-0.5 font-mono text-caption" dir="ltr">
+                  {String((detail as { request_id?: string })?.request_id || '').slice(0, 8)}
+                </span>
+                {flags.costs || flags.selling ? (
+                  <span className="rounded-full bg-success-container px-2 py-0.5 font-label text-caption text-on-success-container">
+                    {t('صلاحية تسعير وتكاليف مفعلة', 'Pricing and cost access enabled')}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-surface-muted px-2 py-0.5 font-label text-caption">
+                    {t('عرض مقيد الصلاحية المالية', 'Restricted financial view')}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="quotes-back" onClick={() => { if (dirty && !confirmDiscard(true, t)) return; onOpen(null); }}>
+                {t('رجوع', 'Back')}
+              </button>
+              {mode !== 'sheet' ? (
+                <Button type="button" variant="outline" onClick={() => setMode('sheet')}>{t('جدول البنود', 'Line sheet')}</Button>
+              ) : null}
+              {flags.costs || flags.selling ? (
+                <Button type="button" variant="outline" onClick={() => setMode('summary')}>{t('الملخص المالي', 'Financial summary')}</Button>
+              ) : null}
+              {siblings.length ? (
+                <Button type="button" variant="outline" onClick={() => setMode('compare')}>{t('مقارنة النسخ', 'Compare versions')}</Button>
+              ) : null}
+              {can('pricing.manage') && detail?.status === 'draft' ? (
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    const payload = Object.entries(drafts).map(([id, values]) => ({ id, ...values }));
+                    try {
+                      await savePricingLines(recordId, payload);
+                      setDirty(false);
+                      setDrafts({});
+                      onToast?.(t('تم الحفظ', 'Saved'));
+                      void load(true);
+                    } catch (err) {
+                      onToast?.(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'), 'danger');
+                    }
+                  }}
+                >
+                  {t('حفظ', 'Save')}
+                </Button>
+              ) : null}
+              {can('pricing.manage') && detail?.status === 'draft' ? (
+                <Button type="button" variant="outline" onClick={() => void submitPricingVersion(recordId).then(() => load(true))}>
+                  {t('إرسال للاعتماد', 'Submit')}
+                </Button>
+              ) : null}
+              {can('pricing.approve') && detail?.status === 'pending_approval' ? (
+                <Button type="button" onClick={() => void approvePricingVersion(recordId).then(() => load(true))}>
+                  {t('اعتماد التسعير', 'Approve pricing')}
+                </Button>
+              ) : null}
+              {can('quotations.manage') && detail?.status === 'approved' ? (
+                <Button type="button" onClick={() => void createQuotation({ pricingVersionId: recordId }).then(() => onToast?.(t('تم إنشاء العرض', 'Quotation created')))}>
+                  {t('إنشاء عرض سعر', 'Create quotation')}
+                </Button>
+              ) : null}
+            </div>
+          </section>
+
+          {mode === 'summary' ? (
+            <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {flags.costs ? (
+                <article className="rounded-md border border-outline-variant bg-surface p-6">
+                  <header className="mb-3 flex items-center justify-between border-b border-outline-variant pb-2">
+                    <h2 className="font-headline text-headline-sm">{t('ملخص التكاليف المقدرة', 'Estimated cost summary')}</h2>
+                    <CrmIcon name="account_balance_wallet" className="text-[20px]" />
+                  </header>
+                  <div className="flex items-center justify-between pt-2">
+                    <span className="font-headline text-label-md">{t('إجمالي التكلفة المقدرة', 'Estimated cost total')}</span>
+                    <span className="font-mono text-headline-sm font-bold" dir="ltr">{egpDisplay(totals.cost_total, lang)}</span>
+                  </div>
+                </article>
+              ) : null}
+              {flags.selling ? (
+                <article className="rounded-md border border-outline-variant bg-surface p-6">
+                  <header className="mb-3 flex items-center justify-between border-b border-outline-variant pb-2">
+                    <h2 className="font-headline text-headline-sm">{t('ملخص القيمة التجارية للعميل', 'Customer commercial value')}</h2>
+                    <CrmIcon name="receipt_long" className="text-[20px] text-primary" />
+                  </header>
+                  <div className="flex items-center justify-between pt-2">
+                    <span className="font-headline text-label-md text-primary">{t('المبلغ النهائي لعرض السعر', 'Quotation final amount')}</span>
+                    <span className="font-mono text-headline-sm font-bold text-primary" dir="ltr">{egpDisplay(totals.selling_total, lang)}</span>
+                  </div>
+                </article>
+              ) : null}
+              {flags.profits ? (
+                <article className="rounded-md border border-success bg-surface p-6">
+                  <header className="mb-3 flex items-center justify-between border-b border-outline-variant pb-2">
+                    <h2 className="font-headline text-headline-sm">{t('الربح والهامش التقديري', 'Estimated profit and margin')}</h2>
+                    <span className="rounded-full bg-success-container px-2 py-0.5 font-label text-caption text-on-success-container">{t('للمديرين المخولين فقط', 'Authorized managers only')}</span>
+                  </header>
+                  <div className="rounded bg-success-container p-4">
+                    <div className="flex items-center justify-between">
+                      <span>{t('صافي الربح التقديري', 'Estimated net profit')}</span>
+                      <span className="font-mono text-headline-md font-bold text-success" dir="ltr">{egpDisplay(totals.profit_total, lang)}</span>
+                    </div>
+                  </div>
+                </article>
+              ) : null}
+            </section>
+          ) : null}
+
+          {mode === 'compare' ? (
+            <section className="flex flex-col gap-4">
+              <div className="grid grid-cols-1 items-end gap-3 rounded-md border border-outline-variant bg-surface p-4 md:grid-cols-3">
+                <div className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-on-surface-variant">{t('النسخة الحالية', 'Current version')}</span>
+                  <span className="font-mono">V{String(detail?.version_no)}</span>
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-on-surface-variant">{t('النسخة المقارنة', 'Compare with')}</span>
+                  <select
+                    className="h-10 rounded border border-outline-variant bg-surface px-3 font-mono text-body-sm"
+                    value={compareId}
+                    onChange={(event) => setCompareId(event.target.value)}
+                  >
+                    {siblings.map((ver) => (
+                      <option key={ver.id} value={ver.id}>V{ver.version_no}</option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (!compareId) return;
+                    void comparePricingVersions(compareId, recordId).then(setCompare);
+                  }}
+                >
+                  {t('عرض المقارنة', 'Show comparison')}
+                </Button>
+              </div>
+              {compare ? (
+                <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
+                  <table className="quotes-sheet">
+                    <thead>
+                      <tr>
+                        <th>{t('الكود', 'Code')}</th>
+                        <th>{t('بيان الأعمال', 'Description')}</th>
+                        <th>{t('إجمالي البيع (سابق)', 'Prior selling')}</th>
+                        <th>{t('إجمالي البيع (حالي)', 'Current selling')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {((((compare.right as Record<string, unknown>)?.lines || []) as Array<Record<string, string>>)).map((line) => {
+                        const leftLines = (((compare.left as Record<string, unknown>)?.lines || []) as Array<Record<string, string>>);
+                        const prior = leftLines.find((item) => item.item_code === line.item_code) || leftLines.find((item) => item.id === line.id);
+                        return (
+                          <tr key={String(line.id)}>
+                            <td className="font-mono text-primary" dir="ltr">{line.item_code || '—'}</td>
+                            <td>{line.description}</td>
+                            <td className="font-mono" dir="ltr">{flags.selling ? egpDisplay(prior?.line_sell, lang) : t('غير مصرح', 'Unauthorized')}</td>
+                            <td className="font-mono" dir="ltr">{flags.selling ? egpDisplay(line.line_sell, lang) : t('غير مصرح', 'Unauthorized')}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {mode === 'sheet' && !flags.costs && !flags.selling ? (
+            <>
+              <section className="flex items-start gap-3 rounded-md border border-danger bg-danger-container p-6">
+                <CrmIcon name="lock" className="text-[22px]" />
+                <div>
+                  <h2 className="font-headline text-headline-md">{t('البيانات المالية والتكاليف الداخلية مقيدة الصلاحية', 'Financial data and internal costs are restricted')}</h2>
+                  <p className="font-body text-body-sm">{t('يتم عرض النطاق الفني والكميات المعتمدة فقط.', 'Only technical scope and approved quantities are shown.')}</p>
+                </div>
+              </section>
+              <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
+                <table className="quotes-sheet">
+                  <thead>
+                    <tr>
+                      <th>{t('الكود', 'Code')}</th>
+                      <th>{t('بيان الأعمال', 'Description')}</th>
+                      <th>{t('الفئة', 'Category')}</th>
+                      <th>{t('الكمية', 'Qty')}</th>
+                      <th>{t('حالة التسعير', 'Pricing status')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((line) => (
+                      <tr key={String(line.id)}>
+                        <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
+                        <td>{line.description}</td>
+                        <td>{line.work_category || '—'}</td>
+                        <td className="font-mono" dir="ltr">{qtyDisplay(line.quantity)}</td>
+                        <td><span className="quotes-lock">{t('مقيد الصلاحية', 'Restricted')}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+
+          {mode === 'sheet' && (flags.costs || flags.selling) ? (
+            <>
+              {missingSell.length ? (
+                <section className="flex items-center justify-between gap-3 rounded-md border border-warning bg-warning-container px-4 py-2">
+                  <span className="font-body text-body-sm">
+                    {t('يوجد بند بسعر بيع مفقود أو صفر — يرجى استكمال التسعير قبل الإرسال للاعتماد.', 'A line has a missing or zero selling price — complete pricing before submit.')}
+                  </span>
+                </section>
+              ) : null}
+              <div className="max-h-[540px] overflow-auto rounded-md border border-outline-variant bg-surface">
+                <table className="quotes-sheet">
+                  <thead>
+                    <tr>
+                      <th>{t('الكود', 'Code')}</th>
+                      <th>{t('بيان الأعمال والمرجع', 'Description')}</th>
+                      <th>{t('الفئة', 'Category')}</th>
+                      <th>{t('الكمية', 'Qty')}</th>
+                      <th>{t('الوحدة', 'UoM')}</th>
+                      {flags.costs ? <th>{t('تكلفة المواد', 'Material')}</th> : null}
+                      {flags.costs ? <th>{t('تكلفة العمالة', 'Labor')}</th> : null}
+                      {flags.costs ? <th>{t('تكاليف مباشرة أخرى', 'Other')}</th> : null}
+                      {flags.costs ? <th>{t('تكلفة الوحدة', 'Unit cost')}</th> : null}
+                      {flags.costs ? <th>{t('إجمالي التكلفة', 'Line cost')}</th> : null}
+                      {flags.selling ? <th>{t('سعر البيع/وحدة', 'Selling / unit')}</th> : null}
+                      {flags.selling ? <th>{t('إجمالي البيع', 'Line sell')}</th> : null}
+                      {flags.profits ? <th>{t('الربح', 'Profit')}</th> : null}
+                      <th>{t('ملاحظات / مورد', 'Notes / supplier')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(grouped).flatMap(([category, groupLines]) => {
+                      const header = (
+                        <tr key={`g-${category}`} className="bg-surface-muted">
+                          <td colSpan={colSpan}>
+                            <button
+                              type="button"
+                              className="flex w-full items-center justify-between font-headline text-label-md"
+                              onClick={() => setCollapsed((c) => ({ ...c, [category]: !c[category] }))}
+                            >
+                              <span>{category} — {groupLines.length}</span>
+                              <CrmIcon name={collapsed[category] ? 'expand_more' : 'expand_less'} className="text-[18px]" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                      if (collapsed[category]) return [header];
+                      return [
+                        header,
+                        ...groupLines.map((line) => {
+                          const zeroSell = flags.selling && (!line.selling_unit_price || String(line.selling_unit_price) === '0');
+                          const draftable = flags.costsUpdate || flags.sellingUpdate;
+                          return (
+                            <tr key={String(line.id)} className={zeroSell ? 'bg-danger-container' : undefined}>
+                              <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
+                              <td>
+                                <div className="flex flex-col">
+                                  <span className="font-label text-label-sm font-semibold">{line.description}</span>
+                                  <span className="font-mono text-caption text-on-surface-variant" dir="ltr">{line.supplier_quote_ref || ''}</span>
+                                </div>
+                              </td>
+                              <td className="font-caption">{line.work_category || '—'}</td>
+                              <td className="font-mono" dir="ltr">{qtyDisplay(line.quantity)}</td>
+                              <td>{line.uom || '—'}</td>
+                              {flags.costs ? (
+                                <td>
+                                  <input
+                                    defaultValue={qtyDisplay(line.material_cost)}
+                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
+                                    onChange={(event) => {
+                                      setDirty(true);
+                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], materialCost: event.target.value } }));
+                                    }}
+                                  />
+                                </td>
+                              ) : null}
+                              {flags.costs ? (
+                                <td>
+                                  <input
+                                    defaultValue={qtyDisplay(line.labor_cost)}
+                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
+                                    onChange={(event) => {
+                                      setDirty(true);
+                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], laborCost: event.target.value } }));
+                                    }}
+                                  />
+                                </td>
+                              ) : null}
+                              {flags.costs ? (
+                                <td>
+                                  <input
+                                    defaultValue={qtyDisplay(line.other_cost)}
+                                    disabled={!draftable || !flags.costsUpdate || detail?.status !== 'draft'}
+                                    onChange={(event) => {
+                                      setDirty(true);
+                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], otherCost: event.target.value } }));
+                                    }}
+                                  />
+                                </td>
+                              ) : null}
+                              {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.unit_cost, lang, { unit: false })}</td> : null}
+                              {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.line_cost, lang, { unit: false })}</td> : null}
+                              {flags.selling ? (
+                                <td>
+                                  <input
+                                    defaultValue={qtyDisplay(line.selling_unit_price)}
+                                    disabled={!flags.sellingUpdate || detail?.status !== 'draft'}
+                                    onChange={(event) => {
+                                      setDirty(true);
+                                      setDrafts((current) => ({ ...current, [line.id]: { ...current[line.id], sellingUnitPrice: event.target.value } }));
+                                    }}
+                                  />
+                                </td>
+                              ) : null}
+                              {flags.selling ? (
+                                <td className="font-mono font-bold" dir="ltr">
+                                  {zeroSell ? t('مطلوب', 'Required') : egpDisplay(line.line_sell, lang, { unit: false })}
+                                </td>
+                              ) : null}
+                              {flags.profits ? <td className="font-mono" dir="ltr">{egpDisplay(line.estimated_profit, lang, { unit: false })}</td> : null}
+                              <td className="font-caption">{line.notes || line.supplier_quote_ref || '—'}</td>
+                            </tr>
+                          );
+                        }),
+                      ];
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : null}
         </>
       )}

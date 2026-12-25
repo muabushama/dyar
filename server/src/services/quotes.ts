@@ -1217,7 +1217,16 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
   assertPermission(user, 'contracts.read');
   const flags = quotesFinancialFlags(user);
   const scoped = await scopedAddendum(user, id);
-  const found = await query(`select * from public.contract_addenda where id = $1::uuid`, [scoped.id]);
+  const found = await query(
+    `select a.*, a.id::text, c.code as contract_code, p.code as project_code, cust.full_name as customer_name,
+            a.approved_at::text, a.accepted_at::text, a.created_at::text
+       from public.contract_addenda a
+       join public.contracts c on c.id = a.contract_id
+       join public.projects p on p.id = c.project_id
+       left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
+      where a.id = $1::uuid`,
+    [scoped.id]
+  );
   const lines = await query(`select * from public.contract_lines where addendum_id = $1::uuid order by created_at`, [scoped.id]);
   return {
     ...redactPricing(flags, { ...found.rows[0], id: scoped.id }),

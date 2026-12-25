@@ -191,3 +191,117 @@
     gap: 12px;
   }
 }
+
+.quotes-metric {
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -0.25px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.quotes-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface);
+  color: var(--dyar-on-surface-variant);
+  font-size: 12px;
+  font-weight: 500;
+  width: auto;
+  align-self: flex-start;
+}
+
+.quotes-back:hover {
+  background: var(--dyar-surface-subtle);
+}
+
+.quotes-dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+@media (min-width: 1024px) {
+  .quotes-dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.quotes-dl dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-dl dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--dyar-on-surface);
+}
+
+.quotes-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface-subtle);
+}
+
+.quotes-readonly span:first-child {
+  font-size: 12px;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-sheet {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  font-size: 13px;
+}
+
+.quotes-sheet th {
+  background: var(--dyar-surface-subtle);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dyar-on-surface-variant);
+  border-bottom: 1px solid var(--dyar-outline-variant);
+}
+
+.quotes-sheet td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dyar-outline-variant);
+  vertical-align: middle;
+}
+
+.quotes-sheet input {
+  height: 32px;
+  width: 100%;
+  min-width: 72px;
+  border-radius: 6px;
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface);
+  padding-inline: 8px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.quotes-sum {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .quotes-sum {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

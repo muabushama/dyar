@@ -40,14 +40,25 @@ export function moneyMul(a: Money, b: Money): Money {
   return fromScaled(toScaled(a, sa) * toScaled(b, sb), sa + sb);
 }
 
-export function moneyFormat(value: Money | number | null | undefined, locale: string): string {
+export function moneyFormat(value: Money | number | null | undefined, locale: string, decimals?: number): string {
   if (value === null || value === undefined || value === '') return '—';
   const text = typeof value === 'number' ? moneyFromInput(value) : String(value);
   if (!MONEY_RE.test(text)) return '—';
   const [whole, frac = ''] = text.replace(/^-/, '').split('.');
   const sign = text.startsWith('-') ? '-' : '';
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, locale.startsWith('ar') ? '٬' : ',');
-  return frac ? `${sign}${grouped}.${frac}` : `${sign}${grouped}`;
+  if (decimals === undefined) {
+    return frac ? `${sign}${grouped}.${frac}` : `${sign}${grouped}`;
+  }
+  const shown = (frac + '000000').slice(0, decimals);
+  return `${sign}${grouped}.${shown}`;
+}
+
+export function quantityFormat(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const text = String(value).trim();
+  if (!MONEY_RE.test(text)) return text || '—';
+  return text.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 }
 
 export function staffNet(member: {

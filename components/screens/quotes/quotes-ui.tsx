@@ -1,7 +1,7 @@
 'use client';
 
 import type { QuotesTab } from '@/lib/nav/routes';
-import { moneyFormat } from '@/lib/money';
+import { moneyFormat, quantityFormat } from '@/lib/money';
 import { confirmDiscard, CrmIcon, MetricCard, PageIntro, later, tFor } from '@/components/screens/crm/crm-ui';
 import { TechPager, TechToolbar, useDebouncedSearch } from '@/components/screens/tech/tech-ui';
 
@@ -29,6 +29,17 @@ export const STATUS_LABELS: Record<string, { ar: string; en: string; tone?: 'neu
   urgent: { ar: 'عاجلة', en: 'Urgent', tone: 'danger' },
 };
 
+const ACTIVITY_LABELS: Record<string, { ar: string; en: string }> = {
+  created: { ar: 'تم إنشاء طلب التسعير', en: 'Pricing request created' },
+  assigned: { ar: 'تم إسناد طلب التسعير', en: 'Pricing request assigned' },
+  started: { ar: 'بدأ إعداد التسعير', en: 'Pricing started' },
+  submitted: { ar: 'أُرسل للاعتماد الداخلي', en: 'Submitted for approval' },
+  approved: { ar: 'تم الاعتماد', en: 'Approved' },
+  accepted: { ar: 'سجّل العميل قبول العرض', en: 'Customer accepted the quotation' },
+  confirmed: { ar: 'تم تأكيد العقد وتسليمه للتنفيذ', en: 'Contract confirmed and handed off' },
+  handed_off: { ar: 'وصلت مقايسة معتمدة فنياً', en: 'Approved BOQ received from Technical Office' },
+};
+
 export function statusLabel(value: unknown, lang: 'ar' | 'en') {
   const key = String(value || '').trim();
   const mapped = STATUS_LABELS[key];
@@ -46,16 +57,51 @@ const MONEY_KEYS = new Set([
   'net_change',
 ]);
 
+export function egpDisplay(value: unknown, lang: 'ar' | 'en', opts?: { hidden?: boolean; unit?: boolean }) {
+  if (opts?.hidden) return lang === 'ar' ? 'غير مصرح' : 'Unauthorized';
+  if (value === null || value === undefined || value === '') return lang === 'ar' ? 'غير متاح' : 'Unavailable';
+  try {
+    const formatted = moneyFormat(value as string, lang === 'ar' ? 'ar' : 'en', 2);
+    return opts?.unit === false ? formatted : `${formatted} ${lang === 'ar' ? 'ج.م' : 'EGP'}`;
+  } catch {
+    return String(value);
+  }
+}
+
+export function qtyDisplay(value: unknown) {
+  return quantityFormat(value);
+}
+
+export function quotesDate(iso: unknown, lang: 'ar' | 'en') {
+  const raw = String(iso || '').trim();
+  if (!raw) return '—';
+  const normalized = raw
+    .replace(' ', 'T')
+    .replace(/([+-]\d{2})$/, '$1:00')
+    .replace(/(\.\d{3})\d+/, '$1');
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00` : normalized);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
+}
+
+export function activityLabel(value: unknown, lang: 'ar' | 'en') {
+  const key = String(value || '').trim().toLowerCase();
+  const mapped = ACTIVITY_LABELS[key];
+  if (!mapped) return statusLabel(key, lang);
+  return lang === 'ar' ? mapped.ar : mapped.en;
+}
+
 export function quotesCellValue(row: Record<string, unknown>, key: string, lang: 'ar' | 'en') {
   const value = row[key];
-  if (MONEY_KEYS.has(key) && (typeof value === 'string' || typeof value === 'number')) {
-    try {
-      return moneyFormat(value, lang === 'ar' ? 'ar' : 'en');
-    } catch {
-      return String(value);
-    }
-  }
-  return String(value ?? '—');
+  if (MONEY_KEYS.has(key)) return egpDisplay(value, lang);
+  if (key === 'quantity' || key === 'boq_revision') return qtyDisplay(value);
+  if (key.endsWith('_at') || key.endsWith('_on') || key === 'valid_until') return quotesDate(value, lang);
+  if (key === 'status' || key === 'priority' || key === 'event_type') return statusLabel(value, lang);
+  return value == null || value === '' ? '—' : String(value);
 }
 
 export const QUOTES_TABS: Array<{ id: QuotesTab; ar: string; en: string }> = [
