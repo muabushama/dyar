@@ -1013,13 +1013,23 @@ export async function createBoq(
   });
 }
 
+function fieldPresent<T>(value: T | undefined): value is T {
+  return value !== undefined;
+}
+
+function optionalText(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const trimmed = String(value).trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 export async function upsertBoqLine(
   boqId: string,
   input: {
     id?: string;
-    description: string;
-    uomId: string;
-    quantity: string;
+    description?: string;
+    uomId?: string;
+    quantity?: string;
     workCategory?: string;
     itemCode?: string;
     quantitySource?: string;
@@ -1033,61 +1043,91 @@ export async function upsertBoqLine(
   await assertTechnicalOfficeSchema();
   assertTechMutationsAllowed();
   assertPermission(user, 'boq.update');
-  const boq = await getBoq(boqId, user);
-  if (boq.boq.status !== 'draft') throw conflict('Only draft BOQs can be edited');
-  const qty = quantityFromInput(input.quantity);
-  if (input.drawingId) {
-    const drawing = await query<{ project_id: string }>(
-      `select project_id::text from public.drawing_requests where id::text = $1 or code = $1`,
-      [input.drawingId]
-    );
-    if (!drawing.rows[0] || drawing.rows[0].project_id !== String(boq.boq.project_id)) {
-      throw badRequest('Drawing does not belong to this BOQ project');
+  return withTransaction(async (client) => {
+    const boq = await lockBoq(client, boqId, user);
+    if (boq.status !== 'draft') throw conflict('Only draft BOQs can be edited');
+    const qty = fieldPresent(input.quantity) ? quantityFromInput(input.quantity) : null;
+    let drawingPk: string | null = null;
+    if (fieldPresent(input.drawingId)) {
+      if (input.drawingId) {
+        const drawing = await client.query<{ id: string; project_id: string }>(
+          `select id::text, project_id::text from public.drawing_requests where id::text = $1 or code = $1`,
+          [input.drawingId]
+        );
+        if (!drawing.rows[0] || drawing.rows[0].project_id !== String(boq.project_id)) {
+          throw badRequest('Drawing does not belong to this BOQ project');
+        }
+        drawingPk = drawing.rows[0].id;
+      }
     }
-  }
-  if (input.id) {
-    const updated = await query(
-      `update public.boq_lines set description=$2, uom_id=$3::uuid, quantity=$4, work_category=$5, item_code=$6,
-              measurement_basis=$7, drawing_request_id=$8::bigint, product_id=$9::uuid, room_requirement_id=$10::uuid, notes=$11, updated_at=now()
-        where id=$1::uuid and boq_version_id=$12::uuid returning id::text`,
+    if (input.id) {
+      const updated = await client.query(
+        `update public.boq_lines set
+            description = case when $2::boolean then $3 else description end,
+            uom_id = case when $4::boolean then $5::uuid else uom_id end,
+            quantity = case when $6::boolean then $7 else quantity end,
+            work_category = case when $8::boolean then $9 else work_category end,
+            item_code = case when $10::boolean then $11 else item_code end,
+            measurement_basis = case when $12::boolean then $13 else measurement_basis end,
+            drawing_request_id = case when $14::boolean then $15::bigint else drawing_request_id end,
+            product_id = case when $16::boolean then $17::uuid else product_id end,
+            room_requirement_id = case when $18::boolean then $19::uuid else room_requirement_id end,
+            notes = case when $20::boolean then $21 else notes end,
+            updated_at = now()
+          where id = $1::uuid and boq_version_id = $22::uuid
+          returning id::text`,
+        [
+          input.id,
+          fieldPresent(input.description),
+          fieldPresent(input.description) ? input.description : null,
+          fieldPresent(input.uomId),
+          fieldPresent(input.uomId) ? input.uomId : null,
+          fieldPresent(input.quantity),
+          qty,
+          fieldPresent(input.workCategory),
+          fieldPresent(input.workCategory) ? optionalText(input.workCategory) : null,
+          fieldPresent(input.itemCode),
+          fieldPresent(input.itemCode) ? optionalText(input.itemCode) : null,
+          fieldPresent(input.quantitySource),
+          fieldPresent(input.quantitySource) ? optionalText(input.quantitySource) : null,
+          fieldPresent(input.drawingId),
+          drawingPk,
+          fieldPresent(input.productId),
+          fieldPresent(input.productId) ? input.productId || null : null,
+          fieldPresent(input.roomRequirementId),
+          fieldPresent(input.roomRequirementId) ? input.roomRequirementId || null : null,
+          fieldPresent(input.notes),
+          fieldPresent(input.notes) ? optionalText(input.notes) : null,
+          boq.id,
+        ]
+      );
+      if (!updated.rows[0]) throw notFound('BOQ line', input.id);
+      committed(boq.project_uid, updated.rows[0].id);
+      return updated.rows[0];
+    }
+    if (!fieldPresent(input.description) || !fieldPresent(input.uomId) || !fieldPresent(input.quantity) || !qty) {
+      throw badRequest('description, uomId, and quantity are required for a new BOQ line');
+    }
+    const inserted = await client.query(
+      `insert into public.boq_lines (boq_version_id, description, uom_id, quantity, work_category, item_code, measurement_basis, drawing_request_id, product_id, room_requirement_id, notes)
+       values ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::uuid,$10::uuid,$11) returning id::text`,
       [
-        input.id,
+        boq.id,
         input.description,
         input.uomId,
         qty,
-        input.workCategory || null,
-        input.itemCode || null,
-        input.quantitySource || null,
-        input.drawingId || null,
+        optionalText(input.workCategory),
+        optionalText(input.itemCode),
+        optionalText(input.quantitySource),
+        drawingPk,
         input.productId || null,
         input.roomRequirementId || null,
-        input.notes || null,
-        boq.boq.id,
+        optionalText(input.notes),
       ]
     );
-    if (!updated.rows[0]) throw notFound('BOQ line', input.id);
-    committed(String(boq.boq.project_uid || boq.boq.project_id), updated.rows[0].id);
-    return updated.rows[0];
-  }
-  const inserted = await query(
-    `insert into public.boq_lines (boq_version_id, description, uom_id, quantity, work_category, item_code, measurement_basis, drawing_request_id, product_id, room_requirement_id, notes)
-     values ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::uuid,$10::uuid,$11) returning id::text`,
-    [
-      boq.boq.id,
-      input.description,
-      input.uomId,
-      qty,
-      input.workCategory || null,
-      input.itemCode || null,
-      input.quantitySource || null,
-      input.drawingId || null,
-      input.productId || null,
-      input.roomRequirementId || null,
-      input.notes || null,
-    ]
-  );
-  committed(String(boq.boq.project_uid || boq.boq.project_id), inserted.rows[0].id);
-  return inserted.rows[0];
+    committed(boq.project_uid, inserted.rows[0].id);
+    return inserted.rows[0];
+  });
 }
 
 export async function deleteBoqLine(boqId: string, lineId: string, user: AuthUser = currentUser()) {

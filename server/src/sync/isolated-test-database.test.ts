@@ -12,6 +12,7 @@ import {
   assertIsolatedTestDatabaseAuthorized,
   assertIsolatedTestDatabaseUrl,
   isolatedRuntimeEnabled,
+  isLoopbackHost,
 } from './isolated-test-database.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -30,6 +31,8 @@ async function main() {
   );
   assert.ok(packageJson.scripts['test:assignee-dispatch']?.includes('assignee-dispatch.test.ts'));
 
+  assert.equal(isLoopbackHost('127.0.0.1/32'), true);
+  assert.equal(isLoopbackHost('::ffff:127.0.0.1'), true);
   const allowed = assertIsolatedTestDatabaseUrl(isolatedUrl);
   assert.equal(allowed.database, ISOLATED_TEST_DATABASE_NAME);
   assert.equal(allowed.user, 'dyar_runtime');
