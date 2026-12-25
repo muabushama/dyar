@@ -50,10 +50,16 @@ export function ContractDetail({
           </div>
           <p className="font-body text-body-md">{String(row.customer_name || '')} · {String(row.quote_code || '')}</p>
           {flags.selling ? (
-            <p className="font-mono text-label-md" dir="ltr">
-              {t('القيمة التعاقدية', 'Contractual')}: {String(row.contractual_amount || '')}
-              {row.revised_contractual_amount ? ` · ${t('بعد الملاحق المقبولة', 'after accepted addenda')}: ${String(row.revised_contractual_amount)}` : ''}
-            </p>
+            <section className="quotes-kpis quotes-kpis-4 mt-3 max-w-xl">
+              <article className="rounded-md border border-outline-variant p-3">
+                <span className="font-caption text-caption text-on-surface-subtle">{t('القيمة الأصلية', 'Original amount')}</span>
+                <p className="font-mono text-headline-sm font-bold" dir="ltr">{String(row.contractual_amount || '')}</p>
+              </article>
+              <article className="rounded-md border border-outline-variant p-3">
+                <span className="font-caption text-caption text-on-surface-subtle">{t('القيمة الحالية', 'Current amount')}</span>
+                <p className="font-mono text-headline-sm font-bold text-primary" dir="ltr">{String(row.revised_contractual_amount || row.contractual_amount || '')}</p>
+              </article>
+            </section>
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">

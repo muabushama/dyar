@@ -9,7 +9,7 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import { fetchPage, type PageResult } from '@/lib/module-api';
 import { dyarRequest } from '@/lib/dyar-api';
-import { STATUS_LABELS, confirmDiscard, later, statusLabel, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { STATUS_LABELS, confirmDiscard, later, quotesCellValue, statusLabel, tFor, TechPager, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesResourcePanel({
   lang,
@@ -27,6 +27,7 @@ export function QuotesResourcePanel({
   detail,
   actions,
   statusFilters,
+  mutationEpoch = 0,
 }: {
   lang: Lang;
   visible: boolean;
@@ -43,6 +44,7 @@ export function QuotesResourcePanel({
   detail?: (row: Record<string, unknown> | null) => ReactNode;
   actions?: ReactNode;
   statusFilters?: Array<{ value: string; ar: string; en: string }>;
+  mutationEpoch?: number;
 }) {
   const t = tFor(lang);
   const { search, onSearch, q } = useDebouncedSearch();
@@ -63,7 +65,7 @@ export function QuotesResourcePanel({
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
       try {
-        const next = await fetchPage<Record<string, unknown>>(path, { q, limit: 25, offset, status: status || undefined }, fresh ? { skipCache: true } : {});
+        const next = await fetchPage<Record<string, unknown>>(path, { q, limit: 25, offset, status: status || undefined }, fresh || mutationEpoch > 0 ? { skipCache: true } : {});
         if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
         setPage(next);
         setError(null);
@@ -76,7 +78,7 @@ export function QuotesResourcePanel({
     },
     // Language changes must not refetch business data.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- omit t
-    [canRead, path, q, offset, status]
+    [canRead, path, q, offset, status, mutationEpoch]
   );
 
   useEffect(() => {
@@ -105,7 +107,7 @@ export function QuotesResourcePanel({
         if (n !== detailGen.current) return;
         setDetailRow(null);
       });
-  }, [path, recordId]);
+  }, [path, recordId, mutationEpoch]);
 
   if (!visible) return null;
   if (error) return <ErrorState message={error} />;
@@ -129,12 +131,44 @@ export function QuotesResourcePanel({
     );
   }
 
+  const kpis = page?.kpis;
+  const openRow = (id: string) => {
+    if (!confirmDiscard(Boolean(drawerDirty), t)) return;
+    onOpen(id);
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-headline text-headline-lg text-on-surface">{t(titleAr, titleEn)}</h1>
         {actions}
       </div>
+      {kpis && path.includes('/addenda') ? (
+        <section className="quotes-kpis quotes-kpis-4">
+          <article className="rounded-md border border-outline-variant bg-surface p-4">
+            <span className="font-caption text-caption text-on-surface-subtle">{t('الملاحق المعتمدة', 'Approved addenda')}</span>
+            <p className="font-mono text-headline-md font-bold" dir="ltr">{String(kpis.approvedCount ?? 0)}</p>
+          </article>
+          {kpis.additions != null ? (
+            <article className="rounded-md border border-outline-variant bg-surface p-4">
+              <span className="font-caption text-caption text-on-surface-subtle">{t('إجمالي الإضافات', 'Total additions')}</span>
+              <p className="font-mono text-headline-md font-bold text-success" dir="ltr">{String(kpis.additions)}</p>
+            </article>
+          ) : null}
+          {kpis.deductions != null ? (
+            <article className="rounded-md border border-outline-variant bg-surface p-4">
+              <span className="font-caption text-caption text-on-surface-subtle">{t('إجمالي الخصومات', 'Total deductions')}</span>
+              <p className="font-mono text-headline-md font-bold text-danger" dir="ltr">{String(kpis.deductions)}</p>
+            </article>
+          ) : null}
+          {kpis.net != null ? (
+            <article className="rounded-md border border-outline-variant bg-surface p-4">
+              <span className="font-caption text-caption text-on-surface-subtle">{t('صافي أثر الملاحق', 'Net addenda impact')}</span>
+              <p className="font-mono text-headline-md font-bold text-primary" dir="ltr">{String(kpis.net)}</p>
+            </article>
+          ) : null}
+        </section>
+      ) : null}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-outline-variant bg-surface p-4">
         <div className="flex flex-wrap items-center gap-1">
           {(statusFilters || []).map((filter) => (
@@ -154,7 +188,7 @@ export function QuotesResourcePanel({
         </div>
         <TechToolbar search={search} onSearch={onSearch} searchLabel={t('بحث', 'Search')} />
       </section>
-      <div className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
+      <div className="quotes-table-wrap overflow-x-auto rounded-md border border-outline-variant bg-surface">
         <table className="quotes-table">
           <thead>
             <tr>
@@ -165,20 +199,21 @@ export function QuotesResourcePanel({
           </thead>
           <tbody>
             {(page?.items || []).map((row) => (
-              <tr
-                key={String(row.id)}
-                className="cursor-pointer"
-                onClick={() => {
-                  if (!confirmDiscard(Boolean(drawerDirty), t)) return;
-                  onOpen(String(row.id));
-                }}
-              >
+              <tr key={String(row.id)} className="cursor-pointer" onClick={() => openRow(String(row.id))}>
                 {columns.map((col) => (
                   <td key={col.key} className={col.key === 'code' || col.key === 'quote_code' ? 'font-mono' : 'font-body text-body-sm'}>
                     {col.key === 'status' || col.key === 'priority' ? (
                       <StatusBadge tone={STATUS_LABELS[String(row[col.key] || '')]?.tone || 'neutral'}>{statusLabel(row[col.key], lang)}</StatusBadge>
+                    ) : col.key === 'customer_name' ? (
+                      <>
+                        {String(row.customer_name ?? '—')}
+                        <div className="font-caption text-caption text-on-surface-subtle">
+                          <span className="font-mono" dir="ltr">{String(row.contract_code || row.quote_code || '')}</span>
+                          {row.project_code ? <> · <span className="font-mono" dir="ltr">{String(row.project_code)}</span></> : null}
+                        </div>
+                      </>
                     ) : (
-                      String(row[col.key] ?? '—')
+                      quotesCellValue(row, col.key, lang)
                     )}
                   </td>
                 ))}
@@ -186,6 +221,29 @@ export function QuotesResourcePanel({
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="quotes-cards">
+        {(page?.items || []).map((row) => (
+          <button key={String(row.id)} type="button" className="quotes-card" onClick={() => openRow(String(row.id))}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-label-md font-bold text-primary" dir="ltr">
+                {String(row.code || row.quote_code || row.addendum_no || row.id)}
+              </span>
+              <StatusBadge tone={STATUS_LABELS[String(row.status || '')]?.tone || 'neutral'}>{statusLabel(row.status, lang)}</StatusBadge>
+            </div>
+            <span className="font-label text-label-sm">{String(row.customer_name || row.project_code || '')}</span>
+            <div className="quotes-card-meta">
+              {columns
+                .filter((col) => !['code', 'quote_code', 'addendum_no', 'status', 'customer_name'].includes(col.key))
+                .slice(0, 3)
+                .map((col) => (
+                  <span key={col.key}>
+                    {t(col.ar, col.en)}: {String(row[col.key] ?? '—')}
+                  </span>
+                ))}
+            </div>
+          </button>
+        ))}
       </div>
       <TechPager lang={lang} total={page?.total || 0} limit={page?.limit || 25} offset={offset} onPage={setOffset} />
     </div>

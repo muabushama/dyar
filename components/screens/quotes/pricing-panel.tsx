@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, ErrorState, Skeleton } from '@/components/ui';
+import { Button, ErrorState, Skeleton, StatusBadge } from '@/components/ui';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { queryCacheIdentity } from '@/lib/query-cache';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
@@ -17,7 +17,7 @@ import {
   savePricingLines,
   submitPricingVersion,
 } from '@/lib/quotes-api';
-import { confirmDiscard, later, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
+import { confirmDiscard, later, STATUS_LABELS, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 export function QuotesPricingPanel({
   lang,
@@ -123,7 +123,9 @@ export function QuotesPricingPanel({
                     }}
                   >
                     <td className="px-3 py-2 font-mono text-body-sm" dir="ltr">{String(row.code)}</td>
-                    <td className="px-3 py-2">{String(row.status)}</td>
+                    <td className="px-3 py-2">
+                      <StatusBadge tone={STATUS_LABELS[String(row.status || '')]?.tone || 'neutral'}>{statusLabel(row.status, lang)}</StatusBadge>
+                    </td>
                   </tr>
                 ))}
               </tbody>

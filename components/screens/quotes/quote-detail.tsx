@@ -49,6 +49,7 @@ export function QuotationDetail({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-headline-md font-bold text-primary" dir="ltr">{String(row.quote_code)}</span>
             <StatusBadge tone={STATUS_LABELS[status]?.tone || 'neutral'}>{statusLabel(status, lang)}</StatusBadge>
+            {['accepted', 'superseded', 'rejected'].includes(status) ? <span className="quotes-lock">{t('مغلق', 'Locked')}</span> : null}
           </div>
           <p className="font-body text-body-md">{String(row.customer_name || '')} · {String(row.project_code || '')}</p>
           {flags.selling ? <p className="font-mono text-label-md" dir="ltr">{String(row.selling_total || '')}</p> : null}
@@ -127,6 +128,41 @@ export function QuotationDetail({
           <TextAreaField label={t('ملخص رد العميل', 'Customer response summary')} value={summary} onChange={(e) => setSummary(e.target.value)} />
         ) : null}
       </article>
+      {((row.versions as Array<Record<string, string>>) || []).length > 1 ? (
+        <article className="rounded-md border border-outline-variant bg-surface p-6">
+          <h2 className="font-headline text-headline-sm">{t('إصدارات العرض', 'Quotation versions')}</h2>
+          <ul className="mt-2 flex flex-col gap-1 font-caption text-caption">
+            {((row.versions as Array<Record<string, string>>) || []).map((ver) => (
+              <li key={String(ver.id)} className="flex justify-between gap-2">
+                <span className="font-mono" dir="ltr">R{ver.revision_no}</span>
+                <span>{statusLabel(ver.status, lang)}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      ) : null}
+      {((row.communications as Array<Record<string, string>>) || []).length ? (
+        <article className="rounded-md border border-outline-variant bg-surface p-6">
+          <h2 className="font-headline text-headline-sm">{t('سجل التواصل', 'Communications')}</h2>
+          <ul className="mt-2 flex flex-col gap-2">
+            {((row.communications as Array<Record<string, string>>) || []).map((item, index) => (
+              <li key={String(item.id || index)} className="rounded border border-outline-variant p-2 font-body text-body-sm">
+                {String(item.channel || '')} · {String(item.summary || item.notes || '—')}
+              </li>
+            ))}
+          </ul>
+        </article>
+      ) : null}
+      {((row.decisions as Array<Record<string, string>>) || []).length ? (
+        <article className="rounded-md border border-outline-variant bg-surface p-6">
+          <h2 className="font-headline text-headline-sm">{t('قرارات العميل', 'Customer decisions')}</h2>
+          <ul className="mt-2 flex flex-col gap-2 font-caption text-caption">
+            {((row.decisions as Array<Record<string, string>>) || []).map((item) => (
+              <li key={String(item.id)}>{statusLabel(item.decision, lang)} · {String(item.notes || '')}</li>
+            ))}
+          </ul>
+        </article>
+      ) : null}
     </div>
   );
 }

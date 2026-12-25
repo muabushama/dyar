@@ -108,9 +108,16 @@ function redactPricing(flags: QuotesFinancialFlags, row: Record<string, unknown>
     delete next.selling_unit_price;
     delete next.line_sell;
     delete next.selling_total;
+    delete next.selling_amount;
     delete next.discount_amount;
     delete next.tax_amount;
     delete next.contractual_amount;
+    delete next.revised_contractual_amount;
+    delete next.additions;
+    delete next.deductions;
+    delete next.net_change;
+    delete next.revised_amount;
+    delete next.unit_price;
   }
   if (!flags.profits) {
     delete next.estimated_profit;
@@ -660,11 +667,20 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
     `select * from public.customer_quote_decisions where quote_id = $1::uuid order by decided_at`,
     [found.rows[0].id]
   );
+  const versions = await query(
+    `select id::text, quote_code, revision_no, status, created_at
+       from public.customer_quotes
+      where project_id = $1::bigint
+        and pricing_version_id is not distinct from $2::uuid
+      order by revision_no`,
+    [found.rows[0].project_id, found.rows[0].pricing_version_id]
+  );
   return {
     ...redactPricing(flags, found.rows[0]),
     lines: lines.rows.map((row) => redactPricing(flags, row)),
     communications: comms.rows,
     decisions: decisions.rows,
+    versions: versions.rows,
     financial: flags,
   };
 }
@@ -1086,21 +1102,51 @@ export async function listAddenda(raw: Record<string, unknown>, user: AuthUser =
   const access = await resolveProjectAccess(user);
   const pf = projectAccessSql(access, 'p', 3);
   const result = await query(
-    `select a.id::text, a.addendum_no, a.status, a.reason, a.selling_amount::text, c.code as contract_code, p.code as project_code,
+    `select a.id::text, a.addendum_no, a.status, a.reason, a.selling_amount::text,
+            case when a.selling_amount > 0 then a.selling_amount else 0 end::text as additions,
+            case when a.selling_amount < 0 then a.selling_amount else 0 end::text as deductions,
+            a.selling_amount::text as net_change,
+            (c.contractual_amount + coalesce((
+              select sum(x.selling_amount) from public.contract_addenda x
+               where x.contract_id = c.id and x.status in ('accepted','signed')
+            ), 0))::text as revised_amount,
+            c.code as contract_code, p.code as project_code, cust.full_name as customer_name,
             count(*) over()::int as total
        from public.contract_addenda a
        join public.contracts c on c.id = a.contract_id
        join public.projects p on p.id = c.project_id
+       left join public.customers cust on cust.id = coalesce(c.customer_id, p.customer_id)
       where ${pf.sql}
       order by a.created_at ${page.dir}
       limit $1 offset $2`,
     [page.limit, page.offset, ...pf.params]
   );
-  return pageResult(
-    result.rows.map(({ total: _t, ...row }) => redactPricing(flags, row)),
-    Number(result.rows[0]?.total || 0),
-    page
+  const kpiPf = projectAccessSql(access, 'p', 1);
+  const kpi = await query<{
+    approved_count: number;
+    additions: string | null;
+    deductions: string | null;
+    net: string | null;
+  }>(
+    `select count(*) filter (where a.status in ('accepted','signed','approved'))::int as approved_count,
+            coalesce(sum(a.selling_amount) filter (where a.status in ('accepted','signed') and a.selling_amount > 0), 0)::text as additions,
+            coalesce(sum(a.selling_amount) filter (where a.status in ('accepted','signed') and a.selling_amount < 0), 0)::text as deductions,
+            coalesce(sum(a.selling_amount) filter (where a.status in ('accepted','signed')), 0)::text as net
+       from public.contract_addenda a
+       join public.contracts c on c.id = a.contract_id
+       join public.projects p on p.id = c.project_id
+      where ${kpiPf.sql}`,
+    kpiPf.params
   );
+  const kpis = flags.selling
+    ? {
+        approvedCount: kpi.rows[0]?.approved_count || 0,
+        additions: kpi.rows[0]?.additions || '0',
+        deductions: kpi.rows[0]?.deductions || '0',
+        net: kpi.rows[0]?.net || '0',
+      }
+    : { approvedCount: kpi.rows[0]?.approved_count || 0 };
+  return { ...pageResult(result.rows.map(({ total: _t, ...row }) => redactPricing(flags, row)), Number(result.rows[0]?.total || 0), page), kpis };
 }
 
 export async function createAddendum(

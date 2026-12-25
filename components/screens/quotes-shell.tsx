@@ -32,6 +32,7 @@ export function QuotesShell() {
   const [detailDirty, setDetailDirty] = useState(false);
   const [boqs, setBoqs] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
   const [contracts, setContracts] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
+  const [mutationEpoch, setMutationEpoch] = useState(0);
 
   const go = (next: QuotesTab, recordId?: string | null) => {
     if (detailDirty && !confirmDiscard(true, t)) return;
@@ -53,6 +54,7 @@ export function QuotesShell() {
       setDrawer(null);
       setForm({});
       setDetailDirty(false);
+      setMutationEpoch((n) => n + 1);
     } catch (error) {
       toast(error instanceof Error ? error.message : t('تعذر الحفظ', 'Save failed'), 'danger');
     } finally {
@@ -100,6 +102,7 @@ export function QuotesShell() {
               onOpen={(id) => go('requests', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
+              mutationEpoch={mutationEpoch}
               columns={[
                 { key: 'code', ar: 'مرجع الطلب', en: 'Request' },
                 { key: 'customer_name', ar: 'العميل', en: 'Customer' },
@@ -173,6 +176,7 @@ export function QuotesShell() {
               onOpen={(id) => go('quotations', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
+              mutationEpoch={mutationEpoch}
               columns={[
                 { key: 'quote_code', ar: 'الرمز', en: 'Code' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
@@ -206,6 +210,7 @@ export function QuotesShell() {
               onOpen={(id) => go('contracts', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
+              mutationEpoch={mutationEpoch}
               columns={[
                 { key: 'code', ar: 'الرمز', en: 'Code' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
@@ -231,11 +236,15 @@ export function QuotesShell() {
               onOpen={(id) => go('addenda', id)}
               drawerDirty={drawerDirty || detailDirty}
               onToast={toast}
+              mutationEpoch={mutationEpoch}
               columns={[
                 { key: 'addendum_no', ar: 'رقم الملحق', en: 'No.' },
+                { key: 'customer_name', ar: 'العميل والمشروع', en: 'Customer / project' },
+                { key: 'additions', ar: 'الإضافات', en: 'Additions' },
+                { key: 'deductions', ar: 'الخصومات', en: 'Deductions' },
+                { key: 'net_change', ar: 'صافي التعديل', en: 'Net change' },
+                { key: 'revised_amount', ar: 'قيمة العقد المعدلة', en: 'Revised contract' },
                 { key: 'status', ar: 'الحالة', en: 'Status' },
-                { key: 'contract_code', ar: 'العقد', en: 'Contract' },
-                { key: 'selling_amount', ar: 'القيمة', en: 'Amount' },
               ]}
               actions={
                 canPerm('contracts.manage') ? (

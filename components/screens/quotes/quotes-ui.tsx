@@ -1,6 +1,7 @@
 'use client';
 
 import type { QuotesTab } from '@/lib/nav/routes';
+import { moneyFormat } from '@/lib/money';
 import { confirmDiscard, CrmIcon, MetricCard, PageIntro, later, tFor } from '@/components/screens/crm/crm-ui';
 import { TechPager, TechToolbar, useDebouncedSearch } from '@/components/screens/tech/tech-ui';
 
@@ -29,10 +30,32 @@ export const STATUS_LABELS: Record<string, { ar: string; en: string; tone?: 'neu
 };
 
 export function statusLabel(value: unknown, lang: 'ar' | 'en') {
-  const key = String(value || '');
+  const key = String(value || '').trim();
   const mapped = STATUS_LABELS[key];
   if (!mapped) return key || '—';
   return lang === 'ar' ? mapped.ar : mapped.en;
+}
+
+const MONEY_KEYS = new Set([
+  'selling_total',
+  'selling_amount',
+  'contractual_amount',
+  'revised_amount',
+  'additions',
+  'deductions',
+  'net_change',
+]);
+
+export function quotesCellValue(row: Record<string, unknown>, key: string, lang: 'ar' | 'en') {
+  const value = row[key];
+  if (MONEY_KEYS.has(key) && (typeof value === 'string' || typeof value === 'number')) {
+    try {
+      return moneyFormat(value, lang === 'ar' ? 'ar' : 'en');
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value ?? '—');
 }
 
 export const QUOTES_TABS: Array<{ id: QuotesTab; ar: string; en: string }> = [

@@ -85,6 +85,7 @@ export async function scopedQuotation(
 ) {
   const access = await resolveProjectAccess(user);
   const pf = projectAccessSql(access, 'p', 2);
+  const lock = forUpdate && client ? ' for update of q' : '';
   const found = await run<{
     id: string;
     status: string;
@@ -102,13 +103,10 @@ export async function scopedQuotation(
        join public.projects p on p.id = q.project_id
       where (q.id::text = $1 or q.quote_code = $1) and ${pf.sql}
       order by q.revision_no desc
-      limit 1`,
+      limit 1${lock}`,
     [id, ...pf.params]
   );
   if (!found.rows[0]) throw notFound('Quotation', id);
-  if (forUpdate && client) {
-    await client.query(`select id from public.customer_quotes where id = $1::uuid for update`, [found.rows[0].id]);
-  }
   return found.rows[0];
 }
 
