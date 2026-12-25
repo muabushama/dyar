@@ -12,7 +12,7 @@ Customer drawings and survey attachments are stored on disk, not in git, not ins
 Examples (do not copy production into local `.env`):
 
 - Local Windows: `C:/Minee/Projects/dyar-file-storage`
-- Production Hostinger: a persistent volume **outside** the deployed release directory (exact path is an owner infrastructure decision).
+- Production Hostinger: a **private** directory outside `public_html` and outside each deployment release, for example `/home/<account>/dyar-files`. Do not put customer documents under `public_html`. Owner must set `DYAR_FILE_STORAGE_DIR` on the production host; this branch does not modify Hostinger.
 
 Rebuilds and redeployments must not delete that directory.
 

@@ -2,7 +2,6 @@ import type pg from 'pg';
 import { writeAudit } from '../auth/audit.js';
 import {
   assertPermission,
-  hasPermission,
   resolveProjectAccess,
   type ProjectAccess,
 } from '../auth/authorize.js';
@@ -16,8 +15,9 @@ import { noteCommittedSync } from '../sync/context.js';
 import { nextCode } from './crm.js';
 import { initializeProject } from './crm-leads.js';
 import { assertTechnicalOfficeSchema } from './tech-schema.js';
-import { isPreviewableMime, openStoredFile, storeAuthorizedFile } from '../files/storage.js';
-import { moneyAdd, moneyFromInput } from '../money.js';
+import { discardStoredFile, isPreviewableMime, openStoredFile, storeAuthorizedFile } from '../files/storage.js';
+import { assertTechMutationsAllowed } from '../preview-guard.js';
+import { quantityAdd, quantityFromInput } from '../quantity.js';
 
 type Client = pg.PoolClient;
 
@@ -99,9 +99,9 @@ export async function techOverview(user: AuthUser = currentUser()) {
          where s.status in ('proposed','scheduled') and s.scheduled_at >= now() and ${pf.sql}) as upcoming_surveys,
        (select count(*)::text from public.site_surveys s join public.projects p on p.id = s.project_id
          where s.status = 'pending_approval' and ${pf.sql}) as surveys_awaiting,
-       (select count(*)::text from public.project_drawings d join public.projects p on p.id = d.project_id
+       (select count(*)::text from public.drawing_requests d join public.projects p on p.id = d.project_id
          where d.status in ('draft','revision_requested') and ${pf.sql}) as drawings_pending,
-       (select count(*)::text from public.project_drawings d join public.projects p on p.id = d.project_id
+       (select count(*)::text from public.drawing_requests d join public.projects p on p.id = d.project_id
          where d.status = 'in_review' and ${pf.sql}) as drawings_review,
        (select count(*)::text from public.room_requirements r
          join public.rooms rm on rm.id = r.room_id
@@ -178,7 +178,7 @@ export async function getWorkspace(id: string, user: AuthUser = currentUser()) {
   const project = redactProjectFinancials(await loadProject(query, user, id, acc), user);
   const [surveys, drawings, rooms, boqs] = await Promise.all([
     query(`select id::text, code, status, scheduled_at::text from public.site_surveys where project_id = $1::bigint order by scheduled_at desc limit 20`, [project.id]),
-    query(`select id::text, code, title, drawing_kind, status, current_revision_no from public.project_drawings where project_id = $1::bigint order by created_at desc limit 20`, [project.id]),
+    query(`select id::text, code, title, drawing_kind, status, current_revision_no from public.drawing_requests where project_id = $1::bigint order by created_at desc limit 20`, [project.id]),
     query(`select id::text, name, room_type, area_m2::text from public.rooms where project_id = $1::bigint order by name limit 50`, [project.id]),
     query(`select id::text, code, version_no, status from public.boq_versions where project_id = $1::bigint order by version_no desc limit 20`, [project.id]),
   ]);
@@ -192,16 +192,47 @@ export async function getWorkspace(id: string, user: AuthUser = currentUser()) {
 }
 
 export async function requestTechnicalWork(
-  input: { leadId: string; managerUserId: string; notes?: string; requestSurvey?: boolean },
+  input: {
+    leadId: string;
+    managerUserId: string;
+    notes?: string;
+    requestSurvey?: boolean;
+    engineerUserId?: string;
+    scheduledAt?: string;
+    requestDrawing?: boolean;
+    drawingTitle?: string;
+    drawingKind?: '2d' | '3d';
+  },
   user: AuthUser = currentUser()
 ) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'projects.create');
   const result = await initializeProject(input.leadId, { managerUserId: input.managerUserId }, user);
   const project = result.project as { id: string | number; uid?: string };
   committed(project.uid ? String(project.uid) : String(project.id), project.uid ? String(project.uid) : String(project.id));
-  if (input.requestSurvey && hasPermission(user, 'surveys.schedule')) {
-    // survey is created separately once an engineer is chosen
+  const created: Record<string, unknown> = {};
+  if (input.requestSurvey) {
+    if (!input.engineerUserId || !input.scheduledAt) {
+      throw badRequest('engineerUserId and scheduledAt are required when requestSurvey is true');
+    }
+    created.survey = await scheduleSurvey({
+      projectId: String(project.uid || project.id),
+      engineerUserId: input.engineerUserId,
+      scheduledAt: input.scheduledAt,
+      notes: input.notes,
+    }, user);
+  }
+  if (input.requestDrawing) {
+    if (!input.drawingTitle) throw badRequest('drawingTitle is required when requestDrawing is true');
+    created.drawing = await createDrawing(
+      {
+        projectId: String(project.uid || project.id),
+        title: input.drawingTitle,
+        drawingKind: input.drawingKind || '2d',
+      },
+      user
+    );
   }
   await writeAudit({
     actorUserId: user.id,
@@ -210,9 +241,9 @@ export async function requestTechnicalWork(
     entityType: 'projects',
     entityId: String(project.id),
     projectId: String(project.id),
-    redactedChanges: { reused: Boolean(result.reused), notes: input.notes || null },
+    redactedChanges: { reused: Boolean(result.reused), notes: input.notes || null, requestSurvey: Boolean(input.requestSurvey) },
   });
-  return { ...result, reused: Boolean(result.reused) };
+  return { ...result, reused: Boolean(result.reused), created };
 }
 
 function mapSurvey(row: Record<string, unknown>) {
@@ -362,21 +393,34 @@ export async function updateSurveySchedule(
 
 export async function approveSurvey(id: string, user: AuthUser = currentUser()) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'surveys.approve');
-  const current = await getSurvey(id, user);
-  if (current.status !== 'pending_approval' && current.status !== 'proposed') throw conflict('Survey is not awaiting approval');
-  const updated = await query(
-    `update public.site_surveys set status = 'scheduled', approved_by_user_id = $2::uuid, approved_at = now(), updated_at = now()
-      where id = $1::uuid returning id::text, code, status`,
-    [current.id, user.id]
-  );
-  await query(
-    `update public.survey_schedule_history set status = 'approved', decided_by_user_id = $2::uuid, decided_at = now()
-      where survey_id = $1::uuid and status = 'pending'`,
-    [current.id, user.id]
-  );
-  committed(current.projectId, current.id, current.engineerUserId as string | null);
-  return updated.rows[0];
+  return withTransaction(async (client) => {
+    const acc = await access(user);
+    const pf = projectAccessSql(acc, 'p', 2);
+    const locked = await client.query(
+      `select s.id::text, s.status, s.engineer_user_id::text, p.uid::text as project_uid
+         from public.site_surveys s join public.projects p on p.id = s.project_id
+        where (s.id::text = $1 or s.code = $1) and ${pf.sql}
+        for update of s`,
+      [id, ...pf.params]
+    );
+    const current = locked.rows[0];
+    if (!current) throw notFound('Survey', id);
+    if (current.status !== 'pending_approval' && current.status !== 'proposed') throw conflict('Survey is not awaiting approval');
+    const updated = await client.query(
+      `update public.site_surveys set status = 'scheduled', approved_by_user_id = $2::uuid, approved_at = now(), updated_at = now()
+        where id = $1::uuid returning id::text, code, status`,
+      [current.id, user.id]
+    );
+    await client.query(
+      `update public.survey_schedule_history set status = 'approved', decided_by_user_id = $2::uuid, decided_at = now()
+        where survey_id = $1::uuid and status = 'pending'`,
+      [current.id, user.id]
+    );
+    committed(current.project_uid, current.id, current.engineer_user_id);
+    return updated.rows[0];
+  });
 }
 
 export async function completeSurvey(
@@ -442,13 +486,13 @@ export async function listDrawings(raw: Record<string, unknown>, user: AuthUser 
   }
   const sqlWhere = where.join(' and ');
   const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.project_drawings d join public.projects p on p.id = d.project_id where ${sqlWhere}`,
+    `select count(*)::text as n from public.drawing_requests d join public.projects p on p.id = d.project_id where ${sqlWhere}`,
     params.slice(2)
   );
   const rows = await query(
-    `select d.id::text, d.code, d.title, d.drawing_kind, d.discipline, d.status, d.current_revision_no,
+    `select d.id::text, d.code, d.title, d.drawing_kind, d.status, d.current_revision_no,
             p.uid::text as project_id, p.code as project_code
-       from public.project_drawings d
+       from public.drawing_requests d
        join public.projects p on p.id = d.project_id
       where ${sqlWhere}
       order by d.${page.sort} ${page.dir}
@@ -465,7 +509,7 @@ export async function getDrawing(id: string, user: AuthUser = currentUser()) {
   const drawing = await query(
     `select d.*, d.id::text, d.assigned_user_id::text, d.created_by_user_id::text, d.reviewed_by_user_id::text,
             p.uid::text as project_uid, p.code as project_code
-       from public.project_drawings d
+       from public.drawing_requests d
        join public.projects p on p.id = d.project_id
       where (d.id::text = $1 or d.code = $1) and ${pf.sql}`,
     [id, ...pf.params]
@@ -474,10 +518,10 @@ export async function getDrawing(id: string, user: AuthUser = currentUser()) {
   if (!row) throw notFound('Drawing', id);
   const revisions = await query(
     `select r.id::text, r.revision_no, r.status, r.notes, r.created_at::text, dv.file_id::text, f.original_name, f.mime_type, f.byte_size
-       from public.project_drawing_revisions r
+       from public.drawing_revisions r
        join public.document_versions dv on dv.id = r.document_version_id
        join public.files f on f.id = dv.file_id
-      where r.drawing_id = $1::uuid
+      where r.drawing_request_id = $1::bigint
       order by r.revision_no`,
     [row.id]
   );
@@ -496,21 +540,29 @@ export async function createDrawing(
 ) {
   await assertTechnicalOfficeSchema();
   assertPermission(user, 'drawings.upload');
+  assertTechMutationsAllowed();
   if (input.drawingKind !== '2d' && input.drawingKind !== '3d') throw badRequest('drawingKind must be 2d or 3d');
   const acc = await access(user);
   return withTransaction(async (client) => {
     const project = await loadProject(client.query.bind(client), user, input.projectId, acc);
-    const code = await nextCode(client, 'project_drawings');
+    const code = await nextCode(client, 'drawing_requests');
     const inserted = await client.query(
-      `insert into public.project_drawings (project_id, code, title, drawing_kind, discipline, assigned_user_id, created_by_user_id, status)
-       values ($1::bigint,$2,$3,$4,$5,$6::uuid,$7::uuid,'draft')
-       returning id::text, code, title, drawing_kind, status`,
+      `insert into public.drawing_requests (
+          code, lead_id, ar_client, en_client, ar_loc, en_loc, types, requested_at, status,
+          project_id, title, drawing_kind, assigned_user_id, created_by_user_id, current_revision_no
+        ) values ($1,$2::bigint,$3,$4,$5,$6,ARRAY[$7::text],current_date,'draft',$8::bigint,$9,$10,$11::uuid,$12::uuid,0)
+        returning id::text, code, title, drawing_kind, status`,
       [
-        project.id,
         code,
+        project.lead_id,
+        project.ar_client || project.customer_name || '—',
+        project.en_client || project.customer_name || '—',
+        project.unit_ar_loc || project.ar_name || '—',
+        project.unit_en_loc || project.en_name || '—',
+        input.drawingKind,
+        project.id,
         input.title,
         input.drawingKind,
-        input.discipline || null,
         input.assignedUserId || null,
         user.id,
       ]
@@ -526,38 +578,70 @@ export async function addDrawingRevision(
   user: AuthUser = currentUser()
 ) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'drawings.upload');
-  const current = await getDrawing(drawingId, user);
   const stored = await storeAuthorizedFile(file);
-  return withTransaction(async (client) => {
-    const fileRow = await client.query<{ id: string }>(
-      `insert into public.files (storage_key, original_name, mime_type, byte_size, sha256, uploaded_by_user_id, scan_status)
-       values ($1,$2,$3,$4,$5,$6::uuid,'stored') returning id::text`,
-      [stored.storageKey, stored.originalName, stored.mimeType, stored.byteSize, stored.sha256, user.id]
-    );
-    const doc = await client.query<{ id: string }>(
-      `insert into public.project_documents (project_id, document_type, title, status)
-       values ($1::bigint,$2,$3,'active') returning id::text`,
-      [current.drawing.project_id, `drawing_${current.drawing.drawing_kind}`, current.drawing.title]
-    );
-    const revNo = Number(current.drawing.current_revision_no || 0) + 1;
-    const version = await client.query<{ id: string }>(
-      `insert into public.document_versions (document_id, file_id, revision_no, created_by_user_id, notes)
-       values ($1::uuid,$2::uuid,$3,$4::uuid,$5) returning id::text`,
-      [doc.rows[0].id, fileRow.rows[0].id, revNo, user.id, file.notes || null]
-    );
-    await client.query(
-      `insert into public.project_drawing_revisions (drawing_id, document_version_id, revision_no, status, notes, created_by_user_id)
-       values ($1::uuid,$2::uuid,$3,'draft',$4,$5::uuid)`,
-      [current.drawing.id, version.rows[0].id, revNo, file.notes || null, user.id]
-    );
-    await client.query(
-      `update public.project_drawings set current_revision_no = $2, status = 'in_review', updated_at = now() where id = $1::uuid`,
-      [current.drawing.id, revNo]
-    );
-    committed(current.drawing.project_uid || current.drawing.project_id, current.drawing.id, current.drawing.assigned_user_id);
-    return { revisionNo: revNo, fileId: fileRow.rows[0].id, previewable: isPreviewableMime(stored.mimeType) };
-  });
+  try {
+    return await withTransaction(async (client) => {
+      const acc = await access(user);
+      const pf = projectAccessSql(acc, 'p', 2);
+      const locked = await client.query(
+        `select d.id::text, d.code, d.title, d.drawing_kind, d.status, d.current_revision_no, d.assigned_user_id::text,
+                d.project_id::text, p.uid::text as project_uid
+           from public.drawing_requests d
+           join public.projects p on p.id = d.project_id
+          where (d.id::text = $1 or d.code = $1) and ${pf.sql}
+          for update of d`,
+        [drawingId, ...pf.params]
+      );
+      const drawing = locked.rows[0];
+      if (!drawing) throw notFound('Drawing', drawingId);
+      const fileRow = await client.query<{ id: string }>(
+        `insert into public.files (storage_key, original_name, mime_type, byte_size, sha256, uploaded_by_user_id, scan_status)
+         values ($1,$2,$3,$4,$5,$6::uuid,'stored') returning id::text`,
+        [stored.storageKey, stored.originalName, stored.mimeType, stored.byteSize, stored.sha256, user.id]
+      );
+      const existingDoc = await client.query<{ id: string }>(
+        `select pd.id::text
+           from public.drawing_revisions r
+           join public.document_versions dv on dv.id = r.document_version_id
+           join public.project_documents pd on pd.id = dv.document_id
+          where r.drawing_request_id = $1::bigint
+          order by r.revision_no
+          limit 1`,
+        [drawing.id]
+      );
+      const docId = existingDoc.rows[0]?.id
+        ? existingDoc.rows[0].id
+        : (
+            await client.query<{ id: string }>(
+              `insert into public.project_documents (project_id, document_type, title, status)
+               values ($1::bigint,$2,$3,'active') returning id::text`,
+              [drawing.project_id, `drawing_${drawing.drawing_kind || '2d'}`, drawing.title]
+            )
+          ).rows[0].id;
+      const revNo = Number(drawing.current_revision_no || 0) + 1;
+      const version = await client.query<{ id: string }>(
+        `insert into public.document_versions (document_id, file_id, revision_no, created_by_user_id, notes)
+         values ($1::uuid,$2::uuid,$3,$4::uuid,$5) returning id::text`,
+        [docId, fileRow.rows[0].id, revNo, user.id, file.notes || null]
+      );
+      await client.query(
+        `insert into public.drawing_revisions (drawing_request_id, document_version_id, revision_no, status, notes, created_by_user_id)
+         values ($1::bigint,$2::uuid,$3,'draft',$4,$5::uuid)`,
+        [drawing.id, version.rows[0].id, revNo, file.notes || null, user.id]
+      );
+      await client.query(
+        `update public.drawing_requests set current_revision_no = $2, status = 'in_review', updated_at = now() where id = $1::bigint`,
+        [drawing.id, revNo]
+      );
+      committed(drawing.project_uid, drawing.id, drawing.assigned_user_id);
+      return { revisionNo: revNo, fileId: fileRow.rows[0].id, previewable: isPreviewableMime(stored.mimeType) };
+    });
+  } catch (error) {
+    await discardStoredFile(stored.absolutePath);
+    throw error;
+  }
 }
 
 export async function reviewDrawing(
@@ -566,17 +650,30 @@ export async function reviewDrawing(
   user: AuthUser = currentUser()
 ) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   if (input.action === 'approve') assertPermission(user, 'drawings.approve');
   else assertPermission(user, 'drawings.review');
-  const current = await getDrawing(id, user);
-  const status = input.action === 'approve' ? 'approved' : 'revision_requested';
-  await query(
-    `update public.project_drawings set status = $2, reviewed_by_user_id = $3::uuid, reviewed_at = now(), updated_at = now()
-      where id = $1::uuid`,
-    [current.drawing.id, status, user.id]
-  );
-  committed(current.drawing.project_uid || current.drawing.project_id, current.drawing.id, current.drawing.assigned_user_id);
-  return { id: current.drawing.id, status };
+  return withTransaction(async (client) => {
+    const acc = await access(user);
+    const pf = projectAccessSql(acc, 'p', 2);
+    const locked = await client.query(
+      `select d.id::text, d.status, d.assigned_user_id::text, p.uid::text as project_uid
+         from public.drawing_requests d join public.projects p on p.id = d.project_id
+        where (d.id::text = $1 or d.code = $1) and ${pf.sql}
+        for update of d`,
+      [id, ...pf.params]
+    );
+    const drawing = locked.rows[0];
+    if (!drawing) throw notFound('Drawing', id);
+    const status = input.action === 'approve' ? 'approved' : 'revision_requested';
+    await client.query(
+      `update public.drawing_requests set status = $2, reviewed_by_user_id = $3::uuid, reviewed_at = now(), updated_at = now()
+        where id = $1::bigint`,
+      [drawing.id, status, user.id]
+    );
+    committed(drawing.project_uid, drawing.id, drawing.assigned_user_id);
+    return { id: drawing.id, status };
+  });
 }
 
 export async function downloadFile(fileId: string, user: AuthUser = currentUser()) {
@@ -638,7 +735,7 @@ export async function getRoom(id: string, user: AuthUser = currentUser()) {
   if (!room.rows[0]) throw notFound('Room', id);
   const reqs = await query(
     `select rq.id::text, rq.trade, rq.category, rq.description, rq.quantity::text, rq.status, rq.notes,
-            rq.product_id::text, pr.name as product_name, uom.code as uom_code, rq.drawing_id::text
+            rq.product_id::text, pr.name as product_name, uom.code as uom_code, rq.drawing_request_id::text as drawing_id
        from public.room_requirements rq
        left join public.products pr on pr.id = rq.product_id
        left join public.units_of_measure uom on uom.id = rq.uom_id
@@ -657,6 +754,16 @@ export async function upsertRoom(
   const acc = await access(user);
   return withTransaction(async (client) => {
     const project = await loadProject(client.query.bind(client), user, input.projectId, acc);
+    if (input.unitId) {
+      const unit = await client.query<{ customer_id: string }>(
+        `select customer_id::text from public.units where id = $1::uuid`,
+        [input.unitId]
+      );
+      if (!unit.rows[0]) throw badRequest('Unit is not available');
+      if (project.customer_id && unit.rows[0].customer_id !== project.customer_id) {
+        throw badRequest('Unit does not belong to this project customer');
+      }
+    }
     if (input.id) {
       const updated = await client.query(
         `update public.rooms set name = $2, room_type = $3, area_m2 = $4, notes = $5, unit_id = $6::uuid, updated_at = now()
@@ -693,11 +800,21 @@ export async function addRequirement(
 ) {
   await assertTechnicalOfficeSchema();
   assertPermission(user, 'technical_office.manage');
+  assertTechMutationsAllowed();
   const room = await getRoom(input.roomId, user);
-  if (input.quantity) moneyFromInput(input.quantity);
+  if (input.quantity) quantityFromInput(input.quantity);
+  if (input.drawingId) {
+    const drawing = await query<{ project_id: string }>(
+      `select project_id::text from public.drawing_requests where id::text = $1 or code = $1`,
+      [input.drawingId]
+    );
+    if (!drawing.rows[0] || drawing.rows[0].project_id !== String((room.room as { project_id: string }).project_id)) {
+      throw badRequest('Drawing does not belong to this project');
+    }
+  }
   const inserted = await query(
-    `insert into public.room_requirements (room_id, product_id, trade, description, quantity, uom_id, status, notes, category, drawing_id)
-     values ($1::uuid,$2::uuid,$3,$4,$5,$6::uuid,'draft',$7,$8,$9::uuid)
+    `insert into public.room_requirements (room_id, product_id, trade, description, quantity, uom_id, status, notes, category, drawing_request_id)
+     values ($1::uuid,$2::uuid,$3,$4,$5,$6::uuid,'draft',$7,$8,$9::bigint)
      returning id::text`,
     [
       input.roomId,
@@ -746,13 +863,9 @@ function totalsByUom(lines: Array<{ quantity: string; uom_code: string }>) {
   const map = new Map<string, string>();
   for (const line of lines) {
     const prev = map.get(line.uom_code) || '0';
-    map.set(line.uom_code, moneyFromInput(prev) && moneyFromInput(line.quantity) ? addQty(prev, line.quantity) : line.quantity);
+    map.set(line.uom_code, quantityAdd(quantityFromInput(prev), quantityFromInput(line.quantity)));
   }
   return [...map.entries()].map(([uom, quantity]) => ({ uom, quantity }));
-}
-
-function addQty(a: string, b: string): string {
-  return moneyAdd(moneyFromInput(a), moneyFromInput(b));
 }
 
 export async function getBoq(id: string, user: AuthUser = currentUser()) {
@@ -769,7 +882,7 @@ export async function getBoq(id: string, user: AuthUser = currentUser()) {
   if (!row) throw notFound('BOQ', id);
   const lines = await query(
     `select l.id::text, l.item_code, l.work_category, l.description, l.quantity::text, l.measurement_basis,
-            l.notes, l.drawing_id::text, l.room_requirement_id::text, l.product_id::text,
+            l.notes, l.drawing_request_id::text as drawing_id, l.room_requirement_id::text, l.product_id::text,
             uom.code as uom_code, uom.name as uom_name, pr.name as product_name
        from public.boq_lines l
        join public.units_of_measure uom on uom.id = l.uom_id
@@ -834,14 +947,24 @@ export async function upsertBoqLine(
   user: AuthUser = currentUser()
 ) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'boq.update');
   const boq = await getBoq(boqId, user);
   if (boq.boq.status !== 'draft') throw conflict('Only draft BOQs can be edited');
-  const qty = moneyFromInput(input.quantity);
+  const qty = quantityFromInput(input.quantity);
+  if (input.drawingId) {
+    const drawing = await query<{ project_id: string }>(
+      `select project_id::text from public.drawing_requests where id::text = $1 or code = $1`,
+      [input.drawingId]
+    );
+    if (!drawing.rows[0] || drawing.rows[0].project_id !== String(boq.boq.project_id)) {
+      throw badRequest('Drawing does not belong to this BOQ project');
+    }
+  }
   if (input.id) {
     const updated = await query(
       `update public.boq_lines set description=$2, uom_id=$3::uuid, quantity=$4, work_category=$5, item_code=$6,
-              measurement_basis=$7, drawing_id=$8::uuid, product_id=$9::uuid, room_requirement_id=$10::uuid, notes=$11, updated_at=now()
+              measurement_basis=$7, drawing_request_id=$8::bigint, product_id=$9::uuid, room_requirement_id=$10::uuid, notes=$11, updated_at=now()
         where id=$1::uuid and boq_version_id=$12::uuid returning id::text`,
       [
         input.id,
@@ -863,8 +986,8 @@ export async function upsertBoqLine(
     return updated.rows[0];
   }
   const inserted = await query(
-    `insert into public.boq_lines (boq_version_id, description, uom_id, quantity, work_category, item_code, measurement_basis, drawing_id, product_id, room_requirement_id, notes)
-     values ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::uuid,$9::uuid,$10::uuid,$11) returning id::text`,
+    `insert into public.boq_lines (boq_version_id, description, uom_id, quantity, work_category, item_code, measurement_basis, drawing_request_id, product_id, room_requirement_id, notes)
+     values ($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::uuid,$10::uuid,$11) returning id::text`,
     [
       boq.boq.id,
       input.description,
@@ -893,42 +1016,182 @@ export async function deleteBoqLine(boqId: string, lineId: string, user: AuthUse
   return { ok: true };
 }
 
+async function lockBoq(client: Client, id: string, user: AuthUser) {
+  const acc = await access(user);
+  const pf = projectAccessSql(acc, 'p', 2);
+  const locked = await client.query(
+    `select b.id::text, b.status, b.project_id::text, b.code, b.version_no, b.title, p.uid::text as project_uid
+       from public.boq_versions b join public.projects p on p.id = b.project_id
+      where (b.id::text = $1 or b.code = $1) and ${pf.sql}
+      for update of b`,
+    [id, ...pf.params]
+  );
+  const row = locked.rows[0];
+  if (!row) throw notFound('BOQ', id);
+  return row;
+}
+
 export async function submitBoq(id: string, user: AuthUser = currentUser()) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'boq.update');
-  const boq = await getBoq(id, user);
-  if (boq.boq.status !== 'draft') throw conflict('Only draft BOQs can be submitted');
-  await query(`update public.boq_versions set status = 'in_review', updated_at = now() where id = $1::uuid`, [boq.boq.id]);
-  committed(String(boq.boq.project_uid || boq.boq.project_id), String(boq.boq.id));
-  return { id: boq.boq.id, status: 'in_review' };
+  return withTransaction(async (client) => {
+    const boq = await lockBoq(client, id, user);
+    if (boq.status !== 'draft') throw conflict('Only draft BOQs can be submitted');
+    await client.query(`update public.boq_versions set status = 'in_review', updated_at = now() where id = $1::uuid`, [boq.id]);
+    committed(boq.project_uid, boq.id);
+    return { id: boq.id, status: 'in_review' };
+  });
 }
 
 export async function approveBoq(id: string, user: AuthUser = currentUser()) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'boq.approve');
-  const boq = await getBoq(id, user);
-  if (boq.boq.status !== 'in_review') throw conflict('BOQ is not awaiting review');
-  await query(
-    `update public.boq_versions set status = 'approved', approved_by_user_id = $2::uuid, approved_at = now(), updated_at = now()
-      where id = $1::uuid`,
-    [boq.boq.id, user.id]
-  );
-  committed(String(boq.boq.project_uid || boq.boq.project_id), String(boq.boq.id));
-  return { id: boq.boq.id, status: 'approved' };
+  return withTransaction(async (client) => {
+    const boq = await lockBoq(client, id, user);
+    if (boq.status !== 'in_review') throw conflict('BOQ is not awaiting review');
+    await client.query(
+      `update public.boq_versions set status = 'approved', approved_by_user_id = $2::uuid, approved_at = now(), updated_at = now()
+        where id = $1::uuid`,
+      [boq.id, user.id]
+    );
+    committed(boq.project_uid, boq.id);
+    return { id: boq.id, status: 'approved' };
+  });
 }
 
 export async function handoffBoq(id: string, user: AuthUser = currentUser()) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'boq.approve');
-  const boq = await getBoq(id, user);
-  if (boq.boq.status !== 'approved') throw conflict('Only approved BOQs can be handed off for quotation');
-  await query(
-    `update public.boq_versions set status = 'handed_off', handed_off_at = now(), handed_off_by_user_id = $2::uuid, updated_at = now()
-      where id = $1::uuid`,
-    [boq.boq.id, user.id]
+  return withTransaction(async (client) => {
+    const boq = await lockBoq(client, id, user);
+    if (boq.status !== 'approved') throw conflict('Only approved BOQs can be handed off for quotation');
+    await client.query(
+      `update public.boq_versions set status = 'handed_off', handed_off_at = now(), handed_off_by_user_id = $2::uuid, updated_at = now()
+        where id = $1::uuid`,
+      [boq.id, user.id]
+    );
+    committed(boq.project_uid, boq.id);
+    return { id: boq.id, status: 'handed_off', contractConfirmed: false };
+  });
+}
+
+export async function cloneBoq(id: string, user: AuthUser = currentUser()) {
+  await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
+  assertPermission(user, 'boq.update');
+  return withTransaction(async (client) => {
+    const source = await lockBoq(client, id, user);
+    const next = await client.query<{ n: string }>(
+      `select coalesce(max(version_no),0)::text as n from public.boq_versions where project_id = $1::bigint`,
+      [source.project_id]
+    );
+    const code = await nextCode(client, 'boq_documents');
+    const inserted = await client.query(
+      `insert into public.boq_versions (project_id, version_no, status, code, title)
+       values ($1::bigint,$2,'draft',$3,$4) returning id::text, code, version_no, status`,
+      [source.project_id, Number(next.rows[0]?.n || 0) + 1, code, source.title]
+    );
+    await client.query(
+      `insert into public.boq_lines (
+          boq_version_id, room_requirement_id, product_id, description, uom_id, quantity,
+          measurement_basis, item_code, work_category, drawing_request_id, notes
+        )
+       select $2::uuid, room_requirement_id, product_id, description, uom_id, quantity,
+              measurement_basis, item_code, work_category, drawing_request_id, notes
+         from public.boq_lines where boq_version_id = $1::uuid`,
+      [source.id, inserted.rows[0].id]
+    );
+    committed(source.project_uid, inserted.rows[0].id);
+    return inserted.rows[0];
+  });
+}
+
+export async function updateRequirement(
+  id: string,
+  input: { description?: string; quantity?: string; uomId?: string; notes?: string; status?: string },
+  user: AuthUser = currentUser()
+) {
+  await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
+  assertPermission(user, 'technical_office.manage');
+  if (input.quantity) quantityFromInput(input.quantity);
+  const acc = await access(user);
+  const pf = projectAccessSql(acc, 'p', 2);
+  const existing = await query(
+    `select rq.id::text, p.uid::text as project_uid
+       from public.room_requirements rq
+       join public.rooms r on r.id = rq.room_id
+       join public.projects p on p.id = r.project_id
+      where rq.id::text = $1 and ${pf.sql}`,
+    [id, ...pf.params]
   );
-  committed(String(boq.boq.project_uid || boq.boq.project_id), String(boq.boq.id));
-  return { id: boq.boq.id, status: 'handed_off', contractConfirmed: false };
+  if (!existing.rows[0]) throw notFound('Requirement', id);
+  const updated = await query(
+    `update public.room_requirements
+        set description = coalesce($2, description),
+            quantity = coalesce($3, quantity),
+            uom_id = coalesce($4::uuid, uom_id),
+            notes = coalesce($5, notes),
+            status = coalesce($6, status),
+            updated_at = now()
+      where id = $1::uuid returning id::text`,
+    [id, input.description ?? null, input.quantity ?? null, input.uomId ?? null, input.notes ?? null, input.status ?? null]
+  );
+  committed(existing.rows[0].project_uid, id);
+  return updated.rows[0];
+}
+
+export async function addSurveyDocument(
+  surveyId: string,
+  file: { originalName: string; declaredMime: string; body: Buffer; notes?: string },
+  user: AuthUser = currentUser()
+) {
+  await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
+  assertPermission(user, 'surveys.complete');
+  const stored = await storeAuthorizedFile(file);
+  try {
+    return await withTransaction(async (client) => {
+      const acc = await access(user);
+      const pf = projectAccessSql(acc, 'p', 2);
+      const locked = await client.query(
+        `select s.id::text, s.project_id::text, p.uid::text as project_uid
+           from public.site_surveys s join public.projects p on p.id = s.project_id
+          where (s.id::text = $1 or s.code = $1) and ${pf.sql}
+          for update of s`,
+        [surveyId, ...pf.params]
+      );
+      const survey = locked.rows[0];
+      if (!survey) throw notFound('Survey', surveyId);
+      const fileRow = await client.query<{ id: string }>(
+        `insert into public.files (storage_key, original_name, mime_type, byte_size, sha256, uploaded_by_user_id, scan_status)
+         values ($1,$2,$3,$4,$5,$6::uuid,'stored') returning id::text`,
+        [stored.storageKey, stored.originalName, stored.mimeType, stored.byteSize, stored.sha256, user.id]
+      );
+      const doc = await client.query<{ id: string }>(
+        `insert into public.project_documents (project_id, document_type, title, status)
+         values ($1::bigint,'survey_attachment',$2,'active') returning id::text`,
+        [survey.project_id, stored.originalName]
+      );
+      const version = await client.query<{ id: string }>(
+        `insert into public.document_versions (document_id, file_id, revision_no, created_by_user_id, notes)
+         values ($1::uuid,$2::uuid,1,$3::uuid,$4) returning id::text`,
+        [doc.rows[0].id, fileRow.rows[0].id, user.id, file.notes || null]
+      );
+      await client.query(
+        `insert into public.survey_documents (survey_id, document_version_id) values ($1::uuid,$2::uuid)`,
+        [survey.id, version.rows[0].id]
+      );
+      committed(survey.project_uid, survey.id);
+      return { fileId: fileRow.rows[0].id, previewable: isPreviewableMime(stored.mimeType) };
+    });
+  } catch (error) {
+    await discardStoredFile(stored.absolutePath);
+    throw error;
+  }
 }
 
 export async function listProducts(raw: Record<string, unknown>, user: AuthUser = currentUser()) {

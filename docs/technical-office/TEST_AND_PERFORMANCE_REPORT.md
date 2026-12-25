@@ -2,14 +2,24 @@
 
 ## Automated (no production writes)
 
-- `npm run test:cache` includes cache-family isolation, nav routes, sync families, and financial-permission unit tests.
-- Database-writing integration tests are **not** run against production or the Phase 3.9 shared database.
+- `npm run test:cache` now also covers quantity precision, preview write-guard, and isolated migrate URL rejection.
+- Database-writing integration tests stay off `test:cache`. They require `DYAR_ISOLATED_TEST_DATABASE=1` and loopback `dyar_isolated_test`.
 
-## Browser / idle GETs
+## Isolated database
 
-Status: **NOT VERIFIED** until migration 011 is applied on an owner-authorized isolated database and the app is run on ports 3001/4001.
+PostgreSQL was **not** present on the developer machine (`psql` missing). Owner install steps: `docs/technical-office/ISOLATED_POSTGRES.md`.
 
-Acceptance still required: idle Overview and BOQ editor for 5 minutes with zero extra business GETs; two independently authenticated accounts; AR/EN; Light/Dark/System.
+011 was reviewed against 000–010 and rewritten to extend `drawing_requests` instead of adding parallel tables. It is **not** applied to production. Fresh 000–011 vs upgrade-from-010 cannot be executed until local Postgres exists.
+
+## Browser / idle GETs / Stitch
+
+Status: **NOT VERIFIED** (no isolated DB, no 3001/4001 run this pass).
+
+Stitch mapping remains TO-D01–D25 / TO-M01–M12 in `DESIGN_REFERENCES.md`. Live HTML was not re-downloaded this pass; UI is functional TechShell, not mock Stitch pages.
+
+## Hostinger preview
+
+Preview at `*.hostingersite.com` is **not** an isolated database. Technical Office mutations are refused when preview is detected and `DATABASE_RUNTIME_URL` is the authorized production project.
 
 ## Production build
 

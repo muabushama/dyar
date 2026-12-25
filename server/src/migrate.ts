@@ -322,12 +322,17 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
   return { applied, skipped };
 }
 
-const isDirect = process.argv[1] && path.resolve(process.argv[1]).includes('migrate');
+const isDirect = Boolean(
+  process.argv[1] && /(^|[\\/])migrate\.(ts|js)$/.test(path.resolve(process.argv[1]))
+);
 
 async function ensureRuntimeRole(): Promise<void> {
-  await query(`revoke create on schema public from dyar_api`);
-  await query(`revoke create on schema public from dyar_runtime`);
+  await query(`revoke create on schema public from dyar_api`).catch(() => undefined);
+  await query(`revoke create on schema public from dyar_runtime`).catch(() => undefined);
   await query(`revoke create on schema public from public`);
+  if (process.env.DYAR_ISOLATED_TEST_DATABASE === '1') {
+    return;
+  }
   if (config.databaseRuntimeUrl && config.runtimePassword) {
     reloadEnv();
     return;

@@ -1,11 +1,12 @@
 -- dyar_migration: 011_technical_office
--- Additive Technical Office columns and drawing tables.
+-- Additive Technical Office on existing drawing_requests / drawing_revisions,
+-- site_surveys, rooms, room_requirements, boq_versions, and boq_lines.
+-- Does not create a parallel drawings family. Historical drawing_requests rows stay.
 -- Do not apply to production until the owner authorizes migrate.
--- Does not drop constraints, weaken RLS, or grant CREATE on public.
+-- Does not drop live data, weaken RLS, or grant CREATE on public.
 
 INSERT INTO public.id_counters (entity, last_value, prefix, pad_width) VALUES
   ('site_surveys', 0, 'SRV-', 3),
-  ('project_drawings', 0, 'DRW-', 3),
   ('boq_documents', 0, 'BOQ-', 3)
 ON CONFLICT (entity) DO NOTHING;
 
@@ -62,6 +63,12 @@ ALTER TABLE public.site_surveys ALTER COLUMN code SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS site_surveys_code_uidx ON public.site_surveys (code);
 CREATE INDEX IF NOT EXISTS site_surveys_project_status_idx ON public.site_surveys (project_id, status, scheduled_at);
 
+ALTER TABLE public.site_surveys DROP CONSTRAINT IF EXISTS site_surveys_status_check;
+ALTER TABLE public.site_surveys DROP CONSTRAINT IF EXISTS site_surveys_status_chk;
+ALTER TABLE public.site_surveys
+  ADD CONSTRAINT site_surveys_status_chk
+  CHECK (status IN ('proposed', 'pending_approval', 'scheduled', 'completed', 'cancelled'));
+
 ALTER TABLE public.rooms
   ADD COLUMN IF NOT EXISTS notes text,
   ADD COLUMN IF NOT EXISTS unit_id uuid REFERENCES public.units(id) ON DELETE RESTRICT;
@@ -69,7 +76,7 @@ ALTER TABLE public.rooms
 ALTER TABLE public.room_requirements
   ADD COLUMN IF NOT EXISTS notes text,
   ADD COLUMN IF NOT EXISTS category text,
-  ADD COLUMN IF NOT EXISTS drawing_id uuid;
+  ADD COLUMN IF NOT EXISTS drawing_request_id bigint REFERENCES public.drawing_requests(id) ON DELETE RESTRICT;
 
 ALTER TABLE public.boq_versions
   ADD COLUMN IF NOT EXISTS code text,
@@ -84,59 +91,53 @@ UPDATE public.boq_versions
 ALTER TABLE public.boq_versions ALTER COLUMN code SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS boq_versions_code_uidx ON public.boq_versions (code);
 
+ALTER TABLE public.boq_versions DROP CONSTRAINT IF EXISTS boq_versions_status_check;
+ALTER TABLE public.boq_versions DROP CONSTRAINT IF EXISTS boq_versions_status_chk;
+ALTER TABLE public.boq_versions
+  ADD CONSTRAINT boq_versions_status_chk
+  CHECK (status IN ('draft', 'in_review', 'approved', 'handed_off'));
+
 ALTER TABLE public.boq_lines
   ADD COLUMN IF NOT EXISTS item_code text,
   ADD COLUMN IF NOT EXISTS work_category text,
-  ADD COLUMN IF NOT EXISTS drawing_id uuid,
+  ADD COLUMN IF NOT EXISTS drawing_request_id bigint REFERENCES public.drawing_requests(id) ON DELETE RESTRICT,
   ADD COLUMN IF NOT EXISTS notes text;
 
-CREATE TABLE IF NOT EXISTS public.project_drawings (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id bigint NOT NULL REFERENCES public.projects(id) ON DELETE RESTRICT,
-  code text NOT NULL UNIQUE,
-  title text NOT NULL,
-  drawing_kind text NOT NULL,
-  discipline text,
-  assigned_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
-  status text NOT NULL DEFAULT 'draft',
-  current_revision_no integer NOT NULL DEFAULT 0,
-  created_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
-  reviewed_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
-  reviewed_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT project_drawings_kind_chk CHECK (drawing_kind IN ('2d', '3d'))
-);
+-- Extend CRM drawing_requests instead of a second drawings table.
+ALTER TABLE public.drawing_requests
+  ADD COLUMN IF NOT EXISTS project_id bigint REFERENCES public.projects(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS title text,
+  ADD COLUMN IF NOT EXISTS drawing_kind text,
+  ADD COLUMN IF NOT EXISTS assigned_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS created_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS reviewed_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS reviewed_at timestamptz,
+  ADD COLUMN IF NOT EXISTS current_revision_no integer NOT NULL DEFAULT 0;
 
-CREATE INDEX IF NOT EXISTS project_drawings_project_idx ON public.project_drawings (project_id, status);
+ALTER TABLE public.drawing_requests ALTER COLUMN lead_id DROP NOT NULL;
 
-CREATE TABLE IF NOT EXISTS public.project_drawing_revisions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  drawing_id uuid NOT NULL REFERENCES public.project_drawings(id) ON DELETE RESTRICT,
-  document_version_id uuid NOT NULL REFERENCES public.document_versions(id) ON DELETE RESTRICT,
-  revision_no integer NOT NULL,
-  status text NOT NULL DEFAULT 'draft',
-  notes text,
-  created_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (drawing_id, revision_no)
-);
+UPDATE public.drawing_requests d
+   SET project_id = p.id
+  FROM public.projects p
+ WHERE d.project_id IS NULL
+   AND d.lead_id IS NOT NULL
+   AND p.lead_id = d.lead_id;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'room_requirements_drawing_fk'
-  ) THEN
-    ALTER TABLE public.room_requirements
-      ADD CONSTRAINT room_requirements_drawing_fk
-      FOREIGN KEY (drawing_id) REFERENCES public.project_drawings(id) ON DELETE RESTRICT;
-  END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'boq_lines_drawing_fk'
-  ) THEN
-    ALTER TABLE public.boq_lines
-      ADD CONSTRAINT boq_lines_drawing_fk
-      FOREIGN KEY (drawing_id) REFERENCES public.project_drawings(id) ON DELETE RESTRICT;
-  END IF;
-END $$;
+ALTER TABLE public.drawing_requests DROP CONSTRAINT IF EXISTS drawing_requests_status_check;
+ALTER TABLE public.drawing_requests DROP CONSTRAINT IF EXISTS drawing_requests_status_chk;
+ALTER TABLE public.drawing_requests
+  ADD CONSTRAINT drawing_requests_status_chk
+  CHECK (status IN ('pending', 'in_review', 'issued', 'draft', 'revision_requested', 'approved'));
+
+ALTER TABLE public.drawing_requests DROP CONSTRAINT IF EXISTS drawing_requests_kind_chk;
+ALTER TABLE public.drawing_requests
+  ADD CONSTRAINT drawing_requests_kind_chk
+  CHECK (drawing_kind IS NULL OR drawing_kind IN ('2d', '3d'));
+
+CREATE INDEX IF NOT EXISTS drawing_requests_project_idx ON public.drawing_requests (project_id, status);
+
+ALTER TABLE public.drawing_revisions
+  ADD COLUMN IF NOT EXISTS notes text,
+  ADD COLUMN IF NOT EXISTS created_by_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT;
+
+-- Runtime grants/RLS are applied by npm run migrate (protectTable), not here.

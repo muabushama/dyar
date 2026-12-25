@@ -15,6 +15,8 @@ import * as tech from './services/tech.js';
 import { asyncRoute } from './middleware/auth.js';
 import { publishFromHttpPath } from './sync/bus.js';
 import { bindRequestSyncContext } from './sync/context.js';
+import { assertTechMutationsAllowed } from './preview-guard.js';
+import { effectiveUploadBytes } from './files/storage.js';
 
 export function createApp() {
   const app = express();
@@ -28,7 +30,13 @@ export function createApp() {
     })
   );
   app.use((req, res, next) => {
-    if (req.method === 'POST' && /^\/api\/tech\/drawings\/[^/]+\/revisions$/.test(req.path)) return next();
+    if (
+      req.method === 'POST' &&
+      (/^\/api\/tech\/drawings\/[^/]+\/revisions$/.test(req.path) ||
+        /^\/api\/tech\/surveys\/[^/]+\/documents$/.test(req.path))
+    ) {
+      return next();
+    }
     return express.json({ limit: '10mb' })(req, res, next);
   });
   app.use(attachRequestId);
@@ -64,7 +72,24 @@ export function createApp() {
   app.post(
     '/api/tech/drawings/:id/revisions',
     requireSession,
-    express.raw({ type: '*/*', limit: '200mb' }),
+    (req, res, next) => {
+      try {
+        assertTechMutationsAllowed();
+        next();
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({
+      type: '*/*',
+      limit: (() => {
+        try {
+          return effectiveUploadBytes();
+        } catch {
+          return 1024 * 1024;
+        }
+      })(),
+    }),
     asyncRoute(async (req, res) => {
       const filename = String(req.header('x-dyar-filename') || 'drawing.bin');
       const mime = String(req.header('content-type') || 'application/octet-stream');
@@ -76,6 +101,40 @@ export function createApp() {
           declaredMime: mime,
           body,
           notes,
+        })
+      );
+    })
+  );
+  app.post(
+    '/api/tech/surveys/:id/documents',
+    requireSession,
+    (req, res, next) => {
+      try {
+        assertTechMutationsAllowed();
+        next();
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({
+      type: '*/*',
+      limit: (() => {
+        try {
+          return effectiveUploadBytes();
+        } catch {
+          return 1024 * 1024;
+        }
+      })(),
+    }),
+    asyncRoute(async (req, res) => {
+      const filename = String(req.header('x-dyar-filename') || 'survey.bin');
+      const mime = String(req.header('content-type') || 'application/octet-stream');
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+      res.status(201).json(
+        await tech.addSurveyDocument(String(req.params.id), {
+          originalName: filename,
+          declaredMime: mime,
+          body,
         })
       );
     })

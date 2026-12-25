@@ -20,6 +20,7 @@ import { resetRuntimeReadyForTests } from '../readiness.js';
 export const ISOLATED_TEST_DATABASE_NAME = 'dyar_isolated_test';
 export const ISOLATED_TEST_FLAG = 'DYAR_ISOLATED_TEST_DATABASE';
 export const ISOLATED_TEST_URL_ENV = 'DYAR_ISOLATED_TEST_DATABASE_URL';
+export const ISOLATED_MIGRATE_URL_ENV = 'DYAR_ISOLATED_MIGRATE_URL';
 
 const { Pool } = pg;
 
@@ -70,6 +71,36 @@ export function assertIsolatedTestDatabaseUrl(raw: string): {
   }
   if (user.includes(AUTHORIZED_PROJECT_REF) || user.includes(RETIRED_PROJECT_REF) || user.includes('icheck')) {
     throw new Error('Refusing isolated test writes: user identity is not isolated.');
+  }
+  return {
+    host: meta.host,
+    port: meta.port,
+    database: meta.database,
+    user: meta.user,
+  };
+}
+
+/** Migrator may be local postgres; never production, never remote. */
+export function assertIsolatedMigrateUrl(raw: string): ReturnType<typeof assertIsolatedTestDatabaseUrl> {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('Isolated migrate URL is not a valid connection string.');
+  }
+  const meta = describeDatabaseUrl(raw);
+  if (meta.isIcheck || meta.isRetired || meta.isAuthorized || meta.projectRef === AUTHORIZED_PROJECT_REF) {
+    throw new Error('Refusing isolated migrate: production or retired identity is not allowed.');
+  }
+  if (looksLikeSupabaseHost(meta.host) || !isLoopbackHost(meta.host)) {
+    throw new Error('Refusing isolated migrate: host must be loopback and not Supabase.');
+  }
+  if (meta.database !== ISOLATED_TEST_DATABASE_NAME) {
+    throw new Error(`Refusing isolated migrate: database name must be ${ISOLATED_TEST_DATABASE_NAME}.`);
+  }
+  const user = meta.user.toLowerCase();
+  if (user.includes(AUTHORIZED_PROJECT_REF) || user.includes(RETIRED_PROJECT_REF) || user.includes('icheck')) {
+    throw new Error('Refusing isolated migrate: user identity is not isolated.');
   }
   return {
     host: meta.host,
@@ -145,6 +176,44 @@ export function attachIsolatedTestDatabase(env: NodeJS.ProcessEnv = process.env)
   resetDatabaseStateForTests();
   resetRuntimeReadyForTests();
   return url;
+}
+
+function isolatedMigratePoolFactory(connectionString: string): PoolLike {
+  const meta = assertIsolatedMigrateUrl(connectionString);
+  const url = new URL(connectionString);
+  return new Pool({
+    host: meta.host,
+    port: meta.port,
+    user: meta.user,
+    password: decodeURIComponent(url.password || ''),
+    database: meta.database,
+    ssl: false,
+    max: 4,
+    idleTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 12_000,
+  });
+}
+
+export function attachIsolatedMigrateDatabase(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Refusing isolated migrate: NODE_ENV=production.');
+  }
+  if (env[ISOLATED_TEST_FLAG] !== '1') {
+    throw new Error(`Refusing isolated migrate: set ${ISOLATED_TEST_FLAG}=1.`);
+  }
+  const migrateUrl = (env[ISOLATED_MIGRATE_URL_ENV] || '').trim();
+  if (!migrateUrl) {
+    throw new Error(`Refusing isolated migrate: ${ISOLATED_MIGRATE_URL_ENV} is required.`);
+  }
+  if ((env.DATABASE_MIGRATION_URL || '').trim() === migrateUrl || (env.DATABASE_URL || '').trim() === migrateUrl) {
+    throw new Error('Refusing isolated migrate: URL must not be the production migrator.');
+  }
+  assertIsolatedMigrateUrl(migrateUrl);
+  setRuntimeUrlOverrideForTests(migrateUrl);
+  setPoolFactoryForTests(isolatedMigratePoolFactory);
+  resetDatabaseStateForTests();
+  resetRuntimeReadyForTests();
+  return migrateUrl;
 }
 
 export async function detachIsolatedTestDatabase(): Promise<void> {

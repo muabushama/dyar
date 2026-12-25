@@ -7,7 +7,7 @@ Base: `/api/tech/*`. Each resource is its own cache/sync family. `/api/tech` is 
 | `/api/tech/overview` | `GET /overview` |
 | `/api/tech/workspaces` | `GET /workspaces`, `GET /workspaces/:id`, `POST /workspaces/request` |
 | `/api/tech/surveys` | CRUD-style schedule, patch, approve, complete, cancel |
-| `/api/tech/drawings` | list/get/create/review/revisions |
+| `/api/tech/drawings` | list/get/create/review/revisions on existing `drawing_requests` / `drawing_revisions` (no parallel drawings table) |
 | `/api/tech/requirements` | rooms + requirements |
 | `/api/tech/boq` | list/get/create/lines/submit/approve/handoff |
 

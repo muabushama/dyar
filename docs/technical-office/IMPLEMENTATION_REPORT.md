@@ -2,23 +2,26 @@
 
 Branch: `feature/technical-office`  
 Worktree: `C:\Minee\Projects\dyar-technical-office`  
-Base: `origin/main` (includes merged Phase 3.9 / PR #9).
+Draft PR: https://github.com/muabushama/dyar/pull/11
+
+## Drawings reconciliation
+
+Technical Office uses existing `drawing_requests` and `drawing_revisions`. Migration 011 extends those tables with `project_id`, 2D/3D `drawing_kind`, review fields, and revision counters. Historical CRM rows (`pending` / `in_review` / `issued`, lead-scoped) are preserved. A second `project_drawings` family is not created.
+
+Linked unit / drawing / requirement / BOQ / file rows are checked against the parent project (customer for units; `project_id` for drawings), not FK existence alone.
 
 ## Implemented
 
-- Six tabs with real Express APIs, forms, validation, and authorization.
-- Workspaces over existing projects; CRM initialize-project reuse.
-- Surveys, drawings (2D/3D), rooms/requirements, BOQ versioning and technical handoff.
-- Independent cache families; production remote sync still off.
-- Persistent file store config (not Supabase Storage).
-- Additive migration 011 prepared, not applied to production, not required at API startup.
-- Workspace / engineer / product / UoM selectors load authorized database records (no typed-in project ids).
-- Mutations publish committed `projectId` (workspace uid) so scoped SSE can prove eligibility without a follow-up lookup.
+- Six tabs with real APIs, validation, locking on survey/drawing/BOQ mutations, BOQ clone of approved history, survey attachments, requirement edits.
+- CRM handoff `requestSurvey` / `requestDrawing` creates work or fails; it does not ignore the flag.
+- Quantity math is independent of money scale (`numeric(18,4)`).
+- Hostinger preview cannot write Technical Office data when the runtime URL is the production project.
+- TechShell commits list/detail state only when generation + sync epoch + cache identity still match. Dirty drawers skip sync reload. Language is not a load dependency. Mutation echo is not followed by a second manual refresh.
+- Effective upload limit is `min(DYAR_FILE_MAX_BYTES, DYAR_FILE_INFRA_MAX_BYTES)`. Unknown bytes are `application/octet-stream` (declared MIME is not trusted). Missing files 404. Failed DB transactions unlink the just-written object.
 
-## Not done / blocked
+## Not done / blocked (owner)
 
-- Applying 011 to production or the Phase 3.9 shared database.
-- Hostinger `DYAR_FILE_STORAGE_DIR` provisioning.
-- Isolated-DB browser workflow and 5-minute idle GET measurement (NOT VERIFIED until an isolated database is authorized).
-- Native CAD/3ds preview and AI estimation (out of scope).
-- Cross-account live TO updates after a later main rebase if 3.9 changes continue (base already contains PR #9).
+- Local PostgreSQL is not installed; isolated `dyar_isolated_test` migrate/tests and browser/idle/SSE acceptance are **NOT VERIFIED**.
+- Do not apply 011 to production.
+- Hostinger persistent directory is documented only; this PR does not change Hostinger.
+- Native CAD preview and AI estimation remain out of scope.

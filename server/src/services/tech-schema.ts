@@ -6,8 +6,8 @@ let ready: Promise<boolean> | null = null;
 export async function assertTechnicalOfficeSchema(): Promise<void> {
   if (!ready) {
     ready = query<{ ok: string }>(
-      `select 1::text as ok from information_schema.tables
-        where table_schema = 'public' and table_name = 'project_drawings'`
+      `select 1::text as ok from information_schema.columns
+        where table_schema = 'public' and table_name = 'drawing_requests' and column_name = 'project_id'`
     ).then((result) => (result.rowCount ?? 0) > 0);
   }
   const ok = await ready;

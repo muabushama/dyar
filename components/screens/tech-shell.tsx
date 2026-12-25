@@ -21,13 +21,14 @@ import {
 } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { isAccessDenied } from '@/lib/dyar-api';
-import { peekQueryCache } from '@/lib/query-cache';
+import { peekQueryCache, queryCacheIdentity } from '@/lib/query-cache';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   addTechRequirement,
   approveTechBoq,
   approveTechSurvey,
   cancelTechSurvey,
+  cloneTechBoq,
   completeTechSurvey,
   createTechBoq,
   createTechDrawing,
@@ -52,6 +53,7 @@ import {
   reviewTechDrawing,
   submitTechBoq,
   uploadDrawingRevision,
+  uploadSurveyDocument,
   upsertTechBoqLine,
   upsertTechRoom,
 } from '@/lib/tech-api';
@@ -122,36 +124,92 @@ export function TechShell() {
         return;
       }
       const epoch = getSyncEpoch();
+      const identity = queryCacheIdentity();
       const n = ++gen.current;
       setError(null);
       const init = fresh ? { skipCache: true } : {};
+      const stillCurrent = () => n === gen.current && epoch === getSyncEpoch() && identity === queryCacheIdentity();
       try {
-        if (tab === 'overview') setOverview(await getTechOverview(init));
-        if (tab === 'workspaces' && !location.recordId) setWorkspaces((await listTechWorkspaces({}, init)).items);
-        if (tab === 'workspaces' && location.recordId) setDetail(await getTechWorkspace(location.recordId, init));
-        if (tab === 'surveys' && !location.recordId) setSurveys((await listTechSurveys({}, init)).items);
-        if (tab === 'surveys' && location.recordId) setDetail(await getTechSurvey(location.recordId, init));
-        if (tab === 'drawings' && !location.recordId) setDrawings((await listTechDrawings({}, init)).items);
-        if (tab === 'drawings' && location.recordId) setDetail(await getTechDrawing(location.recordId, init));
-        if (tab === 'requirements' && !location.recordId) setRooms((await listTechRooms({}, init)).items);
-        if (tab === 'requirements' && location.recordId) setDetail(await getTechRoom(location.recordId, init));
-        if (tab === 'boq' && !location.recordId) setBoqs((await listTechBoqs({}, init)).items);
-        if (tab === 'boq' && location.recordId) setDetail(await getTechBoq(location.recordId, init));
+        if (tab === 'overview') {
+          const data = await getTechOverview(init);
+          if (!stillCurrent()) return;
+          setOverview(data);
+        }
+        if (tab === 'workspaces' && !location.recordId) {
+          const data = await listTechWorkspaces({}, init);
+          if (!stillCurrent()) return;
+          setWorkspaces(data.items);
+        }
+        if (tab === 'workspaces' && location.recordId) {
+          const data = await getTechWorkspace(location.recordId, init);
+          if (!stillCurrent()) return;
+          setDetail(data);
+        }
+        if (tab === 'surveys' && !location.recordId) {
+          const data = await listTechSurveys({}, init);
+          if (!stillCurrent()) return;
+          setSurveys(data.items);
+        }
+        if (tab === 'surveys' && location.recordId) {
+          const data = await getTechSurvey(location.recordId, init);
+          if (!stillCurrent()) return;
+          setDetail(data);
+        }
+        if (tab === 'drawings' && !location.recordId) {
+          const data = await listTechDrawings({}, init);
+          if (!stillCurrent()) return;
+          setDrawings(data.items);
+        }
+        if (tab === 'drawings' && location.recordId) {
+          const data = await getTechDrawing(location.recordId, init);
+          if (!stillCurrent()) return;
+          setDetail(data);
+        }
+        if (tab === 'requirements' && !location.recordId) {
+          const data = await listTechRooms({}, init);
+          if (!stillCurrent()) return;
+          setRooms(data.items);
+        }
+        if (tab === 'requirements' && location.recordId) {
+          const data = await getTechRoom(location.recordId, init);
+          if (!stillCurrent()) return;
+          setDetail(data);
+        }
+        if (tab === 'boq' && !location.recordId) {
+          const data = await listTechBoqs({}, init);
+          if (!stillCurrent()) return;
+          setBoqs(data.items);
+        }
+        if (tab === 'boq' && location.recordId) {
+          const data = await getTechBoq(location.recordId, init);
+          if (!stillCurrent()) return;
+          setDetail(data);
+        }
       } catch (err) {
-        if (n !== gen.current || epoch !== getSyncEpoch()) return;
+        if (!stillCurrent()) return;
         if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
         else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
       } finally {
-        if (n === gen.current && epoch === getSyncEpoch()) setLoading(false);
+        if (stillCurrent()) setLoading(false);
       }
     },
-    [can, location.recordId, tab, t]
+    [can, location.recordId, tab]
   );
 
   useEffect(() => later(() => void loadList()), [loadList]);
 
+  const [visible, setVisible] = useState(() => (typeof document === 'undefined' ? true : document.visibilityState !== 'hidden'));
+  useEffect(() => {
+    const onVis = () => setVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  const formDirty = Boolean(drawer) && !busy;
+
   useResourceSync([family], {
-    visible: true,
+    visible,
+    dirty: formDirty,
     onInvalidate: ({ fresh }) => {
       void loadList(fresh);
     },
@@ -165,7 +223,6 @@ export function TechShell() {
       showToast(ok);
       setDrawer(null);
       setForm({});
-      await loadList(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('فشلت العملية', 'Action failed'));
     } finally {
@@ -373,6 +430,17 @@ export function TechShell() {
             ) : null}
             {can('surveys.complete') && detail.status === 'scheduled' ? (
               <Button type="button" onClick={() => setDrawer('complete')}>{t('إكمال المعاينة', 'Complete survey')}</Button>
+            ) : null}
+            {can('surveys.complete') ? (
+              <input
+                type="file"
+                disabled={busy}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  void run(() => uploadSurveyDocument(String(detail.id), file), t('تم إرفاق الملف', 'Attachment saved'));
+                }}
+              />
             ) : null}
             {can('surveys.schedule') && detail.status !== 'completed' ? (
               <Button type="button" disabled={busy} onClick={() => void run(() => cancelTechSurvey(String(detail.id)), t('أُلغيت', 'Cancelled'))}>
@@ -594,6 +662,9 @@ export function TechShell() {
             ) : null}
             {can('boq.approve') && boq.status === 'in_review' ? (
               <Button type="button" disabled={busy} onClick={() => void run(() => approveTechBoq(String(boq.id)), t('اعتمدت', 'Approved'))}>{t('اعتماد فني', 'Technical approval')}</Button>
+            ) : null}
+            {can('boq.update') ? (
+              <Button type="button" disabled={busy} onClick={() => void run(() => cloneTechBoq(String(boq.id)), t('نُسخت نسخة جديدة', 'Cloned to a new draft'))}>{t('نسخ نسخة جديدة', 'Clone new draft')}</Button>
             ) : null}
             {can('boq.approve') && boq.status === 'approved' ? (
               <Button type="button" disabled={busy} onClick={() => void run(() => handoffTechBoq(String(boq.id)), t('سُلمت للتسعير', 'Handed off'))}>{t('تسليم للتسعير', 'Handoff for quotation')}</Button>

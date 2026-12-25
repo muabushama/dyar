@@ -8,6 +8,7 @@ import {
   ISOLATED_TEST_FLAG,
   ISOLATED_TEST_URL_ENV,
   assertIsolatedLiveIdentity,
+  assertIsolatedMigrateUrl,
   assertIsolatedTestDatabaseAuthorized,
   assertIsolatedTestDatabaseUrl,
 } from './isolated-test-database.ts';
@@ -61,6 +62,17 @@ async function main() {
   assert.throws(
     () => assertIsolatedTestDatabaseUrl(`postgresql://postgres:x@127.0.0.1:5432/${ISOLATED_TEST_DATABASE_NAME}`),
     /dyar_runtime/
+  );
+  assert.equal(
+    assertIsolatedMigrateUrl(`postgresql://postgres:x@127.0.0.1:5432/${ISOLATED_TEST_DATABASE_NAME}`).user,
+    'postgres'
+  );
+  assert.throws(
+    () =>
+      assertIsolatedMigrateUrl(
+        `postgresql://postgres.${AUTHORIZED_PROJECT_REF}:x@aws-1-eu-west-1.pooler.supabase.com:5432/postgres`
+      ),
+    /production|Supabase|loopback/
   );
 
   assert.throws(() => assertIsolatedTestDatabaseAuthorized(env({})), /DYAR_ISOLATED_TEST_DATABASE=1/);

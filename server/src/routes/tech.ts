@@ -3,8 +3,19 @@ import { z } from 'zod';
 import { asyncRoute } from '../middleware/auth.js';
 import * as tech from '../services/tech.js';
 import { listAssignees } from '../services/crm-leads.js';
+import { assertTechMutationsAllowed } from '../preview-guard.js';
 
 export const techRouter = Router();
+
+techRouter.use((req, _res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  try {
+    assertTechMutationsAllowed();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 function q(req: Request): Record<string, unknown> {
   return { ...req.query, ...req.body } as Record<string, unknown>;
@@ -40,6 +51,11 @@ techRouter.post(
         managerUserId: z.string().uuid(),
         notes: z.string().optional(),
         requestSurvey: z.boolean().optional(),
+        engineerUserId: z.string().uuid().optional(),
+        scheduledAt: z.string().optional(),
+        requestDrawing: z.boolean().optional(),
+        drawingTitle: z.string().optional(),
+        drawingKind: z.enum(['2d', '3d']).optional(),
       })
       .parse(req.body);
     res.status(201).json(await tech.requestTechnicalWork(body));
@@ -122,6 +138,29 @@ techRouter.post(
   '/surveys/:id/cancel',
   asyncRoute(async (req, res) => {
     res.json(await tech.cancelSurvey(String(req.params.id)));
+  })
+);
+
+techRouter.patch(
+  '/requirements/items/:id',
+  asyncRoute(async (req, res) => {
+    const body = z
+      .object({
+        description: z.string().optional(),
+        quantity: z.string().optional(),
+        uomId: z.string().uuid().optional(),
+        notes: z.string().optional(),
+        status: z.string().optional(),
+      })
+      .parse(req.body);
+    res.json(await tech.updateRequirement(String(req.params.id), body));
+  })
+);
+
+techRouter.post(
+  '/boq/:id/clone',
+  asyncRoute(async (req, res) => {
+    res.status(201).json(await tech.cloneBoq(String(req.params.id)));
   })
 );
 

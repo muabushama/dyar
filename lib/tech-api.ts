@@ -95,6 +95,25 @@ export function addTechRequirement(body: Record<string, unknown>) {
   return dyarRequest('/api/tech/requirements', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateTechRequirement(id: string, body: Record<string, unknown>) {
+  return dyarRequest(`/api/tech/requirements/items/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function cloneTechBoq(id: string) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(id)}/clone`, { method: 'POST', body: '{}' });
+}
+
+export async function uploadSurveyDocument(id: string, file: File) {
+  return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}/documents`, {
+    method: 'POST',
+    headers: {
+      'x-dyar-filename': file.name,
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+}
+
 export function listTechBoqs(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
   return fetchPage<Record<string, unknown>>('/api/tech/boq', params, init);
 }
