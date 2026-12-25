@@ -3,7 +3,9 @@ import { loadAuthUser } from '../auth/session.js';
 import { filterChangeForUser } from './families.js';
 import { subscribeSyncChange } from './bus.js';
 
-const AUTH_REFRESH_MS = 20_000;
+/** One session revalidation per connection per minute, jittered to avoid a thundering herd. */
+export const AUTH_REFRESH_MS = 60_000;
+const AUTH_REFRESH_JITTER_MS = 15_000;
 const HEARTBEAT_MS = 15_000;
 
 export const SSE_HEADERS: Record<string, string> = {
@@ -34,9 +36,6 @@ export function startSseSession(
     if (filtered.families.length) {
       send(formatSse('change', { families: filtered.families, revision: change.revision, mutationId: change.revision }));
     }
-    if (filtered.catchup) {
-      send(formatSse('refresh', { visibleOnly: true, mutationId: change.revision }));
-    }
   });
 
   const heartbeat = setInterval(() => {
@@ -64,7 +63,7 @@ export function startSseSession(
         close();
       }
     })();
-  }, AUTH_REFRESH_MS);
+  }, AUTH_REFRESH_MS + Math.floor(Math.random() * AUTH_REFRESH_JITTER_MS));
 
   function cleanup(): void {
     if (closed) return;

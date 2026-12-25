@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { subscribeQueryCache } from '@/lib/query-cache';
 import { isHeavyFamily, subscribeSyncApply } from './coordinator';
+import { registerVisibleFamilies } from './visible-families';
 
 export function decideSyncInvalidate(input: { dirty?: boolean; visible: boolean }): 'conflict' | 'defer' | 'reload' {
   if (input.dirty) return 'conflict';
@@ -28,6 +29,11 @@ export function useResourceSync(
   useEffect(() => {
     familiesRef.current = families;
   }, [families]);
+
+  useEffect(() => {
+    if (!visible) return;
+    return registerVisibleFamilies(familiesRef.current);
+  }, [visible, families]);
 
   useEffect(() => {
     const matches = (family: string) =>

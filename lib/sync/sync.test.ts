@@ -27,6 +27,7 @@ import {
   lastLocalBroadcastForTests,
   markLocalMutation,
   queueCatchupForTests,
+  requestVisibleReconcile,
   runReconnectCatchupForTests,
   setSyncAuthHandler,
   setSyncCatchupPolicy,
@@ -36,6 +37,8 @@ import {
   subscribeSyncApply,
   type SyncApplyEvent,
 } from './coordinator.ts';
+import { registerVisibleFamilies } from './visible-families.ts';
+import { openStatusAwareSse } from './sse-fetch.ts';
 import { bumpSyncEpoch } from './session-epoch.ts';
 import { hrefForCrmTab, hrefForModule, hrefForProject, parseAppLocation } from '../nav/routes.ts';
 
@@ -207,6 +210,42 @@ async function main() {
     'empty conservative revision must not refetch all business data'
   );
   stopCatchupWatch();
+  stopSyncCoordinator();
+
+  let terminal: string | null = null;
+  const abort204 = new AbortController();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+  openStatusAwareSse(
+    'http://localhost/api/sync/events',
+    {
+      onHello: () => undefined,
+      onEvent: () => undefined,
+      onTerminal: (kind) => {
+        terminal = kind;
+      },
+      onDisconnect: () => undefined,
+    },
+    abort204.signal
+  );
+  await delay(50);
+  globalThis.fetch = prevFetch;
+  abort204.abort();
+  assert.equal(terminal, 'disabled', 'HTTP 204 must be visible to the client; EventSource cannot provide this');
+
+  resetQueryCacheForTests();
+  const unreg = registerVisibleFamilies(['/api/crm/customers']);
+  const recon: SyncApplyEvent[] = [];
+  const stopRecon = subscribeSyncApply((event) => recon.push(event));
+  startSyncCoordinator('gap-user');
+  requestVisibleReconcile();
+  await delay(80);
+  assert.ok(
+    recon.some((event) => event.source === 'catchup' && event.families.includes('/api/crm/customers')),
+    'after a gap, only currently visible families reconcile once'
+  );
+  stopRecon();
+  unreg();
   stopSyncCoordinator();
 
   resetQueryCacheForTests();

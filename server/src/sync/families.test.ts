@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { filterChangeForUser, familiesFromPath, userMayReceiveFamily } from './families.ts';
+import { filterChangeForUser, familiesFromPath, resourceIdFromPath, userMayReceiveFamily } from './families.ts';
 import type { AuthUser } from '../auth/types.ts';
+import { AUTH_REFRESH_MS } from './sse.ts';
 
 function user(partial: Partial<AuthUser> & Pick<AuthUser, 'effectivePermissions' | 'scopes' | 'isRoot'>): AuthUser {
   return {
@@ -24,8 +25,9 @@ function user(partial: Partial<AuthUser> & Pick<AuthUser, 'effectivePermissions'
 }
 
 async function main() {
+  assert.ok(AUTH_REFRESH_MS >= 60_000, 'session probe must not run more than once per minute per connection');
   assert.ok(familiesFromPath('/api/crm/customers').includes('/api/crm/leads'));
-  assert.ok(familiesFromPath('/api/approvals/1/decide').includes('/api/state'));
+  assert.equal(resourceIdFromPath('/api/projects/11111111-1111-4111-8111-111111111111'), '11111111-1111-4111-8111-111111111111');
   const scoped = user({
     isRoot: false,
     effectivePermissions: ['customers.read'],
@@ -36,13 +38,22 @@ async function main() {
     effectivePermissions: ['customers.read'],
     scopes: [{ id: '1', scopeType: 'all_resources', resourceId: null }],
   });
-  const leaked = filterChangeForUser(scoped, {
+  const withheld = filterChangeForUser(scoped, {
     families: ['/api/crm/customers'],
     revision: 'x',
     visibility: 'all',
   });
-  assert.deepEqual(leaked.families, []);
-  assert.equal(leaked.catchup, true);
+  assert.deepEqual(withheld.families, []);
+  assert.equal(withheld.catchup, false, 'must not hint catch-up when eligibility cannot be proven');
+
+  const assigned = filterChangeForUser(scoped, {
+    families: ['/api/crm/customers'],
+    revision: 'x',
+    visibility: 'restricted',
+    assigneeUserId: scoped.id,
+  });
+  assert.ok(assigned.families.includes('/api/crm/customers'));
+
   const allowed = filterChangeForUser(all, {
     families: ['/api/crm/customers'],
     revision: 'x',
@@ -55,13 +66,20 @@ async function main() {
     effectivePermissions: ['projects.read', 'customers.read'],
     scopes: [{ id: '1', scopeType: 'selected_projects', resourceId: 'p1' }],
   });
-  const projectEvent = filterChangeForUser(projectScoped, {
+  const projectWithheld = filterChangeForUser(projectScoped, {
     families: ['/api/projects'],
     revision: 'y',
     visibility: 'all',
   });
-  assert.deepEqual(projectEvent.families, []);
-  assert.equal(projectEvent.catchup, true);
+  assert.deepEqual(projectWithheld.families, []);
+  assert.equal(projectWithheld.catchup, false);
+  const projectAllowed = filterChangeForUser(projectScoped, {
+    families: ['/api/projects'],
+    revision: 'y',
+    visibility: 'all',
+    projectId: 'p1',
+  });
+  assert.ok(projectAllowed.families.includes('/api/projects'));
   const finance = user({
     isRoot: false,
     effectivePermissions: ['advertising.read'],

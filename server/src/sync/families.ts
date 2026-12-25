@@ -1,5 +1,5 @@
 import type { AuthUser } from '../auth/types.js';
-import { hasAllResources } from '../auth/authorize.js';
+import { hasAllResources, selectedIds } from '../auth/authorize.js';
 import { resolveCrmAccess } from '../auth/crm-access.js';
 
 export type SyncChange = {
@@ -7,15 +7,24 @@ export type SyncChange = {
   revision: string;
   visibility: 'all' | 'restricted';
   assigneeUserId?: string | null;
+  resourceId?: string | null;
+  projectId?: string | null;
 };
 
 export type FilteredSync = { families: string[]; catchup: boolean };
+
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 
 export function cacheFamily(path: string): string {
   const segs = path.split('?')[0].split('/').filter(Boolean);
   if (segs[0] === 'api' && segs[1] === 'crm' && segs[2]) return `/api/crm/${segs[2]}`;
   if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
   return path.split('?')[0];
+}
+
+export function resourceIdFromPath(path: string): string | null {
+  const match = path.split('?')[0].match(UUID_RE);
+  return match ? match[0] : null;
 }
 
 export function familiesFromPath(path: string): string[] {
@@ -63,7 +72,8 @@ export function permissionForFamily(family: string): string | null {
 }
 
 export function userMayReceiveFamily(user: AuthUser, family: string): boolean {
-  if (family === '/api/auth' || family === '/api/state') return true;
+  if (family === '/api/auth') return Boolean(user.isRoot || user.effectivePermissions.includes('users.read'));
+  if (family === '/api/state') return Boolean(user.isRoot || user.effectivePermissions.includes('projects.read'));
   const permission = permissionForFamily(family);
   if (!permission) return false;
   if (!user.isRoot && !user.effectivePermissions.includes(permission)) return false;
@@ -77,34 +87,37 @@ export function userMayReceiveFamily(user: AuthUser, family: string): boolean {
   return true;
 }
 
+/**
+ * Family permission is not enough. Resource-scoped users only receive an event
+ * when this process can prove the mutated resource is in their scope without a
+ * follow-up lookup. Otherwise the event is withheld (no catch-up hint).
+ */
+export function resourceScopeAllows(user: AuthUser, family: string, change: SyncChange): boolean {
+  if (hasAllResources(user) || user.isRoot) return true;
+  if (family === '/api/admin' || family === '/api/auth') return true;
+  if (family.startsWith('/api/crm')) {
+    const access = resolveCrmAccess(user);
+    if (access.kind === 'all') return true;
+    if (access.kind === 'none') return false;
+    if (change.assigneeUserId && access.assignedUserIds.includes(change.assigneeUserId)) return true;
+    return false;
+  }
+  if (family === '/api/projects' || family === '/api/state') {
+    const projectId = change.projectId || (family === '/api/projects' ? change.resourceId : null);
+    const selected = selectedIds(user, 'selected_projects');
+    const usesSelected = user.scopes.some((scope) => scope.scopeType === 'selected_projects');
+    if (usesSelected && projectId && selected.includes(projectId)) return true;
+    return false;
+  }
+  return false;
+}
+
 export function filterChangeForUser(user: AuthUser, change: SyncChange): FilteredSync {
-  const access = resolveCrmAccess(user);
   const families: string[] = [];
-  let catchup = false;
   for (const family of change.families) {
     if (!userMayReceiveFamily(user, family)) continue;
-    if (family.startsWith('/api/crm')) {
-      if (access.kind === 'all') {
-        families.push(family);
-        continue;
-      }
-      if (
-        change.visibility === 'restricted' &&
-        change.assigneeUserId &&
-        access.kind === 'filter' &&
-        access.assignedUserIds.includes(change.assigneeUserId)
-      ) {
-        families.push(family);
-        continue;
-      }
-      catchup = true;
-      continue;
-    }
-    if (family === '/api/projects' && !hasAllResources(user)) {
-      catchup = true;
-      continue;
-    }
+    if (!resourceScopeAllows(user, family, change)) continue;
     families.push(family);
   }
-  return { families, catchup };
+  return { families, catchup: false };
 }
