@@ -26,6 +26,16 @@ async function main() {
   assert.equal(ttlMsFor('/api/crm/analytics'), 120_000);
   assert.equal(cacheFamily('/api/crm/leads/abc/archive'), '/api/crm/leads');
   assert.equal(cacheFamily('/api/projects?limit=25'), '/api/projects');
+  assert.equal(cacheFamily('/api/tech/overview'), '/api/tech/overview');
+  assert.equal(cacheFamily('/api/tech/surveys/abc'), '/api/tech/surveys');
+  assert.equal(cacheFamily('/api/tech/drawings?x=1'), '/api/tech/drawings');
+  assert.equal(cacheFamily('/api/tech/requirements'), '/api/tech/requirements');
+  assert.equal(cacheFamily('/api/tech/workspaces/111'), '/api/tech/workspaces');
+  assert.equal(cacheFamily('/api/tech/boq/abc/lines'), '/api/tech/boq');
+  assert.equal(cacheFamily('/api/tech/files/abc'), '/api/tech/files');
+  assert.notEqual(cacheFamily('/api/tech/surveys'), cacheFamily('/api/tech/boq'));
+  assert.notEqual(cacheFamily('/api/tech/overview'), '/api/tech');
+  assert.equal(ttlMsFor('/api/tech/engineers'), 5 * 60_000);
 
   for (const moduleId of OWN_API_MODULES) {
     assert.equal(moduleNeedsErpState(moduleId), false, `${moduleId} must not require GET /api/state`);

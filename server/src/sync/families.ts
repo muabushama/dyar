@@ -18,6 +18,7 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 export function cacheFamily(path: string): string {
   const segs = path.split('?')[0].split('/').filter(Boolean);
   if (segs[0] === 'api' && segs[1] === 'crm' && segs[2]) return `/api/crm/${segs[2]}`;
+  if (segs[0] === 'api' && segs[1] === 'tech' && segs[2]) return `/api/tech/${segs[2]}`;
   if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
   return path.split('?')[0];
 }
@@ -36,6 +37,10 @@ export function familiesFromPath(path: string): string[] {
     if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
       extra.push('/api/crm/customers');
     }
+  }
+  if (path.startsWith('/api/tech/')) {
+    extra.push('/api/tech/overview');
+    if (!path.startsWith('/api/tech/workspaces')) extra.push('/api/tech/workspaces');
   }
   if (path.startsWith('/api/projects')) extra.push('/api/crm/leads', '/api/crm/overview', '/api/state');
   if (path.startsWith('/api/admin')) extra.push('/api/auth');
@@ -65,6 +70,16 @@ const READ_PERMISSION: Record<string, string> = {
   '/api/crm/analytics': 'crm.analytics.read',
   '/api/projects': 'projects.read',
   '/api/admin': 'users.read',
+  '/api/tech/overview': 'technical_office.read',
+  '/api/tech/workspaces': 'technical_office.read',
+  '/api/tech/surveys': 'technical_office.read',
+  '/api/tech/drawings': 'technical_office.read',
+  '/api/tech/requirements': 'technical_office.read',
+  '/api/tech/boq': 'technical_office.read',
+  '/api/tech/engineers': 'technical_office.read',
+  '/api/tech/products': 'technical_office.read',
+  '/api/tech/uom': 'technical_office.read',
+  '/api/tech/files': 'files.read',
 };
 
 export function permissionForFamily(family: string): string | null {
@@ -100,6 +115,14 @@ export function resourceScopeAllows(user: AuthUser, family: string, change: Sync
     if (access.kind === 'all') return true;
     if (access.kind === 'none') return false;
     if (change.assigneeUserId && access.assignedUserIds.includes(change.assigneeUserId)) return true;
+    return false;
+  }
+  if (family.startsWith('/api/tech/')) {
+    if (change.assigneeUserId && change.assigneeUserId === user.id) return true;
+    const projectId = change.projectId;
+    const selected = selectedIds(user, 'selected_projects');
+    const usesSelected = user.scopes.some((scope) => scope.scopeType === 'selected_projects');
+    if (usesSelected && projectId && selected.includes(projectId)) return true;
     return false;
   }
   if (family === '/api/projects' || family === '/api/state') {

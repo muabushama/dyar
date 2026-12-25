@@ -139,7 +139,8 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ],
   tech_mgr: [
     'overview.read', 'erp.state.read', 'technical_office.read', 'technical_office.manage',
-    'drawings.upload', 'drawings.review', 'projects.read', 'tasks.update',
+    'drawings.upload', 'drawings.review', 'drawings.approve', 'projects.read', 'tasks.update',
+    'surveys.schedule', 'surveys.approve', 'surveys.complete', 'boq.update', 'boq.approve', 'files.read',
   ],
   qc_mgr: [
     'overview.read', 'erp.state.read', 'quality_control.inspect', 'quality_control.approve',
@@ -321,12 +322,17 @@ export async function runMigrations(): Promise<{ applied: string[]; skipped: str
   return { applied, skipped };
 }
 
-const isDirect = process.argv[1] && path.resolve(process.argv[1]).includes('migrate');
+const isDirect = Boolean(
+  process.argv[1] && /(^|[\\/])migrate\.(ts|js)$/.test(path.resolve(process.argv[1]))
+);
 
 async function ensureRuntimeRole(): Promise<void> {
-  await query(`revoke create on schema public from dyar_api`);
-  await query(`revoke create on schema public from dyar_runtime`);
+  await query(`revoke create on schema public from dyar_api`).catch(() => undefined);
+  await query(`revoke create on schema public from dyar_runtime`).catch(() => undefined);
   await query(`revoke create on schema public from public`);
+  if (process.env.DYAR_ISOLATED_TEST_DATABASE === '1') {
+    return;
+  }
   if (config.databaseRuntimeUrl && config.runtimePassword) {
     reloadEnv();
     return;

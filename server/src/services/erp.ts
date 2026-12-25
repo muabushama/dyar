@@ -389,8 +389,11 @@ export async function addLead(lead: Omit<Lead, 'id' | 'followUps'>): Promise<Dya
 
 export async function sendDrawingRequest(leadCode: string, types: string[]): Promise<DyarErpState> {
   await withTransaction(async (client) => {
-    const lead = await client.query<LeadRow>(
-      'select * from public.leads where code = $1',
+    const lead = await client.query<
+      LeadRow & { preliminary_project_id: string | null; converted_project_id: string | null }
+    >(
+      `select *, preliminary_project_id::text as preliminary_project_id, converted_project_id::text as converted_project_id
+       from public.leads where code = $1 or id::text = $1`,
       [leadCode]
     );
     const row = lead.rows[0];
@@ -398,11 +401,23 @@ export async function sendDrawingRequest(leadCode: string, types: string[]): Pro
       throw notFound('Lead', leadCode);
     }
     const code = await nextCode(client, 'drawing_requests');
+    const title = (types || []).filter(Boolean).join(', ') || 'Drawing request';
     await client.query(
       `insert into public.drawing_requests (
-        code, lead_id, ar_client, en_client, ar_loc, en_loc, types, requested_at, status
-      ) values ($1,$2,$3,$4,$5,$6,$7,$8,'pending')`,
-      [code, row.id, row.ar_name, row.en_name, row.ar_loc, row.en_loc, types, todayISO()]
+        code, lead_id, project_id, title, drawing_kind, ar_client, en_client, ar_loc, en_loc, types, requested_at, status
+      ) values ($1,$2,$3::bigint,$4,'2d',$5,$6,$7,$8,$9,$10,'pending')`,
+      [
+        code,
+        row.id,
+        row.preliminary_project_id || row.converted_project_id || null,
+        title,
+        row.ar_name,
+        row.en_name,
+        row.ar_loc,
+        row.en_loc,
+        types,
+        todayISO(),
+      ]
     );
     if (row.status === 'visit') {
       await client.query(`update public.leads set status = 'drawings' where id = $1`, [row.id]);

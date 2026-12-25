@@ -37,6 +37,8 @@ const LOOKUP_PATHS = new Set([
   '/api/admin/permissions',
   '/api/admin/roles',
   '/api/admin/departments',
+  '/api/tech/engineers',
+  '/api/tech/uom',
 ]);
 
 export function setQueryCacheIdentity(identity: string | null): void {
@@ -73,6 +75,7 @@ export function shouldCacheGet(path: string): boolean {
 export function cacheFamily(path: string): string {
   const segs = path.split('?')[0].split('/').filter(Boolean);
   if (segs[0] === 'api' && segs[1] === 'crm' && segs[2]) return `/api/crm/${segs[2]}`;
+  if (segs[0] === 'api' && segs[1] === 'tech' && segs[2]) return `/api/tech/${segs[2]}`;
   if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
   return path.split('?')[0];
 }

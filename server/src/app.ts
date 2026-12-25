@@ -10,8 +10,14 @@ import { authRouter } from './routes/auth.js';
 import { crmRouter } from './routes/crm.js';
 import { erpRouter } from './routes/erp.js';
 import { syncRouter } from './routes/sync.js';
+import { techRouter } from './routes/tech.js';
+import * as tech from './services/tech.js';
+import { asyncRoute } from './middleware/auth.js';
 import { publishFromHttpPath } from './sync/bus.js';
 import { bindRequestSyncContext } from './sync/context.js';
+import { assertTechMutationsAllowed } from './preview-guard.js';
+import { effectiveUploadBytes } from './files/storage.js';
+import { clearSessionCookie } from './auth/session.js';
 
 export function createApp() {
   const app = express();
@@ -21,10 +27,19 @@ export function createApp() {
     cors({
       origin: config.corsOrigin.split(',').map((value) => value.trim()),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id', 'x-dyar-filename'],
     })
   );
-  app.use(express.json({ limit: '10mb' }));
+  app.use((req, res, next) => {
+    if (
+      req.method === 'POST' &&
+      (/^\/api\/tech\/drawings\/[^/]+\/revisions$/.test(req.path) ||
+        /^\/api\/tech\/surveys\/[^/]+\/documents$/.test(req.path))
+    ) {
+      return next();
+    }
+    return express.json({ limit: '10mb' })(req, res, next);
+  });
   app.use(attachRequestId);
   app.use((req, res, next) => {
     bindRequestSyncContext();
@@ -55,9 +70,80 @@ export function createApp() {
   });
 
   app.use(requireCsrf);
+  app.post(
+    '/api/tech/drawings/:id/revisions',
+    requireSession,
+    (req, res, next) => {
+      try {
+        assertTechMutationsAllowed();
+        next();
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({
+      type: '*/*',
+      limit: (() => {
+        try {
+          return effectiveUploadBytes();
+        } catch {
+          return 1024 * 1024;
+        }
+      })(),
+    }),
+    asyncRoute(async (req, res) => {
+      const filename = String(req.header('x-dyar-filename') || 'drawing.bin');
+      const mime = String(req.header('content-type') || 'application/octet-stream');
+      const notes = typeof req.query.notes === 'string' ? req.query.notes : undefined;
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+      res.status(201).json(
+        await tech.addDrawingRevision(String(req.params.id), {
+          originalName: filename,
+          declaredMime: mime,
+          body,
+          notes,
+        })
+      );
+    })
+  );
+  app.post(
+    '/api/tech/surveys/:id/documents',
+    requireSession,
+    (req, res, next) => {
+      try {
+        assertTechMutationsAllowed();
+        next();
+      } catch (error) {
+        next(error);
+      }
+    },
+    express.raw({
+      type: '*/*',
+      limit: (() => {
+        try {
+          return effectiveUploadBytes();
+        } catch {
+          return 1024 * 1024;
+        }
+      })(),
+    }),
+    asyncRoute(async (req, res) => {
+      const filename = String(req.header('x-dyar-filename') || 'survey.bin');
+      const mime = String(req.header('content-type') || 'application/octet-stream');
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+      res.status(201).json(
+        await tech.addSurveyDocument(String(req.params.id), {
+          originalName: filename,
+          declaredMime: mime,
+          body,
+        })
+      );
+    })
+  );
   app.use('/api/auth', authRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api/crm', requireSession, crmRouter);
+  app.use('/api/tech', requireSession, techRouter);
   app.use('/api/sync', requireSession, syncRouter);
   app.use('/api', requireSession, erpRouter);
   app.use(handleAuthError);
@@ -73,6 +159,9 @@ export function createApp() {
         return;
       }
       if (err instanceof HttpError) {
+        if (err.status === 401) {
+          clearSessionCookie(res);
+        }
         res.status(err.status).json({
           error: err.message,
           code: err.code,

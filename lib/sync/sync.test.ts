@@ -60,6 +60,14 @@ async function main() {
   assert.equal(isRegisteredFamily('/api/crm/customers'), true);
   assert.equal(isRegisteredFamily('/api/unknown-module'), false);
   assert.equal(isRegisteredFamily('/api/tech'), false);
+  assert.equal(isRegisteredFamily('/api/tech/overview'), true);
+  assert.equal(isRegisteredFamily('/api/tech/surveys'), true);
+  assert.equal(isRegisteredFamily('/api/tech/drawings'), true);
+  assert.equal(isRegisteredFamily('/api/tech/requirements'), true);
+  assert.equal(isRegisteredFamily('/api/tech/workspaces'), true);
+  assert.equal(isRegisteredFamily('/api/tech/boq'), true);
+  assert.equal(RESOURCE_FAMILIES.techSurveys, '/api/tech/surveys');
+  assert.notEqual(RESOURCE_FAMILIES.techSurveys, RESOURCE_FAMILIES.techBoq);
 
   const a = syncAudienceFromUserId('user-1');
   const b = syncAudienceFromUserId('user-1');

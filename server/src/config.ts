@@ -29,6 +29,9 @@ export const config = {
   databaseRuntimeUrl: optional('DATABASE_RUNTIME_URL'),
   runtimePassword: optional('DYAR_RUNTIME_PASSWORD'),
   bootstrapAdminPassword: optional('DYAR_BOOTSTRAP_ADMIN_PASSWORD'),
+  fileStorageDir: optional('DYAR_FILE_STORAGE_DIR'),
+  fileMaxBytes: optional('DYAR_FILE_MAX_BYTES'),
+  fileInfraMaxBytes: optional('DYAR_FILE_INFRA_MAX_BYTES'),
 };
 
 export function reloadEnv(): void {
@@ -37,4 +40,7 @@ export function reloadEnv(): void {
   config.databaseRuntimeUrl = process.env.DATABASE_RUNTIME_URL || '';
   config.runtimePassword = process.env.DYAR_RUNTIME_PASSWORD || '';
   config.bootstrapAdminPassword = process.env.DYAR_BOOTSTRAP_ADMIN_PASSWORD || '';
+  config.fileStorageDir = process.env.DYAR_FILE_STORAGE_DIR || '';
+  config.fileMaxBytes = process.env.DYAR_FILE_MAX_BYTES || '';
+  config.fileInfraMaxBytes = process.env.DYAR_FILE_INFRA_MAX_BYTES || '';
 }

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {
   circuitSnapshotForTests,
   classifyHttpFailure,
+  isAuthRecoveryPath,
   isCircuitOpen,
   recordRequestFailure,
   recordRequestSuccess,
   resetNetworkSafetyForTests,
   retryAfterHeaderMs,
+  shouldSuppressAuthLoop,
 } from './safety.ts';
 
 async function main() {
@@ -19,6 +21,14 @@ async function main() {
   );
   assert.equal(classifyHttpFailure(429, 'application/json', '{}'), 'rateLimit');
   assert.equal(classifyHttpFailure(503, 'application/json', '{}'), 'server');
+
+  assert.equal(isAuthRecoveryPath('/api/auth/me'), true);
+  assert.equal(isAuthRecoveryPath('/api/auth/login', 'POST'), true);
+  recordRequestFailure('/api/auth/me', 'auth');
+  assert.equal(isCircuitOpen('/api/auth/me'), false, 'session probe 401 must not open the auth circuit');
+  assert.equal(shouldSuppressAuthLoop(), false, 'session probe 401 must not suppress login');
+  recordRequestFailure('/api/auth/login', 'auth');
+  assert.equal(shouldSuppressAuthLoop(), false, 'failed login must not rewrite as session expired');
 
   recordRequestFailure('/api/crm/overview', 'forbidden');
   assert.equal(isCircuitOpen('/api/crm/overview'), true);

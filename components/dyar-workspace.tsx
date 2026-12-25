@@ -10,6 +10,7 @@ import { QualityControlScreen } from '@/components/screens/quality-control';
 import { HrEngineersScreen } from '@/components/screens/hr-engineers';
 import { MobileFieldScreen } from '@/components/screens/mobile-field';
 import { ErpModuleView } from '@/components/screens/erp-modules';
+import { TechShell } from '@/components/screens/tech-shell';
 import { SettingsScreen } from '@/components/screens/settings-screen';
 import { ReportsScreen } from '@/components/screens/reports-screen';
 import { ProjectsScreen } from '@/components/screens/projects-screen';
@@ -71,6 +72,7 @@ function ModuleOutlet() {
     }
     if (activeModule === 'overview') return <ExecutiveDashboardScreen />;
     if (activeModule === 'sales') return <CrmShell />;
+    if (activeModule === 'tech') return <TechShell />;
     if (activeModule === 'qc') return <QualityControlScreen />;
     if (activeModule === 'hr') {
       return <HrEngineersScreen initialTaskModal={openNewTaskFlag} onClearModalFlag={() => setOpenNewTaskFlag(false)} />;

@@ -25,6 +25,19 @@ export function circuitKey(path: string): string {
   return cacheFamily(path);
 }
 
+function authPath(path: string): string {
+  return path.split('?')[0];
+}
+
+/** Anonymous session probe and credential POSTs must not trip the expiry circuit. */
+export function isAuthRecoveryPath(path: string, method = 'GET'): boolean {
+  const base = authPath(path);
+  const verb = method.toUpperCase();
+  if (verb === 'GET' && base === '/api/auth/me') return true;
+  if (base === '/api/auth/login' || base === '/api/auth/forgot-password') return true;
+  return false;
+}
+
 export function isCircuitOpen(path: string, now = Date.now()): boolean {
   const item = circuits.get(circuitKey(path));
   return Boolean(item && item.openUntil > now);
@@ -44,6 +57,9 @@ export function recordRequestFailure(path: string, kind: RequestClass, retryAfte
   if (kind === 'rateLimit') hold = Math.max(hold, retryAfterMs || 5_000);
   if (kind === 'forbidden' || kind === 'hostBlock') hold = 60_000 * 15;
   if (kind === 'auth') {
+    if (isAuthRecoveryPath(path)) {
+      return 0;
+    }
     recentAuthExpiry.at = now;
     hold = 60_000;
   }

@@ -1,0 +1,42 @@
+---
+description: Execution discipline — scope, reuse, safety, reporting (not a copy of AGENTS.md)
+alwaysApply: true
+---
+
+# DYAR execution
+
+Follow `AGENTS.md` (auth, DB, modules) and `.cursor/rules/github-sync.mdc` (commit/push). Checkpoint: `docs/PROJECT_STATUS.md`. Open those files; do not paste them.
+
+## Scope
+
+- Do only the requested work. No drive-by refactors, extra files, or adjacent modules.
+- Stop when acceptance criteria are met. Continue without asking for routine approval.
+- One agent by default. Delegate only when parallel isolation clearly helps.
+
+## Before editing
+
+- Search the relevant paths first. Do not walk the whole repo unless the task is repo-wide.
+- Read git diff and the existing implementation. Do not re-run finished discovery, planning, or passing tests.
+- Reuse current architecture: Express `/api`, `dyarRequest`/query cache, sync families, theme, navigation, design tokens, tables, and permission codes.
+
+## Context
+
+- Cite canonical docs (`docs/NETWORK_AND_PERFORMANCE_POLICY.md`, `docs/SECURITY.md`, `docs/technical-office/*`) instead of copying them.
+- Stitch MCP: fetch only the screens needed; reuse prior refs.
+- When the owner asks to implement a design, approved Stitch canvases are **mandatory** implementation references (high visual fidelity). Do not treat them as optional inspiration.
+
+## Runtime
+
+- Single worktree: Next `3000`, API `4000`. Do not start extra port pairs.
+- Targeted tests while coding; full required checks before a release cut.
+- Keep terminal output short. Open full logs only to diagnose a failure.
+
+## Safety (never skip)
+
+- RBAC, resource scopes, CSRF/session, parameterized SQL, money as scaled integers, append-only audit.
+- No extra idle business GETs. Preserve centralized API, cache, and realtime kill switch.
+- Never print secrets. No production migrate, merge, or deploy without owner authorization.
+
+## Report
+
+Only: what changed, tests that ran, blockers, commit SHA, PR URL.
