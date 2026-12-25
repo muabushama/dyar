@@ -17,12 +17,12 @@
   --color-on-accent: var(--dyar-on-accent);
   --color-accent-container: var(--dyar-accent-container);
   --color-on-accent-container: var(--dyar-on-accent-container);
-  --font-display: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
-  --font-headline: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
-  --font-title: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
-  --font-body: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
-  --font-label: var(--font-ibm-plex-arabic), "IBM Plex Sans Arabic", sans-serif;
-  --font-mono: var(--font-inter), "Inter", sans-serif;
+  --font-display: var(--font-ibm-plex-arabic);
+  --font-headline: var(--font-ibm-plex-arabic);
+  --font-title: var(--font-ibm-plex-arabic);
+  --font-body: var(--font-ibm-plex-arabic);
+  --font-label: var(--font-ibm-plex-arabic);
+  --font-mono: var(--font-inter);
   --shadow-sm: var(--dyar-shadow-sm);
   --shadow-md: var(--dyar-shadow-md);
   --shadow-lg: var(--dyar-shadow-lg);
