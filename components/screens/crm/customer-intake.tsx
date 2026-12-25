@@ -35,8 +35,12 @@ import {
 import {
   followUpComplete,
   followUpStarted,
+  identifyUncertainMutation,
   intakeFinishSummary,
+  MutationReconcileError,
+  opportunityMutationFingerprint,
   saveDraftsSequentially,
+  unitMutationFingerprint,
 } from '@/lib/crm-intake-save';
 import { DyarApiError } from '@/lib/dyar-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
@@ -59,6 +63,8 @@ type UnitDraft = {
   key: string;
   id?: string;
   saved: boolean;
+  retryBlocked?: boolean;
+  reconcileCandidates?: Array<{ id: string; label: string }>;
   unitType: string;
   address: string;
   areaName: string;
@@ -71,6 +77,8 @@ type OpportunityDraft = {
   key: string;
   id?: string;
   saved: boolean;
+  retryBlocked?: boolean;
+  reconcileCandidates?: Array<{ id: string; label: string }>;
   unitKey: string;
   location: string;
   area: string;
@@ -394,18 +402,28 @@ export function CustomerIntakeDrawer({
           }),
         (saved) => setUnits(saved),
         async (draft, knownIds) => {
-          const page = await listUnits({ customerId: customer.id, limit: 50 });
-          const match = page.items.find(
-            (unit) => unit.address.trim() === draft.address.trim() && unit.unit_type === draft.unitType && !knownIds.has(unit.id)
+          const page = await listUnits({ customerId: customer.id, limit: 100 }, { skipCache: true });
+          return identifyUncertainMutation(
+            page.items,
+            knownIds,
+            (unit) => unitMutationFingerprint(unit, draft),
+            (unit) => unit.address
           );
-          return match?.id ?? null;
         }
       );
       setUnits(next);
       setErrors({});
       setStep(3);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('تعذر حفظ الوحدة', 'Unable to save unit'));
+      if (err instanceof MutationReconcileError) {
+        onToast(
+          err.kind === 'ambiguous'
+            ? t('تعذر تمييز الوحدة بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The unit could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
+            : t('تعذر التحقق من حفظ الوحدة. أعد المحاولة فقط بعد تأكيد أنها لم تُنشأ.', 'The unit save could not be verified. Retry only after confirming it was not created.')
+        );
+      } else {
+        onToast(err instanceof Error ? err.message : t('تعذر حفظ الوحدة', 'Unable to save unit'));
+      }
     } finally {
       setBusy(false);
     }
@@ -471,11 +489,24 @@ export function CustomerIntakeDrawer({
         },
         (saved) => setOpportunities(saved),
         async (draft, knownIds) => {
-          const page = await listLeads({ customerId: customer.id, limit: 50 });
-          const match = page.items.find(
-            (lead) => lead.ar_loc.trim() === draft.location.trim() && lead.customer_id === customer.id && !knownIds.has(lead.id)
+          const page = await listLeads({ customerId: customer.id, limit: 100 }, { skipCache: true });
+          const unit = units.find((item) => item.key === draft.unitKey);
+          return identifyUncertainMutation(
+            page.items,
+            knownIds,
+            (lead) =>
+              opportunityMutationFingerprint(lead, {
+                customerId: customer.id,
+                location: draft.location,
+                area: draft.area,
+                finishing: draft.finishing,
+                unitId: unit?.id,
+                source: draft.source,
+                campaignId: draft.campaignId,
+                assignedUserId: draft.assignedUserId,
+              }),
+            (lead) => lead.code || lead.ar_loc
           );
-          return match?.id ?? null;
         },
         (draft) => Boolean(draft.location.trim())
       );
@@ -485,7 +516,15 @@ export function CustomerIntakeDrawer({
       setErrors({});
       setStep(4);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('تعذر حفظ فرصة البيع', 'Unable to save the sales opportunity'));
+      if (err instanceof MutationReconcileError) {
+        onToast(
+          err.kind === 'ambiguous'
+            ? t('تعذر تمييز فرصة البيع بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The opportunity could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
+            : t('تعذر التحقق من حفظ فرصة البيع. أعد المحاولة فقط بعد تأكيد أنها لم تُنشأ.', 'The opportunity save could not be verified. Retry only after confirming it was not created.')
+        );
+      } else {
+        onToast(err instanceof Error ? err.message : t('تعذر حفظ فرصة البيع', 'Unable to save the sales opportunity'));
+      }
     } finally {
       setBusy(false);
     }
@@ -784,6 +823,45 @@ export function CustomerIntakeDrawer({
                     onChange={(event) => setUnits(units.map((item) => (item.key === draft.key ? { ...item, notes: event.target.value } : item)))}
                     disabled={draft.saved}
                   />
+                  {draft.retryBlocked && !draft.saved ? (
+                    <div className="rounded-md border border-warning-container bg-warning-container/30 p-3">
+                      <p className="font-label text-label-md">
+                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذه الوحدة', 'This unit must be matched manually before saving again')}
+                      </p>
+                      {(draft.reconcileCandidates || []).map((item) => (
+                        <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-body text-body-sm">{item.label}</span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setUnits(
+                                units.map((row) =>
+                                  row.key === draft.key ? { ...row, id: item.id, saved: true, retryBlocked: false, reconcileCandidates: [] } : row
+                                )
+                              )
+                            }
+                          >
+                            {t('استخدام هذا السجل', 'Use this record')}
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setUnits(
+                            units.map((row) =>
+                              row.key === draft.key ? { ...row, retryBlocked: false, reconcileCandidates: [] } : row
+                            )
+                          )
+                        }
+                      >
+                        {t('تأكيد أنه لم يُنشأ', 'Confirm it was not created')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -904,6 +982,45 @@ export function CustomerIntakeDrawer({
                     onChange={(event) => setOpportunities(opportunities.map((item) => (item.key === draft.key ? { ...item, notes: event.target.value } : item)))}
                     disabled={draft.saved}
                   />
+                  {draft.retryBlocked && !draft.saved ? (
+                    <div className="rounded-md border border-warning-container bg-warning-container/30 p-3">
+                      <p className="font-label text-label-md">
+                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذه الفرصة', 'This opportunity must be matched manually before saving again')}
+                      </p>
+                      {(draft.reconcileCandidates || []).map((item) => (
+                        <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-body text-body-sm">{item.label}</span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOpportunities(
+                                opportunities.map((row) =>
+                                  row.key === draft.key ? { ...row, id: item.id, saved: true, retryBlocked: false, reconcileCandidates: [] } : row
+                                )
+                              )
+                            }
+                          >
+                            {t('استخدام هذا السجل', 'Use this record')}
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setOpportunities(
+                            opportunities.map((row) =>
+                              row.key === draft.key ? { ...row, retryBlocked: false, reconcileCandidates: [] } : row
+                            )
+                          )
+                        }
+                      >
+                        {t('تأكيد أنه لم يُنشأ', 'Confirm it was not created')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
