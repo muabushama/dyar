@@ -1060,6 +1060,22 @@ export async function upsertBoqLine(
         drawingPk = drawing.rows[0].id;
       }
     }
+    let requirementPk: string | null = null;
+    if (fieldPresent(input.roomRequirementId)) {
+      if (input.roomRequirementId) {
+        const requirement = await client.query<{ id: string; project_id: string }>(
+          `select rq.id::text, r.project_id::text
+             from public.room_requirements rq
+             join public.rooms r on r.id = rq.room_id
+            where rq.id::text = $1`,
+          [input.roomRequirementId]
+        );
+        if (!requirement.rows[0] || requirement.rows[0].project_id !== String(boq.project_id)) {
+          throw badRequest('Room requirement does not belong to this BOQ project');
+        }
+        requirementPk = requirement.rows[0].id;
+      }
+    }
     if (input.id) {
       const updated = await client.query(
         `update public.boq_lines set
@@ -1095,7 +1111,7 @@ export async function upsertBoqLine(
           fieldPresent(input.productId),
           fieldPresent(input.productId) ? input.productId || null : null,
           fieldPresent(input.roomRequirementId),
-          fieldPresent(input.roomRequirementId) ? input.roomRequirementId || null : null,
+          fieldPresent(input.roomRequirementId) ? requirementPk : null,
           fieldPresent(input.notes),
           fieldPresent(input.notes) ? optionalText(input.notes) : null,
           boq.id,
@@ -1121,7 +1137,7 @@ export async function upsertBoqLine(
         optionalText(input.quantitySource),
         drawingPk,
         input.productId || null,
-        input.roomRequirementId || null,
+        requirementPk,
         optionalText(input.notes),
       ]
     );
@@ -1132,12 +1148,19 @@ export async function upsertBoqLine(
 
 export async function deleteBoqLine(boqId: string, lineId: string, user: AuthUser = currentUser()) {
   await assertTechnicalOfficeSchema();
+  assertTechMutationsAllowed();
   assertPermission(user, 'boq.update');
-  const boq = await getBoq(boqId, user);
-  if (boq.boq.status !== 'draft') throw conflict('Only draft BOQ lines can be removed');
-  await query(`delete from public.boq_lines where id = $1::uuid and boq_version_id = $2::uuid`, [lineId, boq.boq.id]);
-  committed(String(boq.boq.project_uid || boq.boq.project_id), lineId);
-  return { ok: true };
+  return withTransaction(async (client) => {
+    const boq = await lockBoq(client, boqId, user);
+    if (boq.status !== 'draft') throw conflict('Only draft BOQ lines can be removed');
+    const deleted = await client.query(
+      `delete from public.boq_lines where id = $1::uuid and boq_version_id = $2::uuid returning id::text`,
+      [lineId, boq.id]
+    );
+    if (!deleted.rows[0]) throw notFound('BOQ line', lineId);
+    committed(boq.project_uid, deleted.rows[0].id);
+    return { ok: true };
+  });
 }
 
 async function lockBoq(client: Client, id: string, user: AuthUser) {

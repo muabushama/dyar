@@ -31,8 +31,16 @@ async function main() {
   );
   assert.ok(packageJson.scripts['test:assignee-dispatch']?.includes('assignee-dispatch.test.ts'));
 
+  assert.equal(isLoopbackHost('localhost'), true);
+  assert.equal(isLoopbackHost('127.0.0.1'), true);
   assert.equal(isLoopbackHost('127.0.0.1/32'), true);
+  assert.equal(isLoopbackHost('::1'), true);
   assert.equal(isLoopbackHost('::ffff:127.0.0.1'), true);
+  assert.equal(isLoopbackHost('::ffff:127.0.0.1/128'), true);
+  assert.equal(isLoopbackHost('127.example.com'), false);
+  assert.equal(isLoopbackHost('127.0.0.1.evil.com'), false);
+  assert.equal(isLoopbackHost('192.168.1.10'), false);
+  assert.equal(isLoopbackHost('10.0.0.1'), false);
   const allowed = assertIsolatedTestDatabaseUrl(isolatedUrl);
   assert.equal(allowed.database, ISOLATED_TEST_DATABASE_NAME);
   assert.equal(allowed.user, 'dyar_runtime');
@@ -57,6 +65,15 @@ async function main() {
   );
   assert.throws(
     () => assertIsolatedTestDatabaseUrl(`postgresql://dyar_runtime:x@192.168.1.10:5432/${ISOLATED_TEST_DATABASE_NAME}`),
+    /loopback/
+  );
+  assert.throws(
+    () =>
+      assertIsolatedTestDatabaseUrl(`postgresql://dyar_runtime:x@127.example.com:5432/${ISOLATED_TEST_DATABASE_NAME}`),
+    /loopback/
+  );
+  assert.throws(
+    () => assertIsolatedTestDatabaseUrl(`postgresql://dyar_runtime:x@example.com:5432/${ISOLATED_TEST_DATABASE_NAME}`),
     /loopback/
   );
   assert.throws(

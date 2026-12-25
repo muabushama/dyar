@@ -13,14 +13,31 @@ export const ISOLATED_TEST_FLAG = 'DYAR_ISOLATED_TEST_DATABASE';
 export const ISOLATED_TEST_URL_ENV = 'DYAR_ISOLATED_TEST_DATABASE_URL';
 export const ISOLATED_MIGRATE_URL_ENV = 'DYAR_ISOLATED_MIGRATE_URL';
 
+function isIpv4Loopback(value: string): boolean {
+  const parts = value.split('.');
+  if (parts.length !== 4) return false;
+  const octets = parts.map((part) => {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    return n;
+  });
+  if (octets.some((n) => n == null)) return false;
+  return octets[0] === 127;
+}
+
 export function isLoopbackHost(host: string): boolean {
-  const normalized = host
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .replace(/\/\d+$/, '')
-    .replace(/^::ffff:/, '');
-  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1' || normalized.startsWith('127.');
+  let normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const cidr = normalized.match(/^(.+)\/(\d+)$/);
+  if (cidr) {
+    const prefix = Number(cidr[2]);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > 128) return false;
+    normalized = cidr[1];
+  }
+  if (normalized === 'localhost' || normalized === '::1') return true;
+  const mapped = normalized.match(/^::ffff:(.+)$/);
+  if (mapped) return isIpv4Loopback(mapped[1]);
+  return isIpv4Loopback(normalized);
 }
 
 function looksLikeSupabaseHost(host: string): boolean {

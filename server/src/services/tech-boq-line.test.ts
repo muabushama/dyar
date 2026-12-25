@@ -16,7 +16,7 @@ import {
   detachIsolatedTestDatabase,
 } from '../sync/isolated-test-database.js';
 import { quantityFromInput } from '../quantity.js';
-import { upsertBoqLine } from './tech.js';
+import { deleteBoqLine, upsertBoqLine } from './tech.js';
 
 const RUN = `tboq_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
 const fixture = {
@@ -276,6 +276,74 @@ async function main() {
     assert.equal(row.notes, 'keep notes');
     assert.equal(row.confidence, '0.9100');
 
+    const otherCode = `PRJ-X-${RUN}`;
+    fixture.projectCodes.push(otherCode);
+    const otherProject = await query<{ id: string }>(
+      `insert into public.projects (
+         code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+         contract, cost, profit, completion, status, deadline
+       ) values ($1,'آخر','Other','عميل','Client','مدير','Manager',0,0,0,0,'onTrack','2026-12-31')
+       returning id::text`,
+      [otherCode]
+    );
+    const otherRoom = await query<{ id: string }>(
+      `insert into public.rooms (project_id, name, room_type) values ($1::bigint, $2, 'kitchen') returning id::text`,
+      [otherProject.rows[0].id, `room-x-${RUN}`]
+    );
+    fixture.roomIds.push(otherRoom.rows[0].id);
+    const otherRequirement = await query<{ id: string }>(
+      `insert into public.room_requirements (room_id, product_id, trade, description, quantity, uom_id, status)
+       values ($1::uuid,$2::uuid,'finishing','Other room',1,$3::uuid,'draft') returning id::text`,
+      [otherRoom.rows[0].id, product.rows[0].id, uom.rows[0].id]
+    );
+    fixture.requirementIds.push(otherRequirement.rows[0].id);
+
+    await assert.rejects(
+      () =>
+        upsertBoqLine(
+          boq.rows[0].id,
+          {
+            id: line.rows[0].id,
+            roomRequirementId: otherRequirement.rows[0].id,
+          },
+          auth
+        ),
+      (error: unknown) => error instanceof HttpError && error.status === 400
+    );
+    const afterReject = await query<{ room_requirement_id: string; quantity: string; item_code: string | null }>(
+      `select room_requirement_id::text, quantity::text, item_code from public.boq_lines where id = $1::uuid`,
+      [line.rows[0].id]
+    );
+    assert.equal(afterReject.rows[0].room_requirement_id, requirement.rows[0].id);
+    assert.equal(quantityFromInput(afterReject.rows[0].quantity), '3.5');
+    assert.equal(afterReject.rows[0].item_code, 'IT-99');
+
+    await upsertBoqLine(
+      boq.rows[0].id,
+      {
+        id: line.rows[0].id,
+        roomRequirementId: requirement.rows[0].id,
+      },
+      auth
+    );
+    const afterSame = await query<{ room_requirement_id: string }>(
+      `select room_requirement_id::text from public.boq_lines where id = $1::uuid`,
+      [line.rows[0].id]
+    );
+    assert.equal(afterSame.rows[0].room_requirement_id, requirement.rows[0].id);
+
+    const created = await upsertBoqLine(
+      boq.rows[0].id,
+      {
+        description: 'Same project line',
+        uomId: uom.rows[0].id,
+        quantity: '1',
+        roomRequirementId: requirement.rows[0].id,
+      },
+      auth
+    );
+    fixture.lineIds.push(created.id);
+
     let locked = false;
     let release!: () => void;
     const hold = new Promise<void>((resolve) => {
@@ -307,6 +375,76 @@ async function main() {
     assert.equal(afterRace.rows[0].status, 'approved');
     assert.equal(quantityFromInput(afterRace.rows[0].quantity), '3.5');
     assert.equal(afterRace.rows[0].item_code, 'IT-99');
+
+    await assert.rejects(
+      () => deleteBoqLine(boq.rows[0].id, line.rows[0].id, auth),
+      (error: unknown) => error instanceof HttpError && error.status === 409
+    );
+    const stillThere = await query<{ n: string }>(
+      `select count(*)::text as n from public.boq_lines where id = $1::uuid`,
+      [line.rows[0].id]
+    );
+    assert.equal(Number(stillThere.rows[0].n), 1);
+
+    const draft2 = await query<{ id: string }>(
+      `insert into public.boq_versions (project_id, version_no, status, code, title)
+       values ($1::bigint, 2, 'draft', $2, 'Draft 2') returning id::text`,
+      [project.rows[0].id, `BOQ2-${RUN}`]
+    );
+    fixture.boqIds.push(draft2.rows[0].id);
+    const line2 = await query<{ id: string }>(
+      `insert into public.boq_lines (boq_version_id, description, uom_id, quantity)
+       values ($1::uuid,'Delete race',$2::uuid,1) returning id::text`,
+      [draft2.rows[0].id, uom.rows[0].id]
+    );
+    fixture.lineIds.push(line2.rows[0].id);
+
+    await assert.rejects(
+      () => deleteBoqLine(draft2.rows[0].id, '00000000-0000-4000-8000-000000000099', auth),
+      (error: unknown) => error instanceof HttpError && error.status === 404
+    );
+    const missingUnchanged = await query<{ n: string }>(
+      `select count(*)::text as n from public.boq_lines where boq_version_id = $1::uuid`,
+      [draft2.rows[0].id]
+    );
+    assert.equal(Number(missingUnchanged.rows[0].n), 1);
+
+    let deleteLocked = false;
+    let releaseDelete!: () => void;
+    const holdDelete = new Promise<void>((resolve) => {
+      releaseDelete = resolve;
+    });
+    const approveBlocker = withTransaction(async (client) => {
+      await client.query(`select b.id from public.boq_versions b where b.id = $1::uuid for update of b`, [
+        draft2.rows[0].id,
+      ]);
+      deleteLocked = true;
+      await holdDelete;
+      await client.query(
+        `update public.boq_versions set status = 'in_review', updated_at = now() where id = $1::uuid`,
+        [draft2.rows[0].id]
+      );
+      await client.query(
+        `update public.boq_versions set status = 'approved', updated_at = now() where id = $1::uuid`,
+        [draft2.rows[0].id]
+      );
+    });
+    while (!deleteLocked) await wait(5);
+    const racingDelete = deleteBoqLine(draft2.rows[0].id, line2.rows[0].id, auth);
+    await wait(40);
+    releaseDelete();
+    await approveBlocker;
+    await assert.rejects(racingDelete, (error: unknown) => error instanceof HttpError && error.status === 409);
+    const afterDeleteRace = await query<{ n: string; status: string }>(
+      `select count(l.id)::text as n, b.status
+         from public.boq_versions b
+         left join public.boq_lines l on l.boq_version_id = b.id
+        where b.id = $1::uuid
+        group by b.status`,
+      [draft2.rows[0].id]
+    );
+    assert.equal(afterDeleteRace.rows[0].status, 'approved');
+    assert.equal(Number(afterDeleteRace.rows[0].n), 1);
 
     console.log('tech boq line partial-update tests passed');
   } catch (error) {
