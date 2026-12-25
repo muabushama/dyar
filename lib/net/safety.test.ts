@@ -6,6 +6,7 @@ import {
   recordRequestFailure,
   recordRequestSuccess,
   resetNetworkSafetyForTests,
+  retryAfterHeaderMs,
 } from './safety.ts';
 
 async function main() {
@@ -28,6 +29,11 @@ async function main() {
 
   recordRequestFailure('/api/crm/analytics', 'hostBlock');
   assert.ok(circuitSnapshotForTests().some((item) => item.key === '/api/crm/analytics'));
+
+  assert.equal(retryAfterHeaderMs('5'), 5_000);
+  const httpDate = new Date(Date.now() + 8_000).toUTCString();
+  const fromDate = retryAfterHeaderMs(httpDate);
+  assert.ok(fromDate !== undefined && fromDate >= 7_000 && fromDate <= 8_000);
   console.log('network safety tests passed');
 }
 

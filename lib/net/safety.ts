@@ -52,14 +52,17 @@ export function recordRequestFailure(path: string, kind: RequestClass, retryAfte
   return hold;
 }
 
-export function retryAfterMs(response: Response): number | undefined {
-  const raw = response.headers.get('retry-after');
+export function retryAfterHeaderMs(raw: string | null | undefined, now = Date.now()): number | undefined {
   if (!raw) return undefined;
   const seconds = Number(raw);
   if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
   const date = Date.parse(raw);
-  if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+  if (Number.isFinite(date)) return Math.max(0, date - now);
   return undefined;
+}
+
+export function retryAfterMs(response: Response): number | undefined {
+  return retryAfterHeaderMs(response.headers.get('retry-after'));
 }
 
 export function shouldSuppressAuthLoop(now = Date.now()): boolean {

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publishFromHttpPath, publishSyncChange, subscribeSyncChange, SYNC_BUS_KEY } from './bus.ts';
+import { bindRequestSyncContext, noteCommittedSync } from './context.ts';
+import type { SyncChange } from './families.ts';
 import { startSseSession } from './sse.ts';
 import { parseMutationId } from './mutation-id.ts';
 import type { AuthUser } from '../auth/types.ts';
@@ -49,6 +51,29 @@ async function main() {
   publishFromHttpPath('/api/crm/customers', 200, 'POST', 'client-mutation-id-0001');
   assert.deepEqual(seen, ['client-mutation-id-0001']);
   stop();
+
+  bindRequestSyncContext();
+  noteCommittedSync({
+    assigneeUserId: '22222222-2222-4222-8222-222222222222',
+    resourceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  });
+  let published: SyncChange | null = null;
+  const stopCommitted = subscribeSyncChange((change) => {
+    published = change;
+  });
+  publishFromHttpPath('/api/crm/customers', 201, 'POST', 'committed-assignee-mutation-01');
+  stopCommitted();
+  assert.equal(published?.assigneeUserId, '22222222-2222-4222-8222-222222222222');
+  assert.equal(published?.resourceId, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  assert.equal(published?.visibility, 'restricted');
+  bindRequestSyncContext();
+  let unscoped: SyncChange | null = null;
+  const stopUnscoped = subscribeSyncChange((change) => {
+    unscoped = change;
+  });
+  publishFromHttpPath('/api/crm/customers', 201, 'POST', 'no-assignee-mutation-00002');
+  stopUnscoped();
+  assert.equal(unscoped?.assigneeUserId, null);
 
   const chunks: string[] = [];
   const cleanup = startSseSession(user(), 'token', (chunk) => chunks.push(chunk), () => undefined);

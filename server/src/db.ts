@@ -30,14 +30,17 @@ type DatabaseState = {
 
 const STATE_KEY = Symbol.for('dyar.database.state');
 const FACTORY_KEY = Symbol.for('dyar.database.poolFactory');
+const URL_OVERRIDE_KEY = Symbol.for('dyar.database.runtimeUrlOverride');
 
 function globalBag(): typeof globalThis & {
   [STATE_KEY]?: DatabaseState;
   [FACTORY_KEY]?: PoolFactory;
+  [URL_OVERRIDE_KEY]?: string;
 } {
   return globalThis as typeof globalThis & {
     [STATE_KEY]?: DatabaseState;
     [FACTORY_KEY]?: PoolFactory;
+    [URL_OVERRIDE_KEY]?: string;
   };
 }
 
@@ -83,6 +86,10 @@ function activeFactory(): PoolFactory {
 }
 
 function currentUrl(mode: DatabaseMode): string {
+  const override = globalBag()[URL_OVERRIDE_KEY];
+  if (typeof override === 'string' && override) {
+    return override;
+  }
   if (mode === 'migration') {
     if (!config.databaseMigrationUrl) {
       throw new Error('Missing DATABASE_URL / DATABASE_MIGRATION_URL');
@@ -212,6 +219,12 @@ export function setPoolFactoryForTests(factory: PoolFactory | null): void {
   const bag = globalBag();
   if (factory) bag[FACTORY_KEY] = factory;
   else delete bag[FACTORY_KEY];
+}
+
+export function setRuntimeUrlOverrideForTests(url: string | null): void {
+  const bag = globalBag();
+  if (url) bag[URL_OVERRIDE_KEY] = url;
+  else delete bag[URL_OVERRIDE_KEY];
 }
 
 export function resetDatabaseStateForTests(): void {

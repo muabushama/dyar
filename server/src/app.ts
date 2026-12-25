@@ -11,6 +11,7 @@ import { crmRouter } from './routes/crm.js';
 import { erpRouter } from './routes/erp.js';
 import { syncRouter } from './routes/sync.js';
 import { publishFromHttpPath } from './sync/bus.js';
+import { bindRequestSyncContext } from './sync/context.js';
 
 export function createApp() {
   const app = express();
@@ -26,6 +27,7 @@ export function createApp() {
   app.use(express.json({ limit: '10mb' }));
   app.use(attachRequestId);
   app.use((req, res, next) => {
+    bindRequestSyncContext();
     const originalEnd = res.end.bind(res);
     let published = false;
     res.end = function endWithSync(...args: Parameters<typeof originalEnd>) {

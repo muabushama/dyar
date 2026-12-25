@@ -23,19 +23,30 @@ import { createRequestGuard } from './request-guard.ts';
 import { decideSyncInvalidate } from './use-resource-sync.ts';
 import {
   applyRemoteSyncForTests,
+  armReconnectBackoffForTests,
   handleIncomingSyncMessageForTests,
+  handleSseTerminalForTests,
   lastLocalBroadcastForTests,
   markLocalMutation,
   queueCatchupForTests,
+  reconnectTimerArmedForTests,
+  requestVisibleReconcile,
   runReconnectCatchupForTests,
+  setResolvedSyncModeForTests,
+  setSseCircuitUntilForTests,
   setSyncAuthHandler,
   setSyncCatchupPolicy,
+  simulateVisibilityForTests,
+  sseCircuitOpenForTests,
   sseOpenAttemptsForTests,
   startSyncCoordinator,
   stopSyncCoordinator,
   subscribeSyncApply,
+  tickHeartbeatWatchdogForTests,
   type SyncApplyEvent,
 } from './coordinator.ts';
+import { registerVisibleFamilies } from './visible-families.ts';
+import { openStatusAwareSse } from './sse-fetch.ts';
 import { bumpSyncEpoch } from './session-epoch.ts';
 import { hrefForCrmTab, hrefForModule, hrefForProject, parseAppLocation } from '../nav/routes.ts';
 
@@ -209,6 +220,42 @@ async function main() {
   stopCatchupWatch();
   stopSyncCoordinator();
 
+  let terminal: string | null = null;
+  const abort204 = new AbortController();
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+  openStatusAwareSse(
+    'http://localhost/api/sync/events',
+    {
+      onHello: () => undefined,
+      onEvent: () => undefined,
+      onTerminal: (kind) => {
+        terminal = kind;
+      },
+      onDisconnect: () => undefined,
+    },
+    abort204.signal
+  );
+  await delay(50);
+  globalThis.fetch = prevFetch;
+  abort204.abort();
+  assert.equal(terminal, 'disabled', 'HTTP 204 must be visible to the client; EventSource cannot provide this');
+
+  resetQueryCacheForTests();
+  const unreg = registerVisibleFamilies(['/api/crm/customers']);
+  const recon: SyncApplyEvent[] = [];
+  const stopRecon = subscribeSyncApply((event) => recon.push(event));
+  startSyncCoordinator('gap-user');
+  requestVisibleReconcile();
+  await delay(80);
+  assert.ok(
+    recon.some((event) => event.source === 'catchup' && event.families.includes('/api/crm/customers')),
+    'after a gap, only currently visible families reconcile once'
+  );
+  stopRecon();
+  unreg();
+  stopSyncCoordinator();
+
   resetQueryCacheForTests();
   let identityEvents = 0;
   let clearEvents = 0;
@@ -247,6 +294,39 @@ async function main() {
   assert.equal(peekQueryCache('/api/crm/customers'), undefined);
   const fresh = await withQueryCache('/api/crm/customers', async () => ({ items: ['fresh'] }));
   assert.deepEqual(fresh, { items: ['fresh'] });
+
+  stopSyncCoordinator();
+  setResolvedSyncModeForTests('sse');
+  const attemptsBeforeBackoff = sseOpenAttemptsForTests();
+  armReconnectBackoffForTests(60_000);
+  assert.equal(reconnectTimerArmedForTests(), true);
+  simulateVisibilityForTests();
+  assert.equal(reconnectTimerArmedForTests(), true, 'visibility must not clear a scheduled Retry-After or backoff');
+  assert.equal(sseOpenAttemptsForTests(), attemptsBeforeBackoff);
+
+  handleSseTerminalForTests('rateLimit', 429, 45_000);
+  assert.equal(reconnectTimerArmedForTests(), true);
+  const attemptsAfter429 = sseOpenAttemptsForTests();
+  simulateVisibilityForTests();
+  assert.equal(reconnectTimerArmedForTests(), true);
+  assert.equal(sseOpenAttemptsForTests(), attemptsAfter429);
+
+  stopSyncCoordinator();
+  setResolvedSyncModeForTests('sse');
+  setSseCircuitUntilForTests(Date.now() + 15 * 60_000);
+  const attemptsBeforeCircuit = sseOpenAttemptsForTests();
+  simulateVisibilityForTests();
+  assert.equal(sseCircuitOpenForTests(), true);
+  assert.equal(sseOpenAttemptsForTests(), attemptsBeforeCircuit, 'visibility must not reopen a terminal circuit');
+  assert.equal(reconnectTimerArmedForTests(), false);
+
+  stopSyncCoordinator();
+  setResolvedSyncModeForTests('sse');
+  const attemptsBeforeWatchdog = sseOpenAttemptsForTests();
+  tickHeartbeatWatchdogForTests();
+  assert.equal(reconnectTimerArmedForTests(), true, 'stale heartbeat must schedule a reconnect without business polling');
+  assert.equal(sseOpenAttemptsForTests(), attemptsBeforeWatchdog);
+  stopSyncCoordinator();
 
   assert.equal(hrefForModule('sales'), '/crm');
   assert.equal(hrefForCrmTab('profile', '11111111-1111-4111-8111-111111111111'), '/crm/customers/11111111-1111-4111-8111-111111111111');

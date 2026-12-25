@@ -10,10 +10,12 @@ import {
 } from './correlation';
 import { bumpSyncEpoch, getSyncEpoch } from './session-epoch';
 import { NETWORK_LIMITS, remoteSyncMode, type RemoteSyncMode } from './policy';
+import { openStatusAwareSse, type SseConnection, type SseTerminal } from './sse-fetch';
+import { visibleFamiliesSnapshot } from './visible-families';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : '');
 
-export type SyncConnectionState = 'idle' | 'connected' | 'reconnecting' | 'disconnected' | 'authExpired';
+export type SyncConnectionState = 'idle' | 'connected' | 'reconnecting' | 'disconnected' | 'authExpired' | 'needsRefresh';
 
 export type SyncApplyEvent = {
   families: string[];
@@ -38,7 +40,11 @@ let audience = '';
 let sessionActive = false;
 let startedForUserId: string | null = null;
 let source: ReturnType<typeof openSyncBroadcast> | null = null;
-let eventSource: EventSource | null = null;
+let sseConnection: SseConnection | null = null;
+let sseAbort: AbortController | null = null;
+let sawLiveConnection = false;
+let interrupted = false;
+let sseCircuitOpenUntil = 0;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -150,9 +156,32 @@ export function markLocalMutation(path: string, mutationId?: string): string {
   return id;
 }
 
+let heartbeatWatchdog: ReturnType<typeof setInterval> | null = null;
+
+function stopHeartbeatWatchdog(): void {
+  if (heartbeatWatchdog) globalThis.clearInterval(heartbeatWatchdog);
+  heartbeatWatchdog = null;
+}
+
+function armHeartbeatWatchdog(): void {
+  stopHeartbeatWatchdog();
+  heartbeatWatchdog = globalThis.setInterval(() => {
+    if (!sessionActive || resolvedMode !== 'sse') return;
+    if (!sseConnection && !sseAbort) return;
+    if (Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+    interrupted = sawLiveConnection;
+    stopSse();
+    setStatus('reconnecting');
+    scheduleReconnect();
+  }, 15_000);
+}
+
 function stopSse(): void {
-  eventSource?.close();
-  eventSource = null;
+  stopHeartbeatWatchdog();
+  sseAbort?.abort();
+  sseAbort = null;
+  sseConnection?.close();
+  sseConnection = null;
 }
 
 function sseUrl(): string {
@@ -170,81 +199,136 @@ function canReconnect(): boolean {
   return true;
 }
 
-function scheduleReconnect(): void {
+function hasActiveSseAttempt(): boolean {
+  return Boolean(sseAbort || sseConnection);
+}
+
+function scheduleReconnect(delayMs?: number): void {
   if (!sessionActive || resolvedMode !== 'sse') return;
-  if (!canReconnect()) {
+  if (Date.now() < sseCircuitOpenUntil) {
     setStatus('disconnected');
     return;
   }
-  if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
+  if (hasActiveSseAttempt()) return;
+  if (reconnectTimer) return;
+  if (!canReconnect()) {
+    setStatus(interrupted ? 'needsRefresh' : 'disconnected');
+    return;
+  }
   const jitter = Math.floor(Math.random() * 400);
   reconnectTimer = globalThis.setTimeout(() => {
     reconnectTimer = null;
     openSse();
-  }, backoffMs + jitter);
+  }, delayMs !== undefined ? delayMs : backoffMs + jitter);
   backoffMs = Math.min(backoffMs * 2, 20_000);
   setStatus('reconnecting');
 }
 
-function openSse(): void {
-  if (!sessionActive || resolvedMode !== 'sse') return;
-  sseOpenAttempts += 1;
-  if (typeof EventSource === 'undefined') return;
-  stopSse();
-  try {
-    eventSource = new EventSource(sseUrl(), { withCredentials: true });
-  } catch {
-    scheduleReconnect();
+function reconcileVisibleAfterGap(): void {
+  const visible = visibleFamiliesSnapshot();
+  if (visible.length) {
+    queueApply(visible, 'catchup', { fresh: true });
     return;
   }
-  eventSource.addEventListener('hello', () => {
-    lastSseAt = Date.now();
+  setStatus('needsRefresh');
+}
+
+function handleSseEvent(event: string, data: string): void {
+  lastSseAt = Date.now();
+  if (event === 'ping') {
+    if (status !== 'connected') setStatus('connected');
+    return;
+  }
+  if (event === 'hello') {
     backoffMs = 1_000;
     setStatus('connected');
-    void conservativeCatchup({ force: true });
-  });
-  eventSource.addEventListener('ping', () => {
-    lastSseAt = Date.now();
-    if (status !== 'connected') setStatus('connected');
-  });
-  eventSource.addEventListener('change', (event) => {
-    lastSseAt = Date.now();
+    if (interrupted && sawLiveConnection) reconcileVisibleAfterGap();
+    interrupted = false;
+    sawLiveConnection = true;
+    return;
+  }
+  if (event === 'change') {
     setStatus('connected');
     try {
-      const payload = JSON.parse((event as MessageEvent).data) as {
-        families?: string[];
-        revision?: string;
-        mutationId?: string;
-      };
+      const payload = JSON.parse(data) as { families?: string[]; revision?: string; mutationId?: string };
       queueApply(payload.families || [], 'sse', { mutationId: payload.mutationId || payload.revision, fresh: true });
     } catch {
-      void conservativeCatchup({ force: true });
+      reconcileVisibleAfterGap();
     }
-  });
-  eventSource.addEventListener('refresh', () => {
-    lastSseAt = Date.now();
-    void conservativeCatchup({ force: true });
-  });
-  eventSource.addEventListener('auth', (event) => {
+    return;
+  }
+  if (event === 'auth') {
     let reason: 'expired' | 'permissions' | 'logout' = 'permissions';
     try {
-      const payload = JSON.parse((event as MessageEvent).data) as { reason?: string };
+      const payload = JSON.parse(data) as { reason?: string };
       if (payload.reason === 'expired') reason = 'expired';
     } catch {
       reason = 'permissions';
     }
     if (reason === 'expired') {
       authExpiredAt = Date.now();
+      sseCircuitOpenUntil = Date.now() + 60_000;
       setStatus('authExpired');
       stopSse();
     }
     authHandler?.(reason);
-  });
-  eventSource.onerror = () => {
-    stopSse();
-    if (sessionActive) scheduleReconnect();
-    else setStatus('disconnected');
-  };
+  }
+}
+
+function handleSseTerminal(kind: SseTerminal, _status: number, retryAfterMs?: number): void {
+  stopSse();
+  if (!sessionActive) return;
+  if (kind === 'disabled' || kind === 'forbidden') {
+    sseCircuitOpenUntil = Date.now() + 15 * 60_000;
+    setStatus('disconnected');
+    return;
+  }
+  if (kind === 'auth') {
+    authExpiredAt = Date.now();
+    sseCircuitOpenUntil = Date.now() + 60_000;
+    setStatus('authExpired');
+    authHandler?.('expired');
+    return;
+  }
+  if (kind === 'rateLimit') {
+    interrupted = sawLiveConnection;
+    scheduleReconnect(retryAfterMs || backoffMs);
+    return;
+  }
+  interrupted = sawLiveConnection;
+  scheduleReconnect();
+}
+
+function openSse(): void {
+  if (!sessionActive || resolvedMode !== 'sse') return;
+  if (Date.now() < sseCircuitOpenUntil) return;
+  sseOpenAttempts += 1;
+  stopSse();
+  lastSseAt = Date.now();
+  sseAbort = new AbortController();
+  armHeartbeatWatchdog();
+  sseConnection = openStatusAwareSse(
+    sseUrl(),
+    {
+      onHello: () => {
+        lastSseAt = Date.now();
+        backoffMs = 1_000;
+        setStatus('connected');
+      },
+      onEvent: handleSseEvent,
+      onTerminal: handleSseTerminal,
+      onDisconnect: () => {
+        sseConnection = null;
+        sseAbort = null;
+        stopHeartbeatWatchdog();
+        if (!sessionActive || resolvedMode !== 'sse') return;
+        interrupted = sawLiveConnection;
+        setStatus('reconnecting');
+        scheduleReconnect();
+      },
+    },
+    sseAbort.signal
+  );
 }
 
 async function conservativeCatchup(options: { force?: boolean } = {}): Promise<void> {
@@ -291,7 +375,7 @@ async function conservativeCatchup(options: { force?: boolean } = {}): Promise<v
     if (body.families?.length) queueApply(body.families, 'catchup', { fresh: true });
   } catch {
     if (epoch !== getSyncEpoch()) return;
-    if (!eventSource) setStatus('disconnected');
+    if (!sseConnection) setStatus('disconnected');
   } finally {
     catchupInflight = false;
   }
@@ -305,21 +389,26 @@ function pollDelay(): number {
 }
 
 function armPoll(): void {
-  if (resolvedMode === 'off') return;
+  if (resolvedMode !== 'poll') return;
   if (pollTimer) globalThis.clearTimeout(pollTimer);
   pollTimer = globalThis.setTimeout(() => {
     pollTimer = null;
     void conservativeCatchup().finally(() => {
-      if (sessionActive && resolvedMode !== 'off') armPoll();
+      if (sessionActive && resolvedMode === 'poll') armPoll();
     });
   }, pollDelay());
 }
 
 function onVisibility(): void {
   if (!sessionActive) return;
-  if (document.visibilityState !== 'visible') return;
-  if (resolvedMode === 'sse' && status !== 'connected') openSse();
-  void conservativeCatchup({ force: true });
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  if (resolvedMode !== 'sse') return;
+  if (status === 'authExpired') return;
+  if (status === 'connected' && Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+  if (Date.now() < sseCircuitOpenUntil) return;
+  if (reconnectTimer) return;
+  if (hasActiveSseAttempt()) return;
+  scheduleReconnect();
 }
 
 async function resolveRemoteMode(): Promise<void> {
@@ -364,8 +453,10 @@ export function startSyncCoordinator(userId: string | null): void {
   void resolveRemoteMode().then(() => {
     if (!sessionActive) return;
     if (resolvedMode === 'sse') openSse();
-    else if (resolvedMode === 'poll') setStatus('disconnected');
-    armPoll();
+    else if (resolvedMode === 'poll') {
+      setStatus('disconnected');
+      armPoll();
+    }
   });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 }
@@ -387,6 +478,11 @@ export function stopSyncCoordinator(): void {
   pendingFamilies = new Set();
   localMutationIds.clear();
   catchupInflight = false;
+  sawLiveConnection = false;
+  interrupted = false;
+  sseCircuitOpenUntil = 0;
+  reconnectsInWindow = 0;
+  reconnectWindowStart = 0;
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
   setStatus('idle');
 }
@@ -409,7 +505,18 @@ export function coordinatorSession(): string {
 
 export function requestSyncCatchup(): void {
   if (!sessionActive) return;
-  void conservativeCatchup({ force: true });
+  const visible = visibleFamiliesSnapshot();
+  if (visible.length) queueApply(visible, 'catchup', { fresh: true });
+}
+
+export function requestVisibleReconcile(): void {
+  requestSyncCatchup();
+  if (resolvedMode !== 'sse') return;
+  if (status === 'connected' && Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+  if (Date.now() < sseCircuitOpenUntil) return;
+  if (reconnectTimer) return;
+  if (hasActiveSseAttempt()) return;
+  scheduleReconnect();
 }
 
 export function sseOpenAttemptsForTests(): number {
@@ -451,4 +558,51 @@ export function resolvedSyncModeForTests(): RemoteSyncMode {
 
 export function setResolvedSyncModeForTests(mode: RemoteSyncMode): void {
   resolvedMode = mode;
+}
+
+export function simulateVisibilityForTests(): void {
+  onVisibility();
+}
+
+export function setSseCircuitUntilForTests(until: number): void {
+  sseCircuitOpenUntil = until;
+}
+
+export function reconnectTimerArmedForTests(): boolean {
+  return Boolean(reconnectTimer);
+}
+
+export function armReconnectBackoffForTests(delayMs: number): void {
+  sessionActive = true;
+  resolvedMode = 'sse';
+  sseCircuitOpenUntil = 0;
+  reconnectsInWindow = 0;
+  sseAbort = null;
+  sseConnection = null;
+  if (reconnectTimer) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  scheduleReconnect(delayMs);
+}
+
+export function handleSseTerminalForTests(kind: SseTerminal, statusCode: number, retryAfterMs?: number): void {
+  sessionActive = true;
+  resolvedMode = 'sse';
+  handleSseTerminal(kind, statusCode, retryAfterMs);
+}
+
+export function tickHeartbeatWatchdogForTests(now = Date.now()): void {
+  lastSseAt = now - HEARTBEAT_STALE_MS - 1;
+  sessionActive = true;
+  resolvedMode = 'sse';
+  if (!sseAbort) sseAbort = new AbortController();
+  interrupted = sawLiveConnection;
+  stopSse();
+  setStatus('reconnecting');
+  scheduleReconnect();
+}
+
+export function sseCircuitOpenForTests(now = Date.now()): boolean {
+  return now < sseCircuitOpenUntil;
 }
