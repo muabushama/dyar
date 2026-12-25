@@ -334,6 +334,14 @@ export async function listSurveys(raw: Record<string, unknown>, user: AuthUser =
     params.push(String(raw.projectId));
     where.push(`(p.uid::text = $${params.length}::text or p.id::text = $${params.length}::text or p.code = $${params.length}::text)`);
   }
+  if (raw.from) {
+    params.push(String(raw.from));
+    where.push(`s.scheduled_at >= $${params.length}::date`);
+  }
+  if (raw.to) {
+    params.push(String(raw.to));
+    where.push(`s.scheduled_at < $${params.length}::date`);
+  }
   if (page.q) {
     params.push(`%${page.q}%`);
     where.push(`(s.code ilike $${params.length} or p.code ilike $${params.length})`);
@@ -959,7 +967,7 @@ export async function getBoq(id: string, user: AuthUser = currentUser()) {
   const lines = await query(
     `select l.id::text, l.item_code, l.work_category, l.description, l.quantity::text, l.measurement_basis,
             l.notes, l.drawing_request_id::text as drawing_id, l.room_requirement_id::text, l.product_id::text,
-            uom.code as uom_code, uom.name as uom_name, pr.name as product_name
+            l.uom_id::text as uom_id, uom.code as uom_code, uom.name as uom_name, pr.name as product_name
        from public.boq_lines l
        join public.units_of_measure uom on uom.id = l.uom_id
        left join public.products pr on pr.id = l.product_id

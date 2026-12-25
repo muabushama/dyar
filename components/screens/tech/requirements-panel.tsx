@@ -9,8 +9,9 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
 import { getTechRoom, listTechRooms, updateTechRequirement, type TechRoomDetail, type TechRoomRow } from '@/lib/tech-api';
+import { matchesTechRecord } from '@/lib/tech-record';
 import { formatQuantity, requirementStatusLabel, roomTypeLabel } from '@/lib/tech-labels';
-import { BackLink, PageIntro, TechPager, TechStatus, TechToolbar, later, tFor } from './tech-ui';
+import { BackLink, PageIntro, TechPager, TechStatus, TechToolbar, later, tFor, useDebouncedSearch } from './tech-ui';
 
 export function TechRequirementsPanel({
   lang,
@@ -18,6 +19,7 @@ export function TechRequirementsPanel({
   recordId,
   projectId,
   can,
+  drawerDirty,
   onOpenList,
   onOpenRecord,
   onAddRoom,
@@ -29,6 +31,7 @@ export function TechRequirementsPanel({
   recordId: string | null;
   projectId: string | null;
   can: (code: string) => boolean;
+  drawerDirty?: boolean;
   onOpenList: () => void;
   onOpenRecord: (id: string) => void;
   onAddRoom: () => void;
@@ -36,9 +39,11 @@ export function TechRequirementsPanel({
   onToast: (msg: string, tone?: 'success' | 'danger') => void;
 }) {
   const t = tFor(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const { search, onSearch, q } = useDebouncedSearch();
   const [rows, setRows] = useState<TechRoomRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<TechRoomDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,18 +51,25 @@ export function TechRequirementsPanel({
   const gen = useRef(0);
   const [qtyDraft, setQtyDraft] = useState<Record<string, string>>({});
   const sessionKey = `${recordId || 'list'}:${projectId || ''}:${queryCacheIdentity()}`;
+  const qtyDirty = Object.keys(qtyDraft).length > 0;
 
   const load = useCallback(
     async (fresh = false) => {
       const n = ++gen.current;
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
+      const translate = tRef.current;
       setError(null);
       const init = fresh ? { skipCache: true } : {};
       try {
         if (recordId) {
           const next = await getTechRoom(recordId, init);
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
+          if (!matchesTechRecord(recordId, next.room?.id)) {
+            setDetail(null);
+            setError(translate('الغرفة غير موجودة', 'Room not found'));
+            return;
+          }
           setDetail(next);
         } else {
           const next = await listTechRooms({ q, limit: 25, offset, projectId: projectId || undefined }, init);
@@ -69,13 +81,13 @@ export function TechRequirementsPanel({
       } catch (err) {
         if (n !== gen.current) return;
         setDetail(null);
-        if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
-        else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
+        if (isAccessDenied(err)) setError(translate('غير مصرح', 'Forbidden'));
+        else setError(err instanceof Error ? err.message : translate('تعذر التحميل', 'Unable to load'));
       } finally {
         if (n === gen.current) setLoading(false);
       }
     },
-    [offset, projectId, q, recordId, t]
+    [offset, projectId, q, recordId]
   );
 
   useEffect(() => {
@@ -87,16 +99,23 @@ export function TechRequirementsPanel({
 
   useResourceSync([RESOURCE_FAMILIES.techRequirements], {
     visible,
+    dirty: Boolean(drawerDirty) || qtyDirty,
     onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () =>
+      onToast(
+        t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.'),
+        'danger'
+      ),
   });
 
   const room = detail?.room;
+  const live = matchesTechRecord(recordId, room?.id);
   const requirements = detail?.requirements || [];
 
   if (error) return <ErrorState message={error} />;
   if (loading && !rows.length && !detail) return <Skeleton className="h-40" />;
 
-  if (recordId && room?.id) {
+  if (recordId && live && room?.id) {
     return (
       <div className="flex flex-col gap-4">
         <BackLink onClick={onOpenList}>{t('كل الغرف', 'All rooms')}</BackLink>
@@ -134,7 +153,7 @@ export function TechRequirementsPanel({
                         variant="outline"
                         onClick={() => {
                           void updateTechRequirement(row.id, { quantity: qtyDraft[row.id] ?? row.quantity ?? '' })
-                            .then(() => { onToast(t('حُفظت الكمية', 'Quantity saved')); void load(true); })
+                            .then(() => { onToast(t('حُفظت الكمية', 'Quantity saved')); setQtyDraft((current) => { const next = { ...current }; delete next[row.id]; return next; }); })
                             .catch((err) => onToast(err instanceof Error ? err.message : t('فشل الحفظ', 'Save failed'), 'danger'));
                         }}
                       >
@@ -160,7 +179,7 @@ export function TechRequirementsPanel({
                       variant="outline"
                       onClick={() => {
                         void updateTechRequirement(row.id, { status: 'confirmed' })
-                          .then(() => { onToast(t('أُكد المتطلب', 'Requirement confirmed')); void load(true); })
+                          .then(() => onToast(t('أُكد المتطلب', 'Requirement confirmed')))
                           .catch((err) => onToast(err instanceof Error ? err.message : t('فشل التأكيد', 'Confirm failed'), 'danger'));
                       }}
                     >
@@ -175,7 +194,7 @@ export function TechRequirementsPanel({
     );
   }
 
-  if (recordId && !loading && !room) {
+  if (recordId && !loading && !live) {
     return <ErrorState message={t('الغرفة غير موجودة', 'Room not found')} />;
   }
 
@@ -186,7 +205,7 @@ export function TechRequirementsPanel({
         description={t('غرف ومتطلبات مرتبطة بملف العمل', 'Rooms and requirements on the workspace')}
         actions={can('technical_office.manage') ? <Button size="sm" onClick={onAddRoom}>{t('إضافة غرفة', 'Add room')}</Button> : null}
       />
-      <TechToolbar search={q} onSearch={(value) => { setQ(value); setOffset(0); }} searchLabel={t('بحث باسم الغرفة', 'Search room name')} />
+      <TechToolbar search={search} onSearch={(value) => { onSearch(value); setOffset(0); }} searchLabel={t('بحث باسم الغرفة', 'Search room name')} />
       <DataTable
         rows={rows}
         rowKey={(row) => row.id}

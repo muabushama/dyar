@@ -171,6 +171,7 @@ export interface TechBoqLine {
   drawing_id?: string | null;
   room_requirement_id?: string | null;
   product_id?: string | null;
+  uom_id?: string;
   uom_code: string;
   uom_name?: string;
   product_name?: string | null;

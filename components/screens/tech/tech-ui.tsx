@@ -5,10 +5,20 @@ import { Button, StatusBadge } from '@/components/ui';
 import { fetchAuthorizedBlob } from '@/lib/dyar-api';
 import type { Lang } from '@/lib/dyar-types';
 import type { TechTab } from '@/lib/nav/routes';
-import { CrmIcon, MetricCard, PageIntro, later, tFor } from '@/components/screens/crm/crm-ui';
+import { confirmDiscard, CrmIcon, MetricCard, PageIntro, later, tFor } from '@/components/screens/crm/crm-ui';
 import { statusTone } from '@/lib/tech-labels';
 
-export { CrmIcon, MetricCard, PageIntro, later, tFor };
+export { confirmDiscard, CrmIcon, MetricCard, PageIntro, later, tFor };
+
+export function useDebouncedSearch(ms = 300) {
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(search), ms);
+    return () => window.clearTimeout(timer);
+  }, [ms, search]);
+  return { search, onSearch: setSearch, q };
+}
 
 export const TECH_TABS: Array<{ id: TechTab; ar: string; en: string }> = [
   { id: 'overview', ar: 'نظرة عامة', en: 'Overview' },

@@ -2,6 +2,7 @@ import { downloadCsv, dyarRequest, type DyarRequestInit } from './dyar-api';
 import { fetchPage, toQuery, type PageResult } from './module-api';
 import type {
   TechBoqDetail,
+  TechBoqLine,
   TechBoqRow,
   TechDrawingDetail,
   TechDrawingRow,
@@ -19,6 +20,7 @@ import type {
 export type { PageResult };
 export type {
   TechBoqDetail,
+  TechBoqLine,
   TechBoqRow,
   TechDrawingDetail,
   TechDrawingRow,
@@ -205,6 +207,7 @@ export function createTechBoq(body: { projectId: string; title?: string }) {
 export function upsertTechBoqLine(
   boqId: string,
   body: {
+    id?: string;
     description: string;
     quantity: string;
     uomId: string;

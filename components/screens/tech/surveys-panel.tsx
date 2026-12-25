@@ -1,16 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, DataTable, ErrorState, Skeleton, Surface, TextField } from '@/components/ui';
+import { Button, DataTable, ErrorState, MonthPickerField, Skeleton, Surface, TextField } from '@/components/ui';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { queryCacheIdentity } from '@/lib/query-cache';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
+import { matchesTechRecord, monthBounds, shiftMonth } from '@/lib/tech-record';
 import { downloadTechFile, getTechSurvey, listTechSurveys, type TechSurveyRow } from '@/lib/tech-api';
 import { requestSourceLabel, surveyStatusLabel } from '@/lib/tech-labels';
-import { BackLink, PageIntro, TechFilePreview, TechPager, TechStatus, TechToolbar, later, tFor } from './tech-ui';
+import { BackLink, CrmIcon, PageIntro, TechFilePreview, TechPager, TechStatus, TechToolbar, later, tFor, useDebouncedSearch } from './tech-ui';
 
 export function TechSurveysPanel({
   lang,
@@ -20,6 +21,7 @@ export function TechSurveysPanel({
   view,
   can,
   fmtDateTime,
+  drawerDirty,
   onOpenList,
   onOpenRecord,
   onView,
@@ -29,6 +31,7 @@ export function TechSurveysPanel({
   onApprove,
   onCancel,
   onAttach,
+  onToast,
   busy,
 }: {
   lang: Lang;
@@ -38,6 +41,7 @@ export function TechSurveysPanel({
   view: string | null;
   can: (code: string) => boolean;
   fmtDateTime: (iso: string) => string;
+  drawerDirty?: boolean;
   onOpenList: () => void;
   onOpenRecord: (id: string) => void;
   onView: (view: 'list' | 'calendar') => void;
@@ -47,34 +51,51 @@ export function TechSurveysPanel({
   onApprove: (id: string) => void;
   onCancel: (id: string) => void;
   onAttach: (id: string, file: File) => void;
+  onToast: (msg: string, tone?: 'success' | 'danger') => void;
   busy: boolean;
 }) {
   const t = tFor(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const { search, onSearch, q } = useDebouncedSearch();
   const [rows, setRows] = useState<TechSurveyRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<TechSurveyRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const gen = useRef(0);
   const calendar = view === 'calendar';
   const sessionKey = `${recordId || 'list'}:${projectId || ''}:${queryCacheIdentity()}`;
+  const live = matchesTechRecord(recordId, detail?.id, detail?.code);
 
   const load = useCallback(
     async (fresh = false) => {
       const n = ++gen.current;
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
+      const translate = tRef.current;
       setError(null);
       const init = fresh ? { skipCache: true } : {};
       try {
         if (recordId) {
           const next = await getTechSurvey(recordId, init);
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
+          if (!matchesTechRecord(recordId, next.id, next.code)) {
+            setDetail(null);
+            setError(translate('المعاينة غير موجودة', 'Survey not found'));
+            return;
+          }
           setDetail(next);
         } else {
-          const next = await listTechSurveys({ q, limit: 25, offset, projectId: projectId || undefined }, init);
+          const range = monthBounds(month);
+          const next = await listTechSurveys(
+            calendar
+              ? { q, limit: 100, offset: 0, projectId: projectId || undefined, from: range.from, to: range.to }
+              : { q, limit: 25, offset, projectId: projectId || undefined },
+            init
+          );
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
           setRows(next.items);
           setTotal(next.total);
@@ -83,13 +104,13 @@ export function TechSurveysPanel({
       } catch (err) {
         if (n !== gen.current) return;
         setDetail(null);
-        if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
-        else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
+        if (isAccessDenied(err)) setError(translate('غير مصرح', 'Forbidden'));
+        else setError(err instanceof Error ? err.message : translate('تعذر التحميل', 'Unable to load'));
       } finally {
         if (n === gen.current) setLoading(false);
       }
     },
-    [offset, projectId, q, recordId, t]
+    [calendar, month, offset, projectId, q, recordId]
   );
 
   useEffect(() => {
@@ -101,25 +122,34 @@ export function TechSurveysPanel({
 
   useResourceSync([RESOURCE_FAMILIES.techSurveys], {
     visible,
+    dirty: Boolean(drawerDirty),
     onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () =>
+      onToast(
+        t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.'),
+        'danger'
+      ),
   });
 
-  const byDay = useMemo(() => {
-    const map = new Map<string, TechSurveyRow[]>();
-    for (const row of rows) {
-      const day = (row.scheduledAt || '').slice(0, 10);
-      if (!day) continue;
-      const list = map.get(day) || [];
-      list.push(row);
-      map.set(day, list);
+  const days = useMemo(() => {
+    const { from, to } = monthBounds(month);
+    const start = new Date(`${from}T00:00:00`);
+    const end = new Date(`${to}T00:00:00`);
+    const list: Array<{ iso: string; items: TechSurveyRow[] }> = [];
+    for (let cursor = new Date(start); cursor < end; cursor.setDate(cursor.getDate() + 1)) {
+      const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+      list.push({
+        iso,
+        items: rows.filter((row) => (row.scheduledAt || '').slice(0, 10) === iso),
+      });
     }
-    return map;
-  }, [rows]);
+    return list;
+  }, [month, rows]);
 
   if (error) return <ErrorState message={error} />;
   if (loading && !rows.length && !detail) return <Skeleton className="h-40" />;
 
-  if (recordId && detail?.id) {
+  if (recordId && live && detail) {
     const locked = detail.status === 'completed' || detail.status === 'cancelled';
     return (
       <div className="flex flex-col gap-4">
@@ -191,9 +221,11 @@ export function TechSurveysPanel({
     );
   }
 
-  if (recordId && !loading && !detail) {
+  if (recordId && !loading && !live) {
     return <ErrorState message={t('المعاينة غير موجودة', 'Survey not found')} />;
   }
+
+  const headers = lang === 'ar' ? ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'] : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
   return (
     <div className="flex flex-col gap-4">
@@ -208,21 +240,60 @@ export function TechSurveysPanel({
           </div>
         }
       />
-      <TechToolbar search={q} onSearch={(value) => { setQ(value); setOffset(0); }} searchLabel={t('بحث بالكود أو المشروع', 'Search code or project')} />
+      <TechToolbar search={search} onSearch={(value) => { onSearch(value); setOffset(0); }} searchLabel={t('بحث بالكود أو المشروع', 'Search code or project')} />
       {calendar ? (
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          {[...byDay.entries()].map(([day, items]) => (
-            <Surface key={day} className="p-3">
-              <p className="mb-2 font-mono text-caption" dir="ltr">{day}</p>
-              {items.map((row) => (
-                <button key={row.id} type="button" className="mb-1 flex w-full items-center justify-between rounded bg-surface-subtle px-2 py-1 text-start" onClick={() => onOpenRecord(row.code || row.id)}>
-                  <span>{row.code}</span>
-                  <TechStatus code={row.status} label={surveyStatusLabel(row.status, lang)} />
-                </button>
-              ))}
-            </Surface>
-          ))}
-        </div>
+        <Surface className="p-4">
+          <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-headline text-[18px] font-semibold">
+              {new Date(`${month}-01T00:00:00`).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'long', year: 'numeric' })}
+            </h3>
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="ghost" className="h-8 w-8 min-h-8 px-0" aria-label={t('الشهر السابق', 'Previous month')} onClick={() => setMonth((current) => shiftMonth(current, -1))}>
+                <CrmIcon name={lang === 'ar' ? 'chevron_right' : 'chevron_left'} />
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setMonth(new Date().toISOString().slice(0, 7))}>{t('اليوم', 'Today')}</Button>
+              <Button size="sm" variant="ghost" className="h-8 w-8 min-h-8 px-0" aria-label={t('الشهر التالي', 'Next month')} onClick={() => setMonth((current) => shiftMonth(current, 1))}>
+                <CrmIcon name={lang === 'ar' ? 'chevron_left' : 'chevron_right'} />
+              </Button>
+            </div>
+          </header>
+          <MonthPickerField lang={lang} label={t('الشهر', 'Month')} value={month} onChange={setMonth} />
+          <div className="mb-2 mt-3 grid grid-cols-7 gap-1 text-center font-label text-label-sm text-on-surface-variant">
+            {headers.map((day) => (
+              <span key={day}>{day}</span>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {(() => {
+              const start = new Date(`${month}-01T00:00:00`);
+              const leading = (start.getDay() + 1) % 7;
+              const cells = [
+                ...Array.from({ length: leading }, (_, index) => ({ iso: `pad-${index}`, items: [] as TechSurveyRow[], muted: true, label: '' })),
+                ...days.map((day) => ({ ...day, muted: false, label: day.iso.slice(8) })),
+              ];
+              return cells.map((day) => (
+                <div
+                  key={day.iso}
+                  className={`flex min-h-[88px] flex-col gap-1 rounded border p-1 text-start ${
+                    day.muted ? 'border-transparent text-on-surface-variant/40' : 'border-outline-variant bg-surface'
+                  }`}
+                >
+                  <span className="px-1 font-label text-label-sm tabular-nums">{day.label}</span>
+                  {day.items.map((row) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className="truncate rounded bg-primary-container px-1 py-0.5 text-start font-mono text-[11px] text-on-primary-container"
+                      onClick={() => onOpenRecord(row.code || row.id)}
+                    >
+                      {row.code}
+                    </button>
+                  ))}
+                </div>
+              ));
+            })()}
+          </div>
+        </Surface>
       ) : (
         <DataTable
           rows={rows}
@@ -240,7 +311,7 @@ export function TechSurveysPanel({
           ]}
         />
       )}
-      <TechPager lang={lang} total={total} limit={25} offset={offset} onPage={setOffset} />
+      {calendar ? null : <TechPager lang={lang} total={total} limit={25} offset={offset} onPage={setOffset} />}
     </div>
   );
 }

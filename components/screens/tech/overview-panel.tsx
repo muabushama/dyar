@@ -22,6 +22,8 @@ export function TechOverviewPanel({
   onSchedule,
   onUpload,
   onCreateBoq,
+  drawerDirty,
+  onToast,
 }: {
   lang: Lang;
   visible: boolean;
@@ -31,8 +33,12 @@ export function TechOverviewPanel({
   onSchedule: () => void;
   onUpload: () => void;
   onCreateBoq: () => void;
+  drawerDirty?: boolean;
+  onToast?: (msg: string, tone?: 'success' | 'danger') => void;
 }) {
   const t = tFor(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
   const cached = peekQueryCache<TechOverview>('/api/tech/overview');
   const [data, setData] = useState<TechOverview | null>(cached?.value ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +51,7 @@ export function TechOverviewPanel({
       const n = ++gen.current;
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
+      const translate = tRef.current;
       setError(null);
       try {
         const next = await getTechOverview(fresh ? { skipCache: true } : {});
@@ -52,13 +59,13 @@ export function TechOverviewPanel({
         setData(next);
       } catch (err) {
         if (n !== gen.current) return;
-        if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
-        else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
+        if (isAccessDenied(err)) setError(translate('غير مصرح', 'Forbidden'));
+        else setError(err instanceof Error ? err.message : translate('تعذر التحميل', 'Unable to load'));
       } finally {
         if (n === gen.current) setLoading(false);
       }
     },
-    [can, t]
+    [can]
   );
 
   useEffect(() => {
@@ -68,7 +75,13 @@ export function TechOverviewPanel({
 
   useResourceSync([RESOURCE_FAMILIES.techOverview], {
     visible,
+    dirty: Boolean(drawerDirty),
     onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () =>
+      onToast?.(
+        t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.'),
+        'danger'
+      ),
   });
 
   const counts = data?.counts;

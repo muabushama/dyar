@@ -10,8 +10,9 @@ import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
 import type { TechTab } from '@/lib/nav/routes';
 import { getTechWorkspace, listTechWorkspaces, type TechWorkspaceDetail, type TechWorkspaceRow } from '@/lib/tech-api';
+import { matchesTechRecord } from '@/lib/tech-record';
 import { boqStatusLabel, commercialStatusLabel, drawingStatusLabel, surveyStatusLabel } from '@/lib/tech-labels';
-import { BackLink, PageIntro, TechPager, TechStatus, TechToolbar, later, tFor } from './tech-ui';
+import { BackLink, PageIntro, TechPager, TechStatus, TechToolbar, later, tFor, useDebouncedSearch } from './tech-ui';
 
 export function TechWorkspacesPanel({
   lang,
@@ -19,23 +20,29 @@ export function TechWorkspacesPanel({
   recordId,
   can,
   fmtDate,
+  drawerDirty,
   onOpenList,
   onOpenRecord,
   onOpenTab,
+  onToast,
 }: {
   lang: Lang;
   visible: boolean;
   recordId: string | null;
   can: (code: string) => boolean;
   fmtDate: (iso: string) => string;
+  drawerDirty?: boolean;
   onOpenList: () => void;
   onOpenRecord: (id: string) => void;
   onOpenTab: (tab: TechTab, recordId?: string | null, project?: string | null) => void;
+  onToast?: (msg: string, tone?: 'success' | 'danger') => void;
 }) {
   const t = tFor(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const { search, onSearch, q } = useDebouncedSearch();
   const [rows, setRows] = useState<TechWorkspaceRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<TechWorkspaceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,12 +55,18 @@ export function TechWorkspacesPanel({
       const n = ++gen.current;
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
+      const translate = tRef.current;
       setError(null);
       const init = fresh ? { skipCache: true } : {};
       try {
         if (recordId) {
           const next = await getTechWorkspace(recordId, init);
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
+          if (!matchesTechRecord(recordId, next.project?.id, next.project?.uid, next.project?.code)) {
+            setDetail(null);
+            setError(translate('ملف العمل غير موجود', 'Workspace not found'));
+            return;
+          }
           setDetail(next);
           setRows([]);
         } else {
@@ -66,13 +79,13 @@ export function TechWorkspacesPanel({
       } catch (err) {
         if (n !== gen.current) return;
         setDetail(null);
-        if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
-        else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
+        if (isAccessDenied(err)) setError(translate('غير مصرح', 'Forbidden'));
+        else setError(err instanceof Error ? err.message : translate('تعذر التحميل', 'Unable to load'));
       } finally {
         if (n === gen.current) setLoading(false);
       }
     },
-    [offset, q, recordId, t]
+    [offset, q, recordId]
   );
 
   useEffect(() => {
@@ -84,13 +97,21 @@ export function TechWorkspacesPanel({
 
   useResourceSync([RESOURCE_FAMILIES.techWorkspaces], {
     visible,
+    dirty: Boolean(drawerDirty),
     onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () =>
+      onToast?.(
+        t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.'),
+        'danger'
+      ),
   });
 
   if (error) return <ErrorState message={error} />;
   if (loading && !rows.length && !detail) return <Skeleton className="h-40" />;
 
-  if (recordId && detail?.project) {
+  const live = matchesTechRecord(recordId, detail?.project?.id, detail?.project?.uid, detail?.project?.code);
+
+  if (recordId && live && detail?.project) {
     const project = detail.project;
     const projectKey = String(project.uid || project.id);
     return (
@@ -159,14 +180,14 @@ export function TechWorkspacesPanel({
     );
   }
 
-  if (recordId && !loading && !detail) {
+  if (recordId && !loading && !live) {
     return <ErrorState message={t('ملف العمل غير موجود', 'Workspace not found')} />;
   }
 
   return (
     <div className="flex flex-col gap-4">
       <PageIntro title={t('ملفات العمل', 'Technical workspaces')} description={t('المشاريع التمهيدية المرتبطة بالمكتب الفني', 'Preliminary projects in the technical office')} />
-      <TechToolbar search={q} onSearch={(value) => { setQ(value); setOffset(0); }} searchLabel={t('بحث بالكود أو العميل', 'Search code or customer')} />
+      <TechToolbar search={search} onSearch={(value) => { onSearch(value); setOffset(0); }} searchLabel={t('بحث بالكود أو العميل', 'Search code or customer')} />
       <DataTable
         rows={rows}
         rowKey={(row) => row.id}

@@ -28,7 +28,7 @@ import {
   type TechWorkspaceRow,
 } from '@/lib/tech-api';
 import type { TechEngineer, TechProduct, TechUom } from '@/lib/tech-types';
-import { TECH_TABS, tFor } from './tech/tech-ui';
+import { TECH_TABS, confirmDiscard, tFor } from './tech/tech-ui';
 import { TechOverviewPanel } from './tech/overview-panel';
 import { TechWorkspacesPanel } from './tech/workspaces-panel';
 import { SurveyCompleteFields, TechSurveysPanel } from './tech/surveys-panel';
@@ -65,6 +65,12 @@ export function TechShell() {
   const [workspaces, setWorkspaces] = useState<TechWorkspaceRow[]>([]);
   const [activeSurveyId, setActiveSurveyId] = useState<string | null>(null);
   const [activeBoqId, setActiveBoqId] = useState<string | null>(null);
+  const drawerDirty = Boolean(drawer);
+  const closeDrawer = () => {
+    if (!confirmDiscard(drawerDirty, t)) return;
+    setDrawer(null);
+    setForm({});
+  };
 
   const openLookups = (needEngineers = false, needProducts = false) => {
     void listTechWorkspaces({ limit: 100 }).then((data) => setWorkspaces(data.items || [])).catch(() => setWorkspaces([]));
@@ -117,7 +123,10 @@ export function TechShell() {
             role="tab"
             aria-selected={tab === item.id}
             className="crm-tab"
-            onClick={() => go(item.id, null, item.id === 'overview' ? null : location.projectId)}
+            onClick={() => {
+              if (!confirmDiscard(drawerDirty, t)) return;
+              go(item.id, null, item.id === 'overview' ? null : location.projectId);
+            }}
           >
             {lang === 'ar' ? item.ar : item.en}
           </button>
@@ -132,6 +141,8 @@ export function TechShell() {
             can={can}
             fmtDateTime={fmtDateTime}
             onOpenTab={(next, id, project) => go(next, id, project)}
+            drawerDirty={drawerDirty}
+            onToast={toast}
             onSchedule={() => { openLookups(true); setDrawer('survey'); }}
             onUpload={() => { openLookups(true); setDrawer('drawing'); }}
             onCreateBoq={() => { openLookups(); setDrawer('boq'); }}
@@ -147,6 +158,8 @@ export function TechShell() {
             recordId={tab === 'workspaces' ? location.recordId : null}
             can={can}
             fmtDate={fmtDate}
+            drawerDirty={drawerDirty}
+            onToast={toast}
             onOpenList={() => go('workspaces')}
             onOpenRecord={(id) => go('workspaces', id)}
             onOpenTab={(next, id, project) => go(next, id, project)}
@@ -167,6 +180,8 @@ export function TechShell() {
             onOpenList={() => go('surveys', null, location.projectId)}
             onOpenRecord={(id) => go('surveys', id, location.projectId)}
             onView={(next) => go('surveys', location.recordId, location.projectId, next)}
+            drawerDirty={drawerDirty}
+            onToast={toast}
             onSchedule={() => { openLookups(true); setForm(location.projectId ? { projectId: location.projectId } : {}); setDrawer('survey'); }}
             onReschedule={(survey: TechSurveyRow) => {
               setActiveSurveyId(survey.id);
@@ -195,6 +210,8 @@ export function TechShell() {
             can={can}
             onOpenList={() => go('drawings', null, location.projectId)}
             onOpenRecord={(id) => go('drawings', id, location.projectId)}
+            drawerDirty={drawerDirty}
+            onToast={toast}
             onCreate={() => { openLookups(true); setForm(location.projectId ? { projectId: location.projectId, drawingKind: '2d' } : { drawingKind: '2d' }); setDrawer('drawing'); }}
             onUploadRevision={(id, file, notes) => void run(() => uploadDrawingRevision(id, file, notes), t('تم رفع المراجعة', 'Revision uploaded'))}
             onReview={(id, action, notes) => void run(() => reviewTechDrawing(id, { action, notes }), action === 'approve' ? t('اعتمدت الرسمة', 'Drawing approved') : t('طلب تعديل', 'Revision requested'))}
@@ -213,6 +230,7 @@ export function TechShell() {
             can={can}
             onOpenList={() => go('requirements', null, location.projectId)}
             onOpenRecord={(id) => go('requirements', id, location.projectId)}
+            drawerDirty={drawerDirty}
             onAddRoom={() => { openLookups(); setForm(location.projectId ? { projectId: location.projectId } : {}); setDrawer('room'); }}
             onAddRequirement={() => { openLookups(false, true); setDrawer('requirement'); }}
             onToast={toast}
@@ -231,6 +249,7 @@ export function TechShell() {
             fmtDate={fmtDate}
             onOpenList={() => go('boq', null, location.projectId)}
             onOpenRecord={(id) => { setActiveBoqId(id); go('boq', id, location.projectId); }}
+            drawerDirty={drawerDirty}
             onCreate={() => { openLookups(); setForm(location.projectId ? { projectId: location.projectId } : {}); setDrawer('boq'); }}
             onAddLine={() => { openLookups(false, true); if (location.recordId) setActiveBoqId(location.recordId); setDrawer('line'); }}
             onToast={toast}
@@ -238,7 +257,7 @@ export function TechShell() {
         </div>
       ) : null}
 
-      <Drawer open={drawer === 'survey'} onClose={() => setDrawer(null)} title={t('جدولة معاينة', 'Schedule survey')} footer={<Button type="submit" form="tech-survey-form" disabled={busy}>{t('حفظ', 'Save')}</Button>}>
+      <Drawer open={drawer === 'survey'} onClose={closeDrawer} title={t('جدولة معاينة', 'Schedule survey')} footer={<Button type="submit" form="tech-survey-form" disabled={busy}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-survey-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           void run(() => createTechSurvey({ projectId: form.projectId, engineerUserId: form.engineerUserId, scheduledAt: form.scheduledAt, notes: form.notes }), t('حُفظ الموعد', 'Scheduled'));
@@ -250,7 +269,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'reschedule'} onClose={() => setDrawer(null)} title={t('إعادة جدولة المعاينة', 'Reschedule survey')} footer={<Button type="submit" form="tech-reschedule-form" disabled={busy || !activeSurveyId}>{t('حفظ', 'Save')}</Button>}>
+      <Drawer open={drawer === 'reschedule'} onClose={closeDrawer} title={t('إعادة جدولة المعاينة', 'Reschedule survey')} footer={<Button type="submit" form="tech-reschedule-form" disabled={busy || !activeSurveyId}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-reschedule-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!activeSurveyId) return;
@@ -261,7 +280,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'complete'} onClose={() => setDrawer(null)} title={t('إكمال المعاينة', 'Complete survey')} footer={<Button type="submit" form="tech-complete-form" disabled={busy || !activeSurveyId}>{t('تأكيد الإكمال', 'Confirm complete')}</Button>}>
+      <Drawer open={drawer === 'complete'} onClose={closeDrawer} title={t('إكمال المعاينة', 'Complete survey')} footer={<Button type="submit" form="tech-complete-form" disabled={busy || !activeSurveyId}>{t('تأكيد الإكمال', 'Confirm complete')}</Button>}>
         <form id="tech-complete-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!activeSurveyId) return;
@@ -271,7 +290,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'drawing'} onClose={() => setDrawer(null)} title={t('رسمة جديدة', 'New drawing')} footer={<Button type="submit" form="tech-drawing-form" disabled={busy}>{t('إنشاء', 'Create')}</Button>}>
+      <Drawer open={drawer === 'drawing'} onClose={closeDrawer} title={t('رسمة جديدة', 'New drawing')} footer={<Button type="submit" form="tech-drawing-form" disabled={busy}>{t('إنشاء', 'Create')}</Button>}>
         <form id="tech-drawing-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           void run(() => createTechDrawing({ projectId: form.projectId, title: form.title, drawingKind: (form.drawingKind as '2d' | '3d') || '2d', assignedUserId: form.assignedUserId || undefined }), t('أُنشئت الرسمة', 'Drawing created'));
@@ -283,7 +302,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'room'} onClose={() => setDrawer(null)} title={t('غرفة', 'Room')} footer={<Button type="submit" form="tech-room-form" disabled={busy}>{t('حفظ', 'Save')}</Button>}>
+      <Drawer open={drawer === 'room'} onClose={closeDrawer} title={t('غرفة', 'Room')} footer={<Button type="submit" form="tech-room-form" disabled={busy}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-room-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           void run(() => upsertTechRoom({ projectId: form.projectId, name: form.name, roomType: form.roomType, notes: form.notes, areaM2: form.areaM2 }), t('حُفظت الغرفة', 'Room saved'));
@@ -309,7 +328,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'requirement'} onClose={() => setDrawer(null)} title={t('متطلب', 'Requirement')} footer={<Button type="submit" form="tech-req-form" disabled={busy || !location.recordId}>{t('حفظ', 'Save')}</Button>}>
+      <Drawer open={drawer === 'requirement'} onClose={closeDrawer} title={t('متطلب', 'Requirement')} footer={<Button type="submit" form="tech-req-form" disabled={busy || !location.recordId}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-req-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!location.recordId) return;
@@ -322,7 +341,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'boq'} onClose={() => setDrawer(null)} title={t('مقايسة جديدة', 'New BOQ')} footer={<Button type="submit" form="tech-boq-form" disabled={busy}>{t('إنشاء', 'Create')}</Button>}>
+      <Drawer open={drawer === 'boq'} onClose={closeDrawer} title={t('مقايسة جديدة', 'New BOQ')} footer={<Button type="submit" form="tech-boq-form" disabled={busy}>{t('إنشاء', 'Create')}</Button>}>
         <form id="tech-boq-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           void run(() => createTechBoq({ projectId: form.projectId, title: form.title }), t('أُنشئت المقايسة', 'BOQ created'));
@@ -332,7 +351,7 @@ export function TechShell() {
         </form>
       </Drawer>
 
-      <Drawer open={drawer === 'line'} onClose={() => setDrawer(null)} title={t('بند مقايسة', 'BOQ line')} footer={<Button type="submit" form="tech-line-form" disabled={busy || !activeBoqId}>{t('حفظ', 'Save')}</Button>}>
+      <Drawer open={drawer === 'line'} onClose={closeDrawer} title={t('بند مقايسة', 'BOQ line')} footer={<Button type="submit" form="tech-line-form" disabled={busy || !activeBoqId}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-line-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!activeBoqId) return;

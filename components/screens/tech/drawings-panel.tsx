@@ -9,8 +9,9 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
 import { downloadTechFile, getTechDrawing, listTechDrawings, type TechDrawingDetail, type TechDrawingRow } from '@/lib/tech-api';
+import { matchesTechRecord } from '@/lib/tech-record';
 import { drawingKindLabel, drawingStatusLabel } from '@/lib/tech-labels';
-import { BackLink, PageIntro, TechFilePreview, TechPager, TechStatus, TechToolbar, later, tFor } from './tech-ui';
+import { BackLink, PageIntro, TechFilePreview, TechPager, TechStatus, TechToolbar, later, tFor, useDebouncedSearch } from './tech-ui';
 
 export function TechDrawingsPanel({
   lang,
@@ -18,11 +19,13 @@ export function TechDrawingsPanel({
   recordId,
   projectId,
   can,
+  drawerDirty,
   onOpenList,
   onOpenRecord,
   onCreate,
   onUploadRevision,
   onReview,
+  onToast,
   busy,
 }: {
   lang: Lang;
@@ -30,17 +33,21 @@ export function TechDrawingsPanel({
   recordId: string | null;
   projectId: string | null;
   can: (code: string) => boolean;
+  drawerDirty?: boolean;
   onOpenList: () => void;
   onOpenRecord: (id: string) => void;
   onCreate: () => void;
   onUploadRevision: (id: string, file: File, notes?: string) => void;
   onReview: (id: string, action: 'approve' | 'request_revision', notes?: string) => void;
+  onToast?: (msg: string, tone?: 'success' | 'danger') => void;
   busy: boolean;
 }) {
   const t = tFor(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const { search, onSearch, q } = useDebouncedSearch();
   const [rows, setRows] = useState<TechDrawingRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
   const [detail, setDetail] = useState<TechDrawingDetail | null>(null);
   const [notes, setNotes] = useState('');
@@ -48,18 +55,25 @@ export function TechDrawingsPanel({
   const [loading, setLoading] = useState(true);
   const gen = useRef(0);
   const sessionKey = `${recordId || 'list'}:${projectId || ''}:${queryCacheIdentity()}`;
+  const reviewDirty = Boolean(notes.trim());
 
   const load = useCallback(
     async (fresh = false) => {
       const n = ++gen.current;
       const epoch = getSyncEpoch();
       const identity = queryCacheIdentity();
+      const translate = tRef.current;
       setError(null);
       const init = fresh ? { skipCache: true } : {};
       try {
         if (recordId) {
           const next = await getTechDrawing(recordId, init);
           if (n !== gen.current || epoch !== getSyncEpoch() || identity !== queryCacheIdentity()) return;
+          if (!matchesTechRecord(recordId, next.drawing?.id, next.drawing?.code)) {
+            setDetail(null);
+            setError(translate('الرسمة غير موجودة', 'Drawing not found'));
+            return;
+          }
           setDetail(next);
         } else {
           const next = await listTechDrawings({ q, limit: 25, offset, projectId: projectId || undefined }, init);
@@ -71,13 +85,13 @@ export function TechDrawingsPanel({
       } catch (err) {
         if (n !== gen.current) return;
         setDetail(null);
-        if (isAccessDenied(err)) setError(t('غير مصرح', 'Forbidden'));
-        else setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
+        if (isAccessDenied(err)) setError(translate('غير مصرح', 'Forbidden'));
+        else setError(err instanceof Error ? err.message : translate('تعذر التحميل', 'Unable to load'));
       } finally {
         if (n === gen.current) setLoading(false);
       }
     },
-    [offset, projectId, q, recordId, t]
+    [offset, projectId, q, recordId]
   );
 
   useEffect(() => {
@@ -89,10 +103,17 @@ export function TechDrawingsPanel({
 
   useResourceSync([RESOURCE_FAMILIES.techDrawings], {
     visible,
+    dirty: Boolean(drawerDirty) || reviewDirty,
     onInvalidate: ({ fresh }) => void load(fresh),
+    onConflict: () =>
+      onToast?.(
+        t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.'),
+        'danger'
+      ),
   });
 
   const drawing = detail?.drawing;
+  const live = matchesTechRecord(recordId, drawing?.id, drawing?.code);
   const revisions = detail?.revisions || [];
   const latest = revisions[revisions.length - 1];
   const locked = drawing?.status === 'approved' || drawing?.status === 'issued';
@@ -100,7 +121,7 @@ export function TechDrawingsPanel({
   if (error) return <ErrorState message={error} />;
   if (loading && !rows.length && !detail) return <Skeleton className="h-40" />;
 
-  if (recordId && drawing?.id) {
+  if (recordId && live && drawing?.id) {
     return (
       <div className="flex flex-col gap-4">
         <BackLink onClick={onOpenList}>{t('مكتبة الرسومات', 'Drawings library')}</BackLink>
@@ -111,12 +132,12 @@ export function TechDrawingsPanel({
           actions={
             <div className="flex flex-wrap gap-2">
               {can('drawings.review') && !locked ? (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => onReview(String(drawing.id), 'request_revision', notes)}>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => { onReview(String(drawing.id), 'request_revision', notes); setNotes(''); }}>
                   {t('طلب تعديل', 'Request revision')}
                 </Button>
               ) : null}
               {can('drawings.approve') && !locked ? (
-                <Button size="sm" disabled={busy} onClick={() => onReview(String(drawing.id), 'approve', notes)}>
+                <Button size="sm" disabled={busy} onClick={() => { onReview(String(drawing.id), 'approve', notes); setNotes(''); }}>
                   {t('اعتماد', 'Approve')}
                 </Button>
               ) : null}
@@ -132,7 +153,7 @@ export function TechDrawingsPanel({
             )}
             {can('drawings.upload') && !locked ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input type="file" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) onUploadRevision(String(drawing.id), file, notes); }} />
+                <input type="file" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) { onUploadRevision(String(drawing.id), file, notes); setNotes(''); } }} />
               </div>
             ) : null}
             {!locked ? (
@@ -155,7 +176,7 @@ export function TechDrawingsPanel({
     );
   }
 
-  if (recordId && !loading && !drawing) {
+  if (recordId && !loading && !live) {
     return <ErrorState message={t('الرسمة غير موجودة', 'Drawing not found')} />;
   }
 
@@ -166,7 +187,7 @@ export function TechDrawingsPanel({
         description={t('مكتبة 2D/3D ومراجعات الملفات', '2D/3D library and file revisions')}
         actions={can('drawings.upload') ? <Button size="sm" onClick={onCreate}>{t('رفع رسمة', 'Upload drawing')}</Button> : null}
       />
-      <TechToolbar search={q} onSearch={(value) => { setQ(value); setOffset(0); }} searchLabel={t('بحث بالعنوان أو الكود', 'Search title or code')} />
+      <TechToolbar search={search} onSearch={(value) => { onSearch(value); setOffset(0); }} searchLabel={t('بحث بالعنوان أو الكود', 'Search title or code')} />
       <DataTable
         rows={rows}
         rowKey={(row) => row.id}
