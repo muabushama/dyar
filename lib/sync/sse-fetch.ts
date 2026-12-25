@@ -3,6 +3,8 @@
  * This uses the streaming GET itself (not a recurring preflight).
  */
 
+import { retryAfterHeaderMs } from '../net/safety.ts';
+
 export type SseTerminal = 'ok' | 'disabled' | 'auth' | 'forbidden' | 'rateLimit' | 'server' | 'network';
 
 export type SseConnection = { close: () => void };
@@ -65,8 +67,7 @@ export function openStatusAwareSse(
     }
     if (closed || signal.aborted) return;
     if (response.status === 204 || !response.ok) {
-      const retryRaw = response.headers.get('retry-after');
-      const retryAfterMs = retryRaw && Number.isFinite(Number(retryRaw)) ? Number(retryRaw) * 1000 : undefined;
+      const retryAfterMs = retryAfterHeaderMs(response.headers.get('retry-after'));
       handlers.onTerminal(classifyStatus(response.status, response.headers.get('content-type')), response.status, retryAfterMs);
       return;
     }

@@ -7,6 +7,7 @@ import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { parsePage, pageResult, type PageResult } from '../paging.js';
+import { noteCommittedSync } from '../sync/context.js';
 import { normalizePhone, uniqueNormalized } from '../phone.js';
 
 type Client = pg.PoolClient;
@@ -610,7 +611,9 @@ export async function createCustomer(
       phoneNormalized: item.normalized,
       label: item.label,
     }));
-    return mapCustomer(row as never, extraRows);
+    const mapped = mapCustomer(row as never, extraRows);
+    noteCommittedSync({ assigneeUserId: mapped.assignedUserId, resourceId: mapped.id });
+    return mapped;
   });
 }
 
@@ -732,7 +735,11 @@ export async function updateCustomer(
       entityType: 'customers',
       entityId: row.id,
     });
-  }).then(() => getCustomer(id, user));
+  }).then(async () => {
+    const updated = await getCustomer(id, user);
+    noteCommittedSync({ assigneeUserId: updated.assignedUserId, resourceId: updated.id });
+    return updated;
+  });
 }
 
 export async function archiveCustomer(id: string, user: AuthUser = currentUser()): Promise<{ ok: true }> {
@@ -753,6 +760,7 @@ export async function archiveCustomer(id: string, user: AuthUser = currentUser()
       entityType: 'customers',
       entityId: row.id,
     });
+    noteCommittedSync({ assigneeUserId: row.assigned_user_id, resourceId: row.id });
   });
   return { ok: true };
 }

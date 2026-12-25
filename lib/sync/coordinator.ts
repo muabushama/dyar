@@ -156,7 +156,28 @@ export function markLocalMutation(path: string, mutationId?: string): string {
   return id;
 }
 
+let heartbeatWatchdog: ReturnType<typeof setInterval> | null = null;
+
+function stopHeartbeatWatchdog(): void {
+  if (heartbeatWatchdog) globalThis.clearInterval(heartbeatWatchdog);
+  heartbeatWatchdog = null;
+}
+
+function armHeartbeatWatchdog(): void {
+  stopHeartbeatWatchdog();
+  heartbeatWatchdog = globalThis.setInterval(() => {
+    if (!sessionActive || resolvedMode !== 'sse') return;
+    if (!sseConnection && !sseAbort) return;
+    if (Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+    interrupted = sawLiveConnection;
+    stopSse();
+    setStatus('reconnecting');
+    scheduleReconnect();
+  }, 15_000);
+}
+
 function stopSse(): void {
+  stopHeartbeatWatchdog();
   sseAbort?.abort();
   sseAbort = null;
   sseConnection?.close();
@@ -178,17 +199,22 @@ function canReconnect(): boolean {
   return true;
 }
 
+function hasActiveSseAttempt(): boolean {
+  return Boolean(sseAbort || sseConnection);
+}
+
 function scheduleReconnect(delayMs?: number): void {
   if (!sessionActive || resolvedMode !== 'sse') return;
   if (Date.now() < sseCircuitOpenUntil) {
     setStatus('disconnected');
     return;
   }
+  if (hasActiveSseAttempt()) return;
+  if (reconnectTimer) return;
   if (!canReconnect()) {
     setStatus(interrupted ? 'needsRefresh' : 'disconnected');
     return;
   }
-  if (reconnectTimer) globalThis.clearTimeout(reconnectTimer);
   const jitter = Math.floor(Math.random() * 400);
   reconnectTimer = globalThis.setTimeout(() => {
     reconnectTimer = null;
@@ -278,7 +304,9 @@ function openSse(): void {
   if (Date.now() < sseCircuitOpenUntil) return;
   sseOpenAttempts += 1;
   stopSse();
+  lastSseAt = Date.now();
   sseAbort = new AbortController();
+  armHeartbeatWatchdog();
   sseConnection = openStatusAwareSse(
     sseUrl(),
     {
@@ -290,6 +318,9 @@ function openSse(): void {
       onEvent: handleSseEvent,
       onTerminal: handleSseTerminal,
       onDisconnect: () => {
+        sseConnection = null;
+        sseAbort = null;
+        stopHeartbeatWatchdog();
         if (!sessionActive || resolvedMode !== 'sse') return;
         interrupted = sawLiveConnection;
         setStatus('reconnecting');
@@ -370,10 +401,14 @@ function armPoll(): void {
 
 function onVisibility(): void {
   if (!sessionActive) return;
-  if (document.visibilityState !== 'visible') return;
-  if (resolvedMode === 'sse' && status !== 'connected' && status !== 'authExpired') {
-    scheduleReconnect(0);
-  }
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  if (resolvedMode !== 'sse') return;
+  if (status === 'authExpired') return;
+  if (status === 'connected' && Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+  if (Date.now() < sseCircuitOpenUntil) return;
+  if (reconnectTimer) return;
+  if (hasActiveSseAttempt()) return;
+  scheduleReconnect();
 }
 
 async function resolveRemoteMode(): Promise<void> {
@@ -446,6 +481,8 @@ export function stopSyncCoordinator(): void {
   sawLiveConnection = false;
   interrupted = false;
   sseCircuitOpenUntil = 0;
+  reconnectsInWindow = 0;
+  reconnectWindowStart = 0;
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
   setStatus('idle');
 }
@@ -473,9 +510,13 @@ export function requestSyncCatchup(): void {
 }
 
 export function requestVisibleReconcile(): void {
-  sseCircuitOpenUntil = 0;
   requestSyncCatchup();
-  if (resolvedMode === 'sse' && status !== 'connected') scheduleReconnect(0);
+  if (resolvedMode !== 'sse') return;
+  if (status === 'connected' && Date.now() - lastSseAt <= HEARTBEAT_STALE_MS) return;
+  if (Date.now() < sseCircuitOpenUntil) return;
+  if (reconnectTimer) return;
+  if (hasActiveSseAttempt()) return;
+  scheduleReconnect();
 }
 
 export function sseOpenAttemptsForTests(): number {
@@ -517,4 +558,51 @@ export function resolvedSyncModeForTests(): RemoteSyncMode {
 
 export function setResolvedSyncModeForTests(mode: RemoteSyncMode): void {
   resolvedMode = mode;
+}
+
+export function simulateVisibilityForTests(): void {
+  onVisibility();
+}
+
+export function setSseCircuitUntilForTests(until: number): void {
+  sseCircuitOpenUntil = until;
+}
+
+export function reconnectTimerArmedForTests(): boolean {
+  return Boolean(reconnectTimer);
+}
+
+export function armReconnectBackoffForTests(delayMs: number): void {
+  sessionActive = true;
+  resolvedMode = 'sse';
+  sseCircuitOpenUntil = 0;
+  reconnectsInWindow = 0;
+  sseAbort = null;
+  sseConnection = null;
+  if (reconnectTimer) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  scheduleReconnect(delayMs);
+}
+
+export function handleSseTerminalForTests(kind: SseTerminal, statusCode: number, retryAfterMs?: number): void {
+  sessionActive = true;
+  resolvedMode = 'sse';
+  handleSseTerminal(kind, statusCode, retryAfterMs);
+}
+
+export function tickHeartbeatWatchdogForTests(now = Date.now()): void {
+  lastSseAt = now - HEARTBEAT_STALE_MS - 1;
+  sessionActive = true;
+  resolvedMode = 'sse';
+  if (!sseAbort) sseAbort = new AbortController();
+  interrupted = sawLiveConnection;
+  stopSse();
+  setStatus('reconnecting');
+  scheduleReconnect();
+}
+
+export function sseCircuitOpenForTests(now = Date.now()): boolean {
+  return now < sseCircuitOpenUntil;
 }

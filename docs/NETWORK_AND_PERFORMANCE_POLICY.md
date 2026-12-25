@@ -52,7 +52,11 @@ A GET is **not** allowed for: rerenders, callback identity changes, theme, langu
 
 Permission to read a family is not enough. The server sends a `change` only when it can **prove** the mutated resource is in the employee’s scopes (for example `all_resources`, CRM assignee match, or `selected_projects` containing the project id on the event).
 
-If eligibility cannot be proven without an extra lookup (typical for `own_assigned` / department CRM mutations that do not carry a matching assignee id), **the event is withheld**. That employee will not see a live toast of unauthorized activity. They pick up allowed rows on next authorized page load, Retry, or post-gap visible reconcile. This is an intentional limitation, not silent full-data catch-up.
+CRM mutations attach **committed** assignee and resource ids from the persisted row (request-local context after the write). The client never supplies those ids for authorization. An `own_assigned` employee whose user id matches the committed assignee receives the event; a restricted employee who is not the assignee does not.
+
+If eligibility still cannot be proven without an extra lookup (typical for department-only CRM rows), **the event is withheld**. That employee will not see a live toast of unauthorized activity. They pick up allowed rows on next authorized page load, Retry, or post-gap visible reconcile. This is an intentional limitation, not silent full-data catch-up.
+
+Visibility returning to the tab must not override an existing `Retry-After` deadline (numeric seconds or HTTP-date), a scheduled backoff, a terminal SSE circuit, or an active connection. A stalled stream (no `ping`/`hello`/`change` for 45s) is aborted and reconnected under the same budgets. That watchdog does not poll business data.
 
 Events carry families + mutation id only. They do not include sensitive record bodies.
 

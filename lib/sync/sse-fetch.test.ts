@@ -38,6 +38,53 @@ async function main() {
     abort.abort();
     assert.equal(kind, item.expect, `status ${item.status}`);
   }
+  let numericRetry: number | undefined;
+  globalThis.fetch = (async () =>
+    new Response(null, {
+      status: 429,
+      headers: { 'Retry-After': '7', 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+  const abortNumeric = new AbortController();
+  openStatusAwareSse(
+    '/api/sync/events',
+    {
+      onHello: () => undefined,
+      onEvent: () => undefined,
+      onTerminal: (_kind, _status, retryAfterMs) => {
+        numericRetry = retryAfterMs;
+      },
+      onDisconnect: () => undefined,
+    },
+    abortNumeric.signal
+  );
+  await delay(120);
+  abortNumeric.abort();
+  assert.equal(numericRetry, 7_000);
+
+  let dateRetry: number | undefined;
+  const httpDate = new Date(Date.now() + 9_000).toUTCString();
+  globalThis.fetch = (async () =>
+    new Response(null, {
+      status: 429,
+      headers: { 'Retry-After': httpDate, 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+  const abortDate = new AbortController();
+  openStatusAwareSse(
+    '/api/sync/events',
+    {
+      onHello: () => undefined,
+      onEvent: () => undefined,
+      onTerminal: (_kind, _status, retryAfterMs) => {
+        dateRetry = retryAfterMs;
+      },
+      onDisconnect: () => undefined,
+    },
+    abortDate.signal
+  );
+  await delay(120);
+  abortDate.abort();
+  assert.ok(dateRetry !== undefined && dateRetry >= 8_000 && dateRetry <= 9_000, 'HTTP-date Retry-After must be honored');
+
   globalThis.fetch = original;
   console.log('sse-fetch status tests passed');
 }

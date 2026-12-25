@@ -46,13 +46,31 @@ async function main() {
   assert.deepEqual(withheld.families, []);
   assert.equal(withheld.catchup, false, 'must not hint catch-up when eligibility cannot be proven');
 
-  const assigned = filterChangeForUser(scoped, {
+  const eligibleId = '22222222-2222-4222-8222-222222222222';
+  const ineligibleId = '33333333-3333-4333-8333-333333333333';
+  const eligible = user({
+    id: eligibleId,
+    isRoot: false,
+    effectivePermissions: ['customers.read'],
+    scopes: [{ id: '1', scopeType: 'own_assigned', resourceId: null }],
+  });
+  const ineligible = user({
+    id: ineligibleId,
+    isRoot: false,
+    effectivePermissions: ['customers.read'],
+    scopes: [{ id: '1', scopeType: 'own_assigned', resourceId: null }],
+  });
+  const assignedChange = {
     families: ['/api/crm/customers'],
     revision: 'x',
-    visibility: 'restricted',
-    assigneeUserId: scoped.id,
-  });
-  assert.ok(assigned.families.includes('/api/crm/customers'));
+    visibility: 'restricted' as const,
+    assigneeUserId: eligibleId,
+  };
+  const assigned = filterChangeForUser(eligible, assignedChange);
+  assert.ok(assigned.families.includes('/api/crm/customers'), 'eligible restricted employee must receive the event');
+  const withheldOther = filterChangeForUser(ineligible, assignedChange);
+  assert.deepEqual(withheldOther.families, [], 'ineligible restricted employee must not receive the event');
+  assert.equal(withheldOther.catchup, false);
 
   const allowed = filterChangeForUser(all, {
     families: ['/api/crm/customers'],

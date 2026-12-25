@@ -1,6 +1,7 @@
 import { familiesFromPath, resourceIdFromPath } from './families.js';
 import type { SyncChange } from './families.js';
 import { parseMutationId } from './mutation-id.js';
+import { readCommittedSync, type CommittedSyncContext } from './context.js';
 
 type Listener = (change: SyncChange) => void;
 
@@ -23,17 +24,26 @@ export function subscribeSyncChange(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-export function publishFromHttpPath(path: string, status: number, method: string, mutationId?: string): void {
+export function publishFromHttpPath(
+  path: string,
+  status: number,
+  method: string,
+  mutationId?: string,
+  committed: CommittedSyncContext = readCommittedSync()
+): void {
   if (status >= 400) return;
   const verb = method.toUpperCase();
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return;
   if (!path.startsWith('/api/')) return;
-  const resourceId = resourceIdFromPath(path);
+  const pathId = resourceIdFromPath(path);
+  const resourceId = committed.resourceId || pathId;
+  const assigneeUserId = committed.assigneeUserId ?? null;
   publishSyncChange({
     families: familiesFromPath(path),
     revision: parseMutationId(mutationId) || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    visibility: 'all',
+    visibility: assigneeUserId ? 'restricted' : 'all',
     resourceId,
-    projectId: path.startsWith('/api/projects') ? resourceId : null,
+    projectId: committed.projectId ?? (path.startsWith('/api/projects') ? resourceId : null),
+    assigneeUserId,
   });
 }

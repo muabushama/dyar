@@ -9,6 +9,7 @@ import { badRequest, forbidden, notFound } from '../errors.js';
 import { parsePage, pageResult, type PageResult } from '../paging.js';
 import { normalizePhone } from '../phone.js';
 import { assertEligibleCampaign, nextCode, resolveLookupCode } from './crm.js';
+import { noteCommittedSync } from '../sync/context.js';
 
 type Client = pg.PoolClient;
 const LEAD_SORT = ['created_at', 'code', 'status', 'follow_up'];
@@ -591,6 +592,7 @@ export async function createLead(
       entityId: inserted.rows[0].id,
       redactedChanges: { campaignId: input.campaignId || null },
     });
+    noteCommittedSync({ assigneeUserId: assignedUserId, resourceId: inserted.rows[0].id });
     return inserted.rows[0].code;
   }).then((code) => getLead(code, user));
 }
@@ -762,6 +764,7 @@ export async function updateLead(
       entityType: 'leads',
       entityId: row.id,
     });
+    noteCommittedSync({ assigneeUserId: nextAssigned, resourceId: row.id });
     return row.code;
   }).then((code) => getLead(code, user));
 }
@@ -787,6 +790,7 @@ export async function archiveLead(id: string, user: AuthUser = currentUser()): P
       entityType: 'leads',
       entityId: row.id,
     });
+    noteCommittedSync({ assigneeUserId: row.assigned_user_id, resourceId: row.id });
   });
   return { ok: true };
 }
