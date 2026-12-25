@@ -33,8 +33,10 @@ export function shouldCatchupWhileSseConnected(input: {
   hidden: boolean;
   catchupWhileConnected: boolean;
   heartbeatStaleMs: number;
+  force?: boolean;
 }): boolean {
   if (input.hidden) return false;
+  if (input.force) return true;
   if (!input.sseConnected) return true;
   if (input.catchupWhileConnected) return true;
   if (input.now - input.lastSseAt > input.heartbeatStaleMs) return true;

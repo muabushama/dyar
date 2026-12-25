@@ -1,27 +1,36 @@
 import { familiesFromPath } from './families.js';
 import type { SyncChange } from './families.js';
+import { parseMutationId } from './mutation-id.js';
 
 type Listener = (change: SyncChange) => void;
 
-const listeners = new Set<Listener>();
+/** Process-wide bus so Next-bundled SSE and Express mutations share listeners. */
+export const SYNC_BUS_KEY = Symbol.for('dyar.sync.bus');
+
+function busListeners(): Set<Listener> {
+  const globalState = globalThis as typeof globalThis & { [SYNC_BUS_KEY]?: Set<Listener> };
+  if (!globalState[SYNC_BUS_KEY]) globalState[SYNC_BUS_KEY] = new Set();
+  return globalState[SYNC_BUS_KEY];
+}
 
 export function publishSyncChange(change: SyncChange): void {
-  listeners.forEach((listener) => listener(change));
+  busListeners().forEach((listener) => listener(change));
 }
 
 export function subscribeSyncChange(listener: Listener): () => void {
+  const listeners = busListeners();
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function publishFromHttpPath(path: string, status: number, method: string): void {
+export function publishFromHttpPath(path: string, status: number, method: string, mutationId?: string): void {
   if (status >= 400) return;
   const verb = method.toUpperCase();
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return;
   if (!path.startsWith('/api/')) return;
   publishSyncChange({
     families: familiesFromPath(path),
-    revision: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    revision: parseMutationId(mutationId) || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     visibility: 'all',
   });
 }

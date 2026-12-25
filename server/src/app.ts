@@ -20,7 +20,7 @@ export function createApp() {
     cors({
       origin: config.corsOrigin.split(',').map((value) => value.trim()),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id'],
     })
   );
   app.use(express.json({ limit: '10mb' }));
@@ -33,7 +33,8 @@ export function createApp() {
         published = true;
         const path = String(req.originalUrl || req.url || '').split('?')[0];
         try {
-          publishFromHttpPath(path, res.statusCode, req.method);
+          const mutationId = req.header('x-dyar-mutation-id') || req.header('X-Dyar-Mutation-Id');
+          publishFromHttpPath(path, res.statusCode, req.method, mutationId);
         } catch {
           // never fail the HTTP response because of fan-out
         }

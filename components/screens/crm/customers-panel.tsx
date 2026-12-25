@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -32,7 +33,7 @@ import {
 import { peekPage } from '@/lib/crm-cache';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
-import { DyarApiError, downloadCsv } from '@/lib/dyar-api';
+import { DyarApiError, downloadCsv, isAccessDenied } from '@/lib/dyar-api';
 import { toQuery } from '@/lib/module-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
@@ -145,6 +146,7 @@ export function CustomersPanel({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const cached = fresh ? undefined : peekPage<CrmCustomer>('/api/crm/customers', { q, limit, offset, ...filters });
     if (cached) {
       setRows(cached.value.items);
@@ -154,14 +156,18 @@ export function CustomersPanel({
     setError(null);
     try {
       const page = await listCustomers({ q, limit, offset, ...filters }, fresh ? { skipCache: true } : {});
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [filters, offset, q, t]);
 

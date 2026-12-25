@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -183,6 +185,7 @@ export function LeadsPanel({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const params = { q, limit, offset, status: statusFilter || undefined };
     const cached = fresh ? undefined : peekPage<CrmLead>('/api/crm/leads', params);
     if (cached) {
@@ -197,15 +200,20 @@ export function LeadsPanel({
         listLeads(params, init),
         listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }, init),
       ]);
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       setPipeline(board.items);
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setPipeline([]);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [offset, q, statusFilter, t]);
 

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
 import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { peekQueryCache } from '@/lib/query-cache';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
@@ -50,6 +52,7 @@ export function OverviewPanel({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     if (peekQueryCache('/api/crm/overview') && !fresh) setLoading(false);
     setError(null);
     const init = fresh ? { skipCache: true } : {};
@@ -61,14 +64,18 @@ export function OverviewPanel({
           ? getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init)
           : Promise.resolve(null),
       ]);
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setData(overview);
       setAnalytics(analyticsPage);
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setData(null);
+        setAnalytics(null);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, t]);
 

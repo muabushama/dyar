@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { useRouter } from 'next/navigation';
 import { hrefForProject, isUuid } from '@/lib/nav/routes';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
@@ -102,7 +104,10 @@ export function ProjectsScreen({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     if (!can('projects.read')) {
+      setRows([]);
+      setTotal(0);
       setError(t('ليست لديك صلاحية عرض المشاريع.', 'You do not have permission to view projects.'));
       setLoading(false);
       return;
@@ -111,14 +116,18 @@ export function ProjectsScreen({
     setError(null);
     try {
       const page = await listProjects({ q, limit, offset }, fresh ? { skipCache: true } : {});
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err) || !can('projects.read')) {
+        setRows([]);
+        setTotal(0);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, offset, q, t]);
 

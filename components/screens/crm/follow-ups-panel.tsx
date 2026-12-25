@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   Button,
   Cluster,
@@ -104,6 +106,7 @@ export function FollowUpsPanel({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const status = bucket === 'completed' || bucket === 'cancelled' ? bucket : bucket || undefined;
     const cached = fresh
       ? undefined
@@ -134,15 +137,20 @@ export function FollowUpsPanel({
           init
         ),
       ]);
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       setCalendarRows(calendar.items);
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setCalendarRows([]);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [bucket, month, offset, presetCustomerId, presetLeadId, t]);
 

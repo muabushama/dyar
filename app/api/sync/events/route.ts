@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { ensureDyarBackend } from '@/lib/dyar-backend';
 import { loadAuthUser, parseCookies, SESSION_COOKIE } from '../../../../server/src/auth/session';
 import { assertRuntimeReady } from '../../../../server/src/readiness';
 import { SSE_HEADERS, startSseSession } from '../../../../server/src/sync/sse';
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
 
   let user;
   try {
+    await ensureDyarBackend();
     await assertRuntimeReady();
     user = await loadAuthUser(token);
   } catch {

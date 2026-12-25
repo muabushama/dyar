@@ -24,14 +24,18 @@ import { decideSyncInvalidate } from './use-resource-sync.ts';
 import {
   applyRemoteSyncForTests,
   handleIncomingSyncMessageForTests,
+  lastLocalBroadcastForTests,
   markLocalMutation,
+  runReconnectCatchupForTests,
   setSyncAuthHandler,
+  setSyncCatchupPolicy,
   sseOpenAttemptsForTests,
   startSyncCoordinator,
   stopSyncCoordinator,
   subscribeSyncApply,
   type SyncApplyEvent,
 } from './coordinator.ts';
+import { bumpSyncEpoch } from './session-epoch.ts';
 import { hrefForCrmTab, hrefForModule, hrefForProject, parseAppLocation } from '../nav/routes.ts';
 
 function delay(ms: number): Promise<void> {
@@ -94,6 +98,18 @@ async function main() {
     shouldCatchupWhileSseConnected({
       sseConnected: true,
       lastSseAt: 10_000,
+      now: 10_500,
+      hidden: false,
+      catchupWhileConnected: false,
+      heartbeatStaleMs: 45_000,
+      force: true,
+    }),
+    true
+  );
+  assert.equal(
+    shouldCatchupWhileSseConnected({
+      sseConnected: true,
+      lastSseAt: 10_000,
       now: 80_000,
       hidden: false,
       catchupWhileConnected: false,
@@ -126,6 +142,9 @@ async function main() {
   assert.equal(guard.isLive(second), true);
   guard.setSession('session-b');
   assert.equal(guard.isLive(second), false);
+  const live = guard.next();
+  bumpSyncEpoch();
+  assert.equal(guard.isLive(live), false, 'previous session in-flight tokens must die');
 
   assert.equal(decideSyncInvalidate({ dirty: true, visible: true }), 'conflict');
   assert.equal(decideSyncInvalidate({ dirty: false, visible: false }), 'defer');
@@ -134,12 +153,25 @@ async function main() {
   stopSyncCoordinator();
   const received: SyncApplyEvent[] = [];
   const unsub = subscribeSyncApply((event) => received.push(event));
-  markLocalMutation('/api/crm/customers');
+  const localOnly = markLocalMutation('/api/crm/customers');
+  await delay(80);
+  assert.ok(
+    received.some((event) => event.source === 'local' && event.families.includes(RESOURCE_FAMILIES.customers)),
+    'a local mutation alone must notify subscribers'
+  );
+  assert.equal(lastLocalBroadcastForTests()?.mutationId, localOnly);
+  assert.ok(lastLocalBroadcastForTests()?.families.includes(RESOURCE_FAMILIES.customers));
+  const afterLocal = received.length;
+  applyRemoteSyncForTests(['/api/crm/customers'], localOnly);
+  await delay(80);
+  assert.equal(received.length, afterLocal, 'SSE echo of the same mutation id must be suppressed');
+
   applyRemoteSyncForTests(['/api/crm/campaigns'], 'remote-within-1200ms');
   await delay(80);
-  const families = received.flatMap((event) => event.families);
-  assert.ok(families.includes(RESOURCE_FAMILIES.customers) || families.includes(RESOURCE_FAMILIES.campaigns));
-  assert.ok(families.includes(RESOURCE_FAMILIES.campaigns), 'unrelated remote mutation must not be dropped');
+  assert.ok(
+    received.some((event) => event.families.includes(RESOURCE_FAMILIES.campaigns)),
+    'unrelated remote mutation must not be dropped'
+  );
   received.length = 0;
   applyRemoteSyncForTests(['/api/crm/campaigns'], 'repeat-1');
   applyRemoteSyncForTests(['/api/crm/campaigns'], 'repeat-2');
@@ -151,6 +183,20 @@ async function main() {
   const opens = sseOpenAttemptsForTests();
   startSyncCoordinator('user-nav');
   assert.equal(sseOpenAttemptsForTests(), opens, 'module navigation must not reopen SSE for the same session');
+
+  setSyncCatchupPolicy(false);
+  let revisionFetches = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes('/api/sync/revision')) {
+      revisionFetches += 1;
+      return new Response(JSON.stringify({ conservative: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return originalFetch(input as RequestInfo);
+  }) as typeof fetch;
+  await runReconnectCatchupForTests();
+  globalThis.fetch = originalFetch;
+  assert.ok(revisionFetches >= 1, 'reconnect must catch up even for unrestricted users');
   stopSyncCoordinator();
 
   let authReason: string | null = null;

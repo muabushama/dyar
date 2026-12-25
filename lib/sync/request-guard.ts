@@ -1,3 +1,7 @@
+import { getSyncEpoch } from './session-epoch';
+
+export type RequestToken = { generation: number; sessionKey: string; epoch: number };
+
 export function createRequestGuard() {
   let generation = 0;
   let sessionKey = '';
@@ -9,12 +13,12 @@ export function createRequestGuard() {
         generation += 1;
       }
     },
-    next() {
+    next(): RequestToken {
       generation += 1;
-      return { generation, sessionKey };
+      return { generation, sessionKey, epoch: getSyncEpoch() };
     },
-    isLive(token: { generation: number; sessionKey: string }) {
-      return token.generation === generation && token.sessionKey === sessionKey;
+    isLive(token: RequestToken) {
+      return token.generation === generation && token.sessionKey === sessionKey && token.epoch === getSyncEpoch();
     },
   };
 }

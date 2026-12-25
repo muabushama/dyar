@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAccessDenied } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
 import {
   ActionMenu,
@@ -162,6 +164,7 @@ export function CampaignsPanel({
   const loadGen = useRef(0);
   const load = useCallback(async (fresh = false) => {
     const gen = ++loadGen.current;
+    const epoch = getSyncEpoch();
     const cached = fresh ? undefined : peekPage<CrmCampaign>('/api/crm/campaigns', { q, limit, offset });
     if (cached) {
       setRows(cached.value.items);
@@ -172,33 +175,38 @@ export function CampaignsPanel({
     const init = fresh ? { skipCache: true } : {};
     try {
       const page = await listCampaigns({ q, limit, offset }, init);
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
       try {
         const activePage = await listCampaigns({ status: 'active', limit: 1 }, init);
-        if (gen !== loadGen.current) return;
+        if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
         setActiveTotal(activePage.total);
       } catch {
-        if (gen !== loadGen.current) return;
+        if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
         setActiveTotal(page.items.filter((row) => row.status === 'active').length);
       }
       if (can('crm.analytics.read')) {
         const today = new Date().toISOString().slice(0, 10);
         try {
           const nextAnalytics = await getCrmAnalytics({ from: `${today.slice(0, 4)}-01-01`, to: today, grain: 'month' }, init);
-          if (gen !== loadGen.current) return;
+          if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
           setAnalytics(nextAnalytics);
         } catch {
-          if (gen !== loadGen.current) return;
+          if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
           setAnalytics(null);
         }
       }
     } catch (err) {
-      if (gen !== loadGen.current) return;
+      if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
+      if (isAccessDenied(err)) {
+        setRows([]);
+        setTotal(0);
+        setAnalytics(null);
+      }
       setError(err instanceof Error ? err.message : t('تعذر التحميل', 'Unable to load'));
     } finally {
-      if (gen === loadGen.current) setLoading(false);
+      if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
   }, [can, offset, q, t]);
 
@@ -218,21 +226,22 @@ export function CampaignsPanel({
       return;
     }
     const gen = ++detailGen.current;
+    const epoch = getSyncEpoch();
     if (shownDetailId.current !== detailId) {
       setPerformance(null);
     }
     try {
       const next = await getCampaignPerformance(detailId, filters, fresh ? { skipCache: true } : {});
-      if (gen !== detailGen.current) return;
+      if (gen !== detailGen.current || epoch !== getSyncEpoch()) return;
       shownDetailId.current = detailId;
       setPerformance(next);
     } catch (err) {
-      if (gen !== detailGen.current) return;
+      if (gen !== detailGen.current || epoch !== getSyncEpoch()) return;
       shownDetailId.current = null;
       setPerformance(null);
       onToast(err instanceof Error ? err.message : t('تعذر فتح الحملة', 'Unable to open campaign'));
     } finally {
-      if (gen === detailGen.current) setDetailLoading(false);
+      if (gen === detailGen.current && epoch === getSyncEpoch()) setDetailLoading(false);
     }
   }, [detailId, filters, onToast, t]);
 

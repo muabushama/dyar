@@ -8,6 +8,7 @@ import {
   shouldCatchupWhileSseConnected,
   type MutationIds,
 } from './correlation';
+import { bumpSyncEpoch, getSyncEpoch } from './session-epoch';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : '');
 
@@ -54,6 +55,7 @@ let pendingFresh = false;
 let pendingSource: SyncApplyEvent['source'] = 'sse';
 let coordinatorSessionKey = '';
 let sseOpenAttempts = 0;
+let lastLocalBroadcast: { families: string[]; mutationId?: string } | null = null;
 
 function emitStatus(): void {
   statusListeners.forEach((listener) => listener(status));
@@ -92,12 +94,14 @@ function queueApply(
   sourceName: SyncApplyEvent['source'],
   options: { mutationId?: string; fresh?: boolean; skipBroadcast?: boolean } = {}
 ): void {
-  if (isOwnMutationEcho(localMutationIds, options.mutationId)) return;
+  const remote = sourceName === 'sse' || sourceName === 'broadcast';
+  if (remote && isOwnMutationEcho(localMutationIds, options.mutationId)) return;
   if (options.mutationId) rememberMutationId(localMutationIds, options.mutationId);
   for (const family of families) pendingFamilies.add(family);
   if (options.fresh) pendingFresh = true;
   pendingSource = sourceName;
   if (!options.skipBroadcast && sourceName === 'local') {
+    lastLocalBroadcast = { families, mutationId: options.mutationId };
     source?.post({ kind: 'families', families, revision: options.mutationId });
   }
   if (!coalesceTimer) {
@@ -128,11 +132,16 @@ export function setSyncCatchupPolicy(next: boolean): void {
   catchupWhileConnected = next;
 }
 
-export function markLocalMutation(path: string): string {
+export function beginLocalMutation(): string {
   const mutationId = newMutationId();
   rememberMutationId(localMutationIds, mutationId);
-  queueApply([cacheFamily(path)], 'local', { mutationId, fresh: true });
   return mutationId;
+}
+
+export function markLocalMutation(path: string, mutationId?: string): string {
+  const id = mutationId || newMutationId();
+  queueApply([cacheFamily(path)], 'local', { mutationId: id, fresh: true });
+  return id;
 }
 
 function stopSse(): void {
@@ -171,7 +180,7 @@ function openSse(): void {
     lastSseAt = Date.now();
     backoffMs = 1_000;
     setStatus('connected');
-    void conservativeCatchup();
+    void conservativeCatchup({ force: true });
   });
   eventSource.addEventListener('ping', () => {
     lastSseAt = Date.now();
@@ -216,8 +225,10 @@ function openSse(): void {
   };
 }
 
-async function conservativeCatchup(): Promise<void> {
-  if (!sessionActive || typeof document === 'undefined' || document.visibilityState === 'hidden') return;
+async function conservativeCatchup(options: { force?: boolean } = {}): Promise<void> {
+  const epoch = getSyncEpoch();
+  if (!sessionActive) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
   const live = status === 'connected' && Date.now() - lastSseAt < HEARTBEAT_STALE_MS;
   if (
     !shouldCatchupWhileSseConnected({
@@ -227,6 +238,7 @@ async function conservativeCatchup(): Promise<void> {
       hidden: false,
       catchupWhileConnected,
       heartbeatStaleMs: HEARTBEAT_STALE_MS,
+      force: options.force,
     })
   ) {
     return;
@@ -237,6 +249,7 @@ async function conservativeCatchup(): Promise<void> {
       cache: 'no-store',
       headers: { 'Cache-Control': 'no-cache' },
     });
+    if (epoch !== getSyncEpoch() || !sessionActive) return;
     if (response.status === 401 || response.status === 403) {
       setStatus('authExpired');
       authHandler?.('expired');
@@ -244,9 +257,11 @@ async function conservativeCatchup(): Promise<void> {
     }
     if (!response.ok) return;
     const body = (await response.json()) as { conservative?: boolean; families?: string[] };
+    if (epoch !== getSyncEpoch() || !sessionActive) return;
     if (body.families?.length) queueApply(body.families, 'catchup', { fresh: true });
     else queueApply(['*catchup*'], 'catchup', { fresh: true });
   } catch {
+    if (epoch !== getSyncEpoch()) return;
     if (!eventSource) setStatus('disconnected');
   }
 }
@@ -272,7 +287,7 @@ function onVisibility(): void {
   if (!sessionActive) return;
   if (document.visibilityState === 'visible') {
     if (status !== 'connected') openSse();
-    void conservativeCatchup();
+    void conservativeCatchup({ force: true });
   }
 }
 
@@ -284,7 +299,7 @@ export function startSyncCoordinator(userId: string | null): void {
   if (!userId) return;
   sessionActive = true;
   startedForUserId = userId;
-  coordinatorSessionKey = userId;
+  coordinatorSessionKey = `${userId}:${bumpSyncEpoch()}`;
   origin = createSyncOrigin();
   audience = syncAudienceFromUserId(userId);
   source = openSyncBroadcast(audience, origin, (message) => {
@@ -296,9 +311,8 @@ export function startSyncCoordinator(userId: string | null): void {
   });
   unsubscribeCache = subscribeQueryCache((event) => {
     if (event.type === 'identity') {
-      applyListeners.forEach((listener) =>
-        listener({ families: ['/api/auth'], generation: event.generation, source: 'local', fresh: true })
-      );
+      bumpSyncEpoch();
+      queueApply(['*catchup*', '/api/auth'], 'catchup', { fresh: true });
     }
   });
   openSse();
@@ -310,6 +324,7 @@ export function stopSyncCoordinator(): void {
   sessionActive = false;
   startedForUserId = null;
   coordinatorSessionKey = '';
+  bumpSyncEpoch();
   stopSse();
   source?.close();
   source = null;
@@ -354,6 +369,14 @@ export function sseOpenAttemptsForTests(): number {
 
 export function applyRemoteSyncForTests(families: string[], mutationId?: string): void {
   queueApply(families, 'sse', { mutationId, fresh: true });
+}
+
+export function lastLocalBroadcastForTests(): { families: string[]; mutationId?: string } | null {
+  return lastLocalBroadcast;
+}
+
+export async function runReconnectCatchupForTests(): Promise<void> {
+  await conservativeCatchup({ force: true });
 }
 
 export function handleIncomingSyncMessageForTests(message: { kind?: string; families?: string[]; revision?: string }): void {

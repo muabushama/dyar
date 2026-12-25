@@ -7,6 +7,7 @@ import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { ErrorState, Page, Skeleton, Surface } from '@/components/ui';
 import { DyarApiError } from '@/lib/dyar-api';
+import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import {
   getCustomerProfile,
   listAssignees,
@@ -127,6 +128,7 @@ export function CrmShell() {
   const loadProfile = useCallback(
     async (id: string, fresh = false) => {
       const gen = ++profileGen.current;
+      const epoch = getSyncEpoch();
       setProfile((current) => (current?.customer.id === id ? current : null));
       setProfileUnavailable(null);
       const cached = fresh
@@ -143,19 +145,19 @@ export function CrmShell() {
       }
       try {
         const next = await getCustomerProfile(id, fresh ? { skipCache: true } : {});
-        if (gen !== profileGen.current) return;
+        if (gen !== profileGen.current || epoch !== getSyncEpoch()) return;
         setProfile(next);
         setProfileUnavailable(null);
       } catch (err) {
-        if (gen !== profileGen.current) return;
+        if (gen !== profileGen.current || epoch !== getSyncEpoch()) return;
         const status = err instanceof DyarApiError ? err.status : 0;
-        if (status === 403 || status === 404) {
+        if (status === 401 || status === 403 || status === 404) {
           setProfile(null);
-          setProfileUnavailable(status);
+          setProfileUnavailable(status || 403);
         }
         showToast(err instanceof Error ? err.message : t('تعذر فتح الملف', 'Unable to open profile'));
       } finally {
-        if (gen === profileGen.current) setProfileLoading(false);
+        if (gen === profileGen.current && epoch === getSyncEpoch()) setProfileLoading(false);
       }
     },
     [showToast, t]
