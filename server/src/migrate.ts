@@ -139,7 +139,8 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ],
   tech_mgr: [
     'overview.read', 'erp.state.read', 'technical_office.read', 'technical_office.manage',
-    'drawings.upload', 'drawings.review', 'projects.read', 'tasks.update',
+    'drawings.upload', 'drawings.review', 'drawings.approve', 'projects.read', 'tasks.update',
+    'surveys.schedule', 'surveys.approve', 'surveys.complete', 'boq.update', 'boq.approve', 'files.read',
   ],
   qc_mgr: [
     'overview.read', 'erp.state.read', 'quality_control.inspect', 'quality_control.approve',

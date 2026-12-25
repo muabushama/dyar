@@ -12,6 +12,12 @@ export const RESOURCE_FAMILIES = {
   auth: '/api/auth',
   admin: '/api/admin',
   state: '/api/state',
+  techOverview: '/api/tech/overview',
+  techWorkspaces: '/api/tech/workspaces',
+  techSurveys: '/api/tech/surveys',
+  techDrawings: '/api/tech/drawings',
+  techRequirements: '/api/tech/requirements',
+  techBoq: '/api/tech/boq',
 } as const;
 
 const DEPENDENTS: Record<string, string[]> = {
@@ -61,6 +67,24 @@ const DEPENDENTS: Record<string, string[]> = {
   [RESOURCE_FAMILIES.admin]: [RESOURCE_FAMILIES.admin, RESOURCE_FAMILIES.auth],
   [RESOURCE_FAMILIES.auth]: [RESOURCE_FAMILIES.auth],
   [RESOURCE_FAMILIES.state]: [RESOURCE_FAMILIES.state],
+  [RESOURCE_FAMILIES.techOverview]: [RESOURCE_FAMILIES.techOverview],
+  [RESOURCE_FAMILIES.techWorkspaces]: [RESOURCE_FAMILIES.techWorkspaces, RESOURCE_FAMILIES.techOverview],
+  [RESOURCE_FAMILIES.techSurveys]: [
+    RESOURCE_FAMILIES.techSurveys,
+    RESOURCE_FAMILIES.techOverview,
+    RESOURCE_FAMILIES.techWorkspaces,
+  ],
+  [RESOURCE_FAMILIES.techDrawings]: [
+    RESOURCE_FAMILIES.techDrawings,
+    RESOURCE_FAMILIES.techOverview,
+    RESOURCE_FAMILIES.techWorkspaces,
+  ],
+  [RESOURCE_FAMILIES.techRequirements]: [
+    RESOURCE_FAMILIES.techRequirements,
+    RESOURCE_FAMILIES.techOverview,
+    RESOURCE_FAMILIES.techWorkspaces,
+  ],
+  [RESOURCE_FAMILIES.techBoq]: [RESOURCE_FAMILIES.techBoq, RESOURCE_FAMILIES.techOverview, RESOURCE_FAMILIES.techWorkspaces],
   [RESOURCE_FAMILIES.overview]: [RESOURCE_FAMILIES.overview],
   [RESOURCE_FAMILIES.analytics]: [RESOURCE_FAMILIES.analytics],
 };
@@ -77,6 +101,12 @@ export const FAMILY_READ_PERMISSION: Record<string, string> = {
   [RESOURCE_FAMILIES.admin]: 'users.read',
   [RESOURCE_FAMILIES.auth]: 'users.read',
   [RESOURCE_FAMILIES.state]: 'projects.read',
+  [RESOURCE_FAMILIES.techOverview]: 'technical_office.read',
+  [RESOURCE_FAMILIES.techWorkspaces]: 'technical_office.read',
+  [RESOURCE_FAMILIES.techSurveys]: 'technical_office.read',
+  [RESOURCE_FAMILIES.techDrawings]: 'technical_office.read',
+  [RESOURCE_FAMILIES.techRequirements]: 'technical_office.read',
+  [RESOURCE_FAMILIES.techBoq]: 'technical_office.read',
 };
 
 export const HEAVY_FAMILIES = new Set<string>([RESOURCE_FAMILIES.analytics]);

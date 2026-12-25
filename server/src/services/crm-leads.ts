@@ -1096,6 +1096,7 @@ const ASSIGNEE_PURPOSE_PERMISSIONS: Record<string, string[]> = {
   project_manager: ['projects.create', 'projects.update'],
   campaign_manager: ['advertising.manage', 'advertising.read'],
   site_engineer: ['projects.read', 'qc.inspect'],
+  technical_engineer: ['technical_office.read', 'drawings.upload', 'surveys.schedule'],
 };
 
 export async function listAssignees(raw: Record<string, unknown> = {}, user: AuthUser = currentUser()) {
@@ -1111,6 +1112,10 @@ export async function listAssignees(raw: Record<string, unknown> = {}, user: Aut
     }
   } else if (purpose === 'site_engineer') {
     if (!hasPermission(user, 'projects.read') && !hasPermission(user, 'qc.inspect')) {
+      throw forbidden('Forbidden');
+    }
+  } else if (purpose === 'technical_engineer') {
+    if (!hasPermission(user, 'technical_office.read') && !hasPermission(user, 'surveys.schedule')) {
       throw forbidden('Forbidden');
     }
   } else {

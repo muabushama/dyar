@@ -17,6 +17,12 @@ async function main() {
   assert.equal(hrefForModule('sales'), '/crm');
   assert.equal(hrefForCrmTab('customers'), '/crm/customers');
   assert.ok(!JSON.stringify(parsed).includes('secret'));
+  assert.equal(parseAppLocation('/tech').techTab, 'overview');
+  assert.equal(parseAppLocation('/tech/surveys').techTab, 'surveys');
+  const survey = parseAppLocation('/tech/surveys/11111111-1111-4111-8111-111111111111');
+  assert.equal(survey.valid, true);
+  assert.equal(survey.recordId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(parseAppLocation('/tech/nope').valid, false);
   console.log('nav routes tests passed');
 }
 

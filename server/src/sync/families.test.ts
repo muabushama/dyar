@@ -105,6 +105,57 @@ async function main() {
   });
   assert.equal(userMayReceiveFamily(finance, '/api/crm/campaigns'), true);
   assert.equal(userMayReceiveFamily(finance, '/api/crm/customers'), false);
+
+  assert.equal(familiesFromPath('/api/tech/surveys')[0], '/api/tech/surveys');
+  assert.ok(familiesFromPath('/api/tech/surveys').includes('/api/tech/overview'));
+  assert.ok(!familiesFromPath('/api/tech/surveys').includes('/api/tech'));
+  const techEng = user({
+    isRoot: false,
+    effectivePermissions: ['technical_office.read', 'technical_office.manage', 'contracts.read'],
+    scopes: [{ id: '1', scopeType: 'selected_projects', resourceId: 'proj-1' }],
+  });
+  assert.equal(userMayReceiveFamily(techEng, '/api/tech/boq'), true);
+  const techWithheld = filterChangeForUser(techEng, {
+    families: ['/api/tech/boq'],
+    revision: 'z',
+    visibility: 'restricted',
+  });
+  assert.deepEqual(techWithheld.families, []);
+  const techAllowed = filterChangeForUser(techEng, {
+    families: ['/api/tech/boq'],
+    revision: 'z',
+    visibility: 'restricted',
+    projectId: 'proj-1',
+  });
+  assert.ok(techAllowed.families.includes('/api/tech/boq'));
+  const otherProj = filterChangeForUser(techEng, {
+    families: ['/api/tech/surveys'],
+    revision: 'z',
+    visibility: 'restricted',
+    projectId: 'proj-other',
+  });
+  assert.deepEqual(otherProj.families, []);
+  const assignedEngineer = user({
+    isRoot: false,
+    effectivePermissions: ['technical_office.read'],
+    scopes: [{ id: '1', scopeType: 'assigned_projects', resourceId: null }],
+  });
+  const assigneeAllowed = filterChangeForUser(assignedEngineer, {
+    families: ['/api/tech/surveys'],
+    revision: 'z',
+    visibility: 'restricted',
+    projectId: 'unknown-without-lookup',
+    assigneeUserId: assignedEngineer.id,
+  });
+  assert.ok(assigneeAllowed.families.includes('/api/tech/surveys'));
+  const assigneeOther = filterChangeForUser(assignedEngineer, {
+    families: ['/api/tech/surveys'],
+    revision: 'z',
+    visibility: 'restricted',
+    projectId: 'unknown-without-lookup',
+    assigneeUserId: '99999999-9999-4999-8999-999999999999',
+  });
+  assert.deepEqual(assigneeOther.families, []);
   console.log('sync family authorization tests passed');
 }
 

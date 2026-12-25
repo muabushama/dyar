@@ -34,3 +34,7 @@ export function conflict(message: string, details?: Record<string, unknown>): Ht
 export function gone(message: string, details?: Record<string, unknown>): HttpError {
   return new HttpError(410, 'GONE', message, details);
 }
+
+export function failedDependency(message: string): HttpError {
+  return new HttpError(503, 'NOT_CONFIGURED', message);
+}

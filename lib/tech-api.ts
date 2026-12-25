@@ -1,0 +1,144 @@
+import { downloadCsv, dyarRequest, type DyarRequestInit } from './dyar-api';
+import { fetchPage, toQuery, type PageResult } from './module-api';
+
+export type { PageResult };
+
+export function getTechOverview(init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>('/api/tech/overview', init);
+}
+
+export function listTechWorkspaces(
+  params: Record<string, string | number | undefined> = {},
+  init: DyarRequestInit = {}
+) {
+  return fetchPage<Record<string, unknown>>('/api/tech/workspaces', params, init);
+}
+
+export function getTechWorkspace(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/tech/workspaces/${encodeURIComponent(id)}`, init);
+}
+
+export function requestTechnicalWork(body: { leadId: string; managerUserId: string; notes?: string }) {
+  return dyarRequest('/api/tech/workspaces/request', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function listTechSurveys(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<Record<string, unknown>>('/api/tech/surveys', params, init);
+}
+
+export function getTechSurvey(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/tech/surveys/${encodeURIComponent(id)}`, init);
+}
+
+export function createTechSurvey(body: Record<string, unknown>) {
+  return dyarRequest('/api/tech/surveys', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function patchTechSurvey(id: string, body: Record<string, unknown>) {
+  return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function approveTechSurvey(id: string) {
+  return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}/approve`, { method: 'POST', body: '{}' });
+}
+
+export function completeTechSurvey(id: string, body: Record<string, unknown>) {
+  return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}/complete`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function cancelTechSurvey(id: string) {
+  return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' });
+}
+
+export function listTechDrawings(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<Record<string, unknown>>('/api/tech/drawings', params, init);
+}
+
+export function getTechDrawing(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/tech/drawings/${encodeURIComponent(id)}`, init);
+}
+
+export function createTechDrawing(body: Record<string, unknown>) {
+  return dyarRequest('/api/tech/drawings', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function reviewTechDrawing(id: string, body: { action: 'approve' | 'request_revision'; notes?: string }) {
+  return dyarRequest(`/api/tech/drawings/${encodeURIComponent(id)}/review`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function uploadDrawingRevision(id: string, file: File, notes?: string) {
+  const headers: Record<string, string> = {
+    'x-dyar-filename': file.name,
+    'Content-Type': file.type || 'application/octet-stream',
+  };
+  const qs = notes ? toQuery({ notes }) : '';
+  return dyarRequest(`/api/tech/drawings/${encodeURIComponent(id)}/revisions${qs}`, {
+    method: 'POST',
+    headers,
+    body: file,
+  });
+}
+
+export function listTechRooms(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<Record<string, unknown>>('/api/tech/requirements', params, init);
+}
+
+export function getTechRoom(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/tech/requirements/${encodeURIComponent(id)}`, init);
+}
+
+export function upsertTechRoom(body: Record<string, unknown>) {
+  return dyarRequest('/api/tech/requirements/rooms', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function addTechRequirement(body: Record<string, unknown>) {
+  return dyarRequest('/api/tech/requirements', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function listTechBoqs(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<Record<string, unknown>>('/api/tech/boq', params, init);
+}
+
+export function getTechBoq(id: string, init: DyarRequestInit = {}) {
+  return dyarRequest<Record<string, unknown>>(`/api/tech/boq/${encodeURIComponent(id)}`, init);
+}
+
+export function createTechBoq(body: Record<string, unknown>) {
+  return dyarRequest('/api/tech/boq', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function upsertTechBoqLine(boqId: string, body: Record<string, unknown>) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(boqId)}/lines`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function deleteTechBoqLine(boqId: string, lineId: string) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(boqId)}/lines/${encodeURIComponent(lineId)}`, { method: 'DELETE' });
+}
+
+export function submitTechBoq(id: string) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(id)}/submit`, { method: 'POST', body: '{}' });
+}
+
+export function approveTechBoq(id: string) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(id)}/approve`, { method: 'POST', body: '{}' });
+}
+
+export function handoffTechBoq(id: string) {
+  return dyarRequest(`/api/tech/boq/${encodeURIComponent(id)}/handoff`, { method: 'POST', body: '{}' });
+}
+
+export function listTechEngineers(init: DyarRequestInit = {}) {
+  return dyarRequest<{ items: Array<{ id: string; arName: string; enName: string }> }>('/api/tech/engineers', init);
+}
+
+export function listTechProducts(q: string, init: DyarRequestInit = {}) {
+  return fetchPage<Record<string, unknown>>('/api/tech/products', { q, limit: 25 }, init);
+}
+
+export function listTechUom(init: DyarRequestInit = {}) {
+  return dyarRequest<{ items: Array<{ id: string; code: string; name: string }> }>('/api/tech/uom', init);
+}
+
+export function downloadTechFile(fileId: string, filename: string) {
+  return downloadCsv(`/api/tech/files/${encodeURIComponent(fileId)}`, filename);
+}

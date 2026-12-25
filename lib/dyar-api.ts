@@ -221,6 +221,10 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
     invalidateQueryCache('/api/crm/leads');
     invalidateQueryCache('/api/crm/overview');
   }
+  if (path.startsWith('/api/tech/')) {
+    invalidateQueryCache('/api/tech/overview');
+    if (!path.startsWith('/api/tech/workspaces')) invalidateQueryCache('/api/tech/workspaces');
+  }
   markLocalMutation(path, mutationId);
   return result;
 }
