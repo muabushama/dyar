@@ -1,0 +1,149 @@
+import { createWriteStream } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import PDFDocument from 'pdfkit';
+import arabicReshaper from 'arabic-reshaper';
+import type { Bidi } from 'bidi-js';
+
+const require = createRequire(import.meta.url);
+const bidiMod = require('bidi-js') as (() => Bidi) | { default: () => Bidi };
+const bidiFactory = typeof bidiMod === 'function' ? bidiMod : bidiMod.default;
+import type { AuthUser } from '../auth/types.js';
+import { quotesFinancialFlags } from '../auth/quotes-access.js';
+import { forbidden } from '../errors.js';
+import { getQuotation } from './quotes.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FONT_DIR = path.resolve(here, '../../assets/fonts');
+const FONT_REG = path.join(FONT_DIR, 'NotoNaskhArabic-Regular.ttf');
+const FONT_BOLD = path.join(FONT_DIR, 'NotoNaskhArabic-Bold.ttf');
+
+const bidi = bidiFactory();
+
+export function shapeArabic(text: string): string {
+  const raw = String(text ?? '');
+  const reshaper = arabicReshaper as { convertArabic?: (s: string) => string };
+  const reshaped = reshaper.convertArabic ? reshaper.convertArabic(raw) : raw;
+  const levels = bidi.getEmbeddingLevels(reshaped, 'rtl');
+  return bidi.getReorderedString(reshaped, levels);
+}
+
+function companyField(envName: string): string {
+  return (process.env[envName] || '').trim();
+}
+
+export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ buffer: Buffer; filename: string }> {
+  const flags = quotesFinancialFlags(user);
+  if (!flags.selling) throw forbidden('Forbidden');
+  const quote = (await getQuotation(id, user)) as Record<string, unknown> & { lines?: Array<Record<string, string>> };
+  const legalAr = companyField('DYAR_COMPANY_LEGAL_NAME_AR');
+  const legalEn = companyField('DYAR_COMPANY_LEGAL_NAME_EN');
+  const taxId = companyField('DYAR_COMPANY_TAX_ID');
+  const address = companyField('DYAR_COMPANY_ADDRESS');
+
+  const doc = new PDFDocument({ size: 'A4', margin: 48, lang: 'ar', tagged: true });
+  const chunks: Buffer[] = [];
+  doc.on('data', (c) => chunks.push(c as Buffer));
+  const done = new Promise<Buffer>((resolve, reject) => {
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+
+  try {
+    doc.registerFont('Naskh', FONT_REG);
+    doc.registerFont('NaskhBold', FONT_BOLD);
+    doc.font('Naskh');
+  } catch {
+    doc.font('Helvetica');
+  }
+
+  const pageWidth = doc.page.width - 96;
+  const rtlText = (text: string, x: number, y: number, options: { width?: number; align?: 'right' | 'left' | 'center'; font?: string; size?: number } = {}) => {
+    if (options.font) doc.font(options.font);
+    if (options.size) doc.fontSize(options.size);
+    doc.text(shapeArabic(text), x, y, { width: options.width ?? pageWidth, align: options.align || 'right', features: ['rtla'] });
+  };
+
+  rtlText(legalAr || legalEn || 'DYAR', 48, 48, { font: 'NaskhBold', size: 16, align: 'right' });
+  if (legalEn) doc.fontSize(10).text(legalEn, 48, 70, { align: 'left', width: pageWidth });
+  if (address) rtlText(address, 48, 86, { size: 9 });
+  if (taxId) doc.fontSize(9).text(`Tax ID: ${taxId}`, 48, 102, { align: 'left' });
+
+  rtlText('عرض سعر', 48, 128, { font: 'NaskhBold', size: 18 });
+  doc.fontSize(11).text(String(quote.quote_code || ''), 48, 150, { align: 'left' });
+  rtlText(`العميل: ${quote.customer_name || ''}`, 48, 170, { size: 11 });
+  rtlText(`المشروع: ${quote.project_code || ''}`, 48, 188, { size: 11 });
+  if (quote.valid_until) doc.fontSize(10).text(`Valid until ${quote.valid_until}`, 48, 206, { align: 'left' });
+
+  const headers = ['الإجمالي', 'سعر الوحدة', 'الكمية', 'البند', 'م'];
+  let y = 240;
+  const drawHeader = () => {
+    doc.save();
+    doc.rect(48, y, pageWidth, 22).fill('#C8102E');
+    doc.fillColor('#FFFFFF').fontSize(9);
+    const cols = [90, 90, 70, pageWidth - 290, 40];
+    let x = 48;
+    headers.forEach((h, i) => {
+      rtlText(h, x, y + 6, { width: cols[i] - 4, size: 9, font: 'NaskhBold' });
+      x += cols[i];
+    });
+    doc.restore();
+    doc.fillColor('#000000');
+    y += 22;
+  };
+  drawHeader();
+
+  const lines = (quote.lines || []) as Array<{ description: string; quantity: string; unit_price: string }>;
+  let i = 1;
+  for (const line of lines) {
+    if (y > doc.page.height - 80) {
+      doc.addPage();
+      y = 48;
+      drawHeader();
+    }
+    const cols = [90, 90, 70, pageWidth - 290, 40];
+    const values = [
+      String((line as { line_sell?: string }).line_sell || line.unit_price || ''),
+      String(line.unit_price || ''),
+      String(line.quantity || ''),
+      String(line.description || ''),
+      String(i),
+    ];
+    let x = 48;
+    values.forEach((v, idx) => {
+      rtlText(v, x, y + 4, { width: cols[idx] - 4, size: 8, align: idx === 3 ? 'right' : 'center' });
+      x += cols[idx];
+    });
+    y += 20;
+    i += 1;
+  }
+
+  y += 16;
+  if (flags.selling && quote.selling_total) {
+    rtlText(`الإجمالي: ${quote.selling_total} ج.م`, 48, y, { font: 'NaskhBold', size: 12 });
+  }
+  y += 28;
+  if (quote.scope_text) rtlText(`النطاق: ${quote.scope_text}`, 48, y, { size: 10 });
+  y += 36;
+  if (quote.exclusions_text) rtlText(`الاستثناءات: ${quote.exclusions_text}`, 48, y, { size: 10 });
+  y += 36;
+  if (quote.terms_text) rtlText(`الشروط: ${quote.terms_text}`, 48, y, { size: 10 });
+
+  doc.end();
+  const buffer = await done;
+  return { buffer, filename: `${quote.quote_code || 'quotation'}.pdf` };
+}
+
+export async function writePdfFixture(buffer: Buffer, name: string): Promise<string> {
+  const dir = path.resolve(here, '../../tmp');
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, name);
+  await writeFile(file, buffer);
+  return file;
+}
+
+export { FONT_REG, FONT_BOLD, FONT_DIR, shapeArabic as shape };
+void createWriteStream;
+void readFile;

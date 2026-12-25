@@ -1,0 +1,137 @@
+.quotes-workspace {
+  --color-primary: var(--dyar-accent);
+  --color-on-primary: var(--dyar-on-accent);
+  --color-primary-hover: var(--dyar-accent-hover);
+  --color-primary-container: var(--dyar-accent-container);
+  --color-on-primary-container: var(--dyar-on-accent-container);
+  --color-text-primary: var(--dyar-on-surface);
+  --color-text-secondary: var(--dyar-on-surface-variant);
+  --color-text-muted: var(--dyar-sidebar-muted);
+  --color-border: var(--dyar-outline-variant);
+  --color-border-strong: var(--dyar-outline);
+  --color-surface-muted: var(--dyar-surface-container);
+  --font-headline: var(--font-ibm-plex-arabic);
+  --font-body: var(--font-ibm-plex-arabic);
+  --font-label: var(--font-ibm-plex-arabic);
+  --font-mono: var(--font-ibm-plex-mono);
+}
+
+.quotes-page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 32px;
+}
+
+@media (max-width: 767px) {
+  .quotes-page {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+.quotes-workspace .material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  display: inline-block;
+  white-space: nowrap;
+  direction: ltr;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+}
+
+.quotes-chip {
+  height: 32px;
+  padding-inline: 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface-subtle);
+  color: var(--dyar-on-surface);
+  font-family: var(--font-label);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quotes-chip[data-active="true"] {
+  background: var(--dyar-accent);
+  color: var(--dyar-on-accent);
+  border-color: var(--dyar-accent);
+}
+
+.quotes-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.quotes-table thead {
+  background: var(--dyar-surface-subtle);
+  border-bottom: 1px solid var(--dyar-outline-variant);
+}
+
+.quotes-table th,
+.quotes-table td {
+  padding: 16px;
+  white-space: nowrap;
+}
+
+.quotes-table th {
+  font-family: var(--font-label);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-table tbody tr {
+  border-top: 1px solid var(--dyar-outline-variant);
+}
+
+.quotes-table tbody tr:hover {
+  background: var(--dyar-surface-subtle);
+}
+
+.quotes-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--dyar-info);
+  background: color-mix(in srgb, var(--dyar-info-container) 40%, transparent);
+}
+
+.quotes-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .quotes-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .quotes-kpis {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.quotes-unverified {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  background: var(--dyar-warning-container);
+  color: var(--dyar-on-warning-container);
+  font-size: 11px;
+  font-weight: 600;
+}

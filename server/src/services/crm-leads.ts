@@ -1302,82 +1302,8 @@ export async function initializeProject(
 }
 
 export async function confirmContract(leadId: string, user: AuthUser = currentUser()) {
-  assertPermission(user, 'leads.convert');
-  return withTransaction(async (client) => {
-    const lead = await client.query<{
-      id: string;
-      code: string;
-      status: string;
-      assigned_user_id: string | null;
-      customer_id: string | null;
-      preliminary_project_id: string | null;
-      converted_project_id: string | null;
-    }>(
-      `select id::text, code, status, assigned_user_id::text, customer_id::text,
-              preliminary_project_id::text, converted_project_id::text
-       from public.leads where id::text = $1 or code = $1 for update`,
-      [leadId]
-    );
-    const row = lead.rows[0];
-    if (!row) throw notFound('Lead', leadId);
-    await assertAssignedVisible(client, user, row.assigned_user_id);
-    if (!row.customer_id) throw badRequest('Lead is not linked to a customer');
-    const existing = await client.query(
-      `select id::text, project_id::text, occurred_at::text from public.lead_conversion_events where lead_id = $1::bigint`,
-      [row.id]
-    );
-    if (existing.rows[0]) {
-      return { conversion: existing.rows[0], reused: true };
-    }
-    const projectId = row.preliminary_project_id;
-    if (!projectId) throw badRequest('Initialize a preliminary project before confirming a contract');
-    await client.query(
-      `update public.projects set commercial_status = 'contracted', updated_at = now() where id = $1::bigint`,
-      [projectId]
-    );
-    await client.query(
-      `insert into public.lead_conversion_events (lead_id, customer_id, project_id, actor_user_id)
-       values ($1::bigint,$2::uuid,$3::bigint,$4)`,
-      [row.id, row.customer_id, projectId, user.id]
-    );
-    await client.query(
-      `update public.leads
-       set status = 'contracted', converted_at = now(), converted_project_id = $2::bigint, updated_at = now()
-       where id = $1::bigint`,
-      [row.id, projectId]
-    );
-    await writeLeadHistory(client, row.id, row.code, row.status, 'contracted', user.id, 'contract_confirmed');
-    const customer = await client.query<{ status: string; first_converted_at: string | null }>(
-      `select status, first_converted_at::text from public.customers where id = $1::uuid for update`,
-      [row.customer_id]
-    );
-    if (!customer.rows[0]?.first_converted_at) {
-      await client.query(
-        `update public.customers
-         set status = 'actual', first_converted_at = now(), first_conversion_lead_id = $2::bigint, updated_at = now()
-         where id = $1::uuid`,
-        [row.customer_id, row.id]
-      );
-      await client.query(
-        `insert into public.customer_status_history (customer_id, lead_id, old_status, new_status, changed_by_user_id, reason)
-         values ($1::uuid,$2::bigint,$3,'actual',$4,'contract_confirmed')`,
-        [row.customer_id, row.id, customer.rows[0]?.status || 'potential', user.id]
-      );
-    } else if (customer.rows[0].status !== 'actual') {
-      await client.query(`update public.customers set status = 'actual', updated_at = now() where id = $1::uuid`, [
-        row.customer_id,
-      ]);
-    }
-    await notify(client, 'tech', `تم تأكيد تعاقد ${row.code}`, `Contract confirmed for ${row.code}`);
-    await writeAudit({
-      actorUserId: user.id,
-      action: 'leads.confirm_contract',
-      module: 'leads',
-      entityType: 'lead_conversion_events',
-      entityId: row.id,
-    });
-    return { conversion: { leadId: row.id, projectId }, reused: false };
-  });
+  const { applyLeadCommercialConversion } = await import('./commercial-conversion.js');
+  return applyLeadCommercialConversion({ leadId, user, source: 'crm_legacy' });
 }
 
 export async function requestSiteSurvey(

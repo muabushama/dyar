@@ -43,6 +43,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   calendar_month: CalendarDays,
   settings: Settings,
   contract: FileText,
+  request_quote: FileText,
   payments: Banknote,
   pending_actions: Clock,
   receipt_long: Receipt,

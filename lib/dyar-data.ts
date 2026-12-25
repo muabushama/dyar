@@ -35,6 +35,7 @@ export const NAV_MODULES: NavModule[] = [
   { id: 'overview', icon: 'dashboard', ar: 'نظرة عامة', en: 'Overview', roles: ['all'] },
   { id: 'sales', icon: 'trending_up', ar: 'المبيعات وإدارة العملاء', en: 'Sales & CRM', roles: ['ceo', 'superadmin', 'sales_mgr'] },
   { id: 'tech', icon: 'architecture', ar: 'المكتب الفني', en: 'Technical Office', roles: ['ceo', 'superadmin', 'tech_mgr', 'pm'] },
+  { id: 'quotes', icon: 'request_quote', ar: 'عروض الأسعار والعقود', en: 'Quotations & Contracts', roles: ['ceo', 'superadmin', 'sales_mgr', 'finance_mgr', 'tech_mgr'] }, // Phase 5 nav
   { id: 'qc', icon: 'verified', ar: 'مراقبة الجودة', en: 'Quality Control', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
   { id: 'field', icon: 'smartphone', ar: 'تطبيق الموقع والجودة', en: 'Mobile Site & QC Field', roles: ['ceo', 'superadmin', 'qc_mgr', 'pm', 'site_eng'] },
   { id: 'projects', icon: 'apartment', ar: 'المشاريع والمواقع', en: 'Projects & Sites', roles: ['ceo', 'superadmin', 'pm', 'site_eng'] },

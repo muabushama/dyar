@@ -117,7 +117,7 @@ const materialSchema = withProjectRef({
 });
 
 const moduleEnum = z.enum([
-  'overview', 'sales', 'tech', 'qc', 'projects', 'field', 'portal', 'procurement',
+  'overview', 'sales', 'tech', 'quotes', 'qc', 'projects', 'field', 'portal', 'procurement',
   'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings', 'admin',
 ]);
 

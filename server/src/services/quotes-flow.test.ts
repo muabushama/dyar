@@ -1,0 +1,205 @@
+/**
+ * Phase 5 quotations/contracts. Isolated unique-run fixtures only.
+ * Requires DYAR_ISOLATED_TEST_DATABASE=1.
+ */
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import '../config.js';
+import { hashPassword } from '../auth/password.js';
+import type { AuthUser } from '../auth/types.js';
+import { query } from '../db.js';
+import { HttpError } from '../errors.js';
+import { assertRuntimeReady } from '../readiness.js';
+import {
+  assertIsolatedLiveIdentity,
+  attachIsolatedTestDatabase,
+  detachIsolatedTestDatabase,
+} from '../sync/isolated-test-database.js';
+import { applyLeadCommercialConversion } from './commercial-conversion.ts';
+import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.ts';
+import {
+  approvePricingVersion,
+  approveQuotation,
+  createContract,
+  createPricingRequest,
+  createPricingVersion,
+  createQuotation,
+  recordQuoteDecision,
+  savePricingLines,
+  sendQuotation,
+  submitPricingVersion,
+  submitQuotation,
+} from './quotes.ts';
+
+const RUN = `tqc_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
+
+function actor(id: string, extra: string[] = []): AuthUser {
+  const perms = [
+    'pricing.read',
+    'pricing.manage',
+    'pricing.approve',
+    'quotations.read',
+    'quotations.manage',
+    'quotations.approve',
+    'quotations.send',
+    'contracts.read',
+    'contracts.manage',
+    'contracts.approve',
+    'leads.convert',
+    'finance.costs.read',
+    'finance.costs.update',
+    'finance.selling.read',
+    'finance.selling.update',
+    'finance.profits.read',
+    ...extra,
+  ];
+  return {
+    id,
+    username: `${RUN}_root`,
+    arName: 'جذر',
+    enName: 'Root',
+    email: null,
+    phone: '',
+    departmentId: null,
+    isActive: true,
+    isRoot: true,
+    loginEnabled: true,
+    mustResetPassword: false,
+    lastLoginAt: null,
+    roles: [],
+    grants: perms,
+    denials: [],
+    effectivePermissions: perms,
+    scopes: [{ id: `${RUN}-scope`, scopeType: 'all_resources', resourceId: null }],
+    sessionId: `${RUN}-session`,
+  };
+}
+
+async function main() {
+  process.env.DYAR_ISOLATED_TEST_DATABASE = '1';
+  attachIsolatedTestDatabase();
+  await assertRuntimeReady();
+  const identity = await query<{ db_name: string; db_user: string; server_addr: string | null }>(
+    `select current_database() as db_name, current_user as db_user, inet_server_addr()::text as server_addr`
+  );
+  assertIsolatedLiveIdentity(identity.rows[0] || {});
+  resetQuotesSchemaCache();
+  assert.equal(await isQuotesSchemaReady(), true);
+
+  const password = hashPassword('Iso@2026Qc');
+  const user = await query<{ id: string }>(
+    `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
+     values ($1,$2,'م','T',true,true,true,true) returning id::text`,
+    [`${RUN}_u`, password]
+  );
+  const userId = user.rows[0].id;
+  const customer = await query<{ id: string }>(
+    `insert into public.customers (code, full_name, phone, phone_normalized, status)
+     values ($1,$2,'01000000001','01000000001','potential') returning id::text`,
+    [`CUS-${RUN}`, `Cust ${RUN}`]
+  );
+  const lead = await query<{ id: string }>(
+    `insert into public.leads (
+       code, ar_name, en_name, phone, phone_normalized, ar_loc, en_loc, area, ar_finish, en_finish,
+       ar_emp, en_emp, status, follow_up, customer_id
+     ) values ($1,'عميل','Lead','01000000001','01000000001','موقع','Site',120,'تشطيب','finishing','موظف','Staff','negotiation','2026-12-31',$2::uuid)
+     returning id::text`,
+    [`LED-${RUN}`, customer.rows[0].id]
+  );
+  const project = await query<{ id: string }>(
+    `insert into public.projects (
+       code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+       contract, cost, profit, completion, status, deadline, commercial_status, customer_id, lead_id
+     ) values ($1,'مشروع','Project','عميل','Client','مدير','Manager',0,0,0,0,'onTrack','2026-12-31','preliminary',$2::uuid,$3::bigint)
+     returning id::text`,
+    [`PRJ-${RUN}`, customer.rows[0].id, lead.rows[0].id]
+  );
+  await query(`update public.leads set preliminary_project_id = $2::bigint where id = $1::bigint`, [lead.rows[0].id, project.rows[0].id]);
+  const uom = await query<{ id: string }>(`select id::text from public.units_of_measure limit 1`);
+  const boq = await query<{ id: string }>(
+    `insert into public.boq_versions (project_id, version_no, status, code, title, handed_off_at)
+     values ($1::bigint,1,'handed_off',$2,'BOQ',now()) returning id::text`,
+    [project.rows[0].id, `BOQ-${RUN}`]
+  );
+  await query(
+    `insert into public.boq_lines (boq_version_id, description, quantity, uom_id) values ($1::uuid,'بند تشطيب','10',$2::uuid)`,
+    [boq.rows[0].id, uom.rows[0].id]
+  );
+
+  const me = actor(userId);
+  const request = await createPricingRequest({ boqVersionId: boq.rows[0].id }, me);
+  await assert.rejects(() => createPricingRequest({ boqVersionId: boq.rows[0].id }, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
+  const version = await createPricingVersion(request.id, me);
+  const loaded = await (await import('./quotes.ts')).getPricingVersion(version.id, me);
+  const line = (loaded.lines as Array<{ id: string }>)[0];
+  await savePricingLines(
+    version.id,
+    [{ id: line.id, materialCost: '12', laborCost: '8', otherCost: '0', sellingUnitPrice: '30' }],
+    me
+  );
+  await submitPricingVersion(version.id, me);
+  await approvePricingVersion(version.id, me);
+  const quote = await createQuotation({ pricingVersionId: version.id }, me);
+  await submitQuotation(quote.id, me);
+  await approveQuotation(quote.id, me);
+  await sendQuotation(quote.id, me);
+  const gated = await applyLeadCommercialConversion({ leadId: lead.rows[0].id, user: me, source: 'crm_legacy' }).catch((err) => err);
+  assert.ok(gated instanceof HttpError);
+  await recordQuoteDecision(quote.id, { decision: 'accepted', summary: 'ok' }, me);
+  const contract = await createContract({ quoteId: quote.id }, me);
+  await query(`update public.contracts set status = 'approved' where id = $1::uuid`, [contract.id]);
+  const confirmed = await (await import('./quotes.ts')).confirmQuotesContract(contract.id, me);
+  assert.equal(confirmed.status, 'confirmed');
+  const conversion = await query(`select count(*)::int as n from public.lead_conversion_events where lead_id = $1::bigint`, [
+    lead.rows[0].id,
+  ]);
+  assert.equal(conversion.rows[0].n, 1);
+  const reused = await applyLeadCommercialConversion({ leadId: lead.rows[0].id, user: me, source: 'crm_legacy' });
+  assert.equal(reused.reused, true);
+
+  const noSell = actor(userId, []);
+  noSell.isRoot = false;
+  noSell.effectivePermissions = ['pricing.read', 'quotations.read'];
+  noSell.grants = noSell.effectivePermissions;
+  const hidden = await (await import('./quotes.ts')).getPricingVersion(version.id, noSell);
+  assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].material_cost, undefined);
+  assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].selling_unit_price, undefined);
+
+  await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [contract.id]);
+  await query(`delete from public.contracts where id = $1::uuid`, [contract.id]);
+  await query(`delete from public.customer_quotes where id = $1::uuid`, [quote.id]);
+  await query(`delete from public.pricing_lines where version_id = $1::uuid`, [version.id]);
+  await query(`delete from public.pricing_versions where id = $1::uuid`, [version.id]);
+  await query(`delete from public.pricing_request_events where request_id = $1::uuid`, [request.id]);
+  await query(`delete from public.pricing_requests where id = $1::uuid`, [request.id]);
+  await query(`delete from public.boq_lines where boq_version_id = $1::uuid`, [boq.rows[0].id]);
+  await query(`delete from public.boq_versions where id = $1::uuid`, [boq.rows[0].id]);
+  await query(`delete from public.lead_conversion_events where lead_id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.lead_status_history where lead_id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.customer_status_history where customer_id = $1::uuid`, [customer.rows[0].id]);
+  await query(`update public.customers set first_conversion_lead_id = null, first_converted_at = null where id = $1::uuid`, [
+    customer.rows[0].id,
+  ]);
+  await query(`update public.projects set lead_id = null, customer_id = null where id = $1::bigint`, [project.rows[0].id]);
+  await query(`update public.leads set preliminary_project_id = null, converted_project_id = null where id = $1::bigint`, [
+    lead.rows[0].id,
+  ]);
+  await query(`delete from public.projects where id = $1::bigint`, [project.rows[0].id]);
+  await query(`delete from public.leads where id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.customers where id = $1::uuid`, [customer.rows[0].id]);
+  await detachIsolatedTestDatabase();
+  console.log('quotes-flow tests passed');
+}
+
+main().catch(async (error) => {
+  console.error(error);
+  await detachIsolatedTestDatabase().catch(() => undefined);
+  process.exit(1);
+});

@@ -19,6 +19,7 @@ export function cacheFamily(path: string): string {
   const segs = path.split('?')[0].split('/').filter(Boolean);
   if (segs[0] === 'api' && segs[1] === 'crm' && segs[2]) return `/api/crm/${segs[2]}`;
   if (segs[0] === 'api' && segs[1] === 'tech' && segs[2]) return `/api/tech/${segs[2]}`;
+  if (segs[0] === 'api' && segs[1] === 'quotes' && segs[2]) return `/api/quotes/${segs[2]}`;
   if (segs[0] === 'api' && segs[1]) return `/api/${segs[1]}`;
   return path.split('?')[0];
 }
@@ -41,6 +42,9 @@ export function familiesFromPath(path: string): string[] {
   if (path.startsWith('/api/tech/')) {
     extra.push('/api/tech/overview');
     if (!path.startsWith('/api/tech/workspaces')) extra.push('/api/tech/workspaces');
+  }
+  if (path.startsWith('/api/quotes/')) {
+    extra.push('/api/quotes/overview');
   }
   if (path.startsWith('/api/projects')) extra.push('/api/crm/leads', '/api/crm/overview', '/api/state');
   if (path.startsWith('/api/admin')) extra.push('/api/auth');
@@ -80,6 +84,12 @@ const READ_PERMISSION: Record<string, string> = {
   '/api/tech/products': 'technical_office.read',
   '/api/tech/uom': 'technical_office.read',
   '/api/tech/files': 'files.read',
+  '/api/quotes/overview': 'quotations.read',
+  '/api/quotes/requests': 'pricing.read',
+  '/api/quotes/pricing': 'pricing.read',
+  '/api/quotes/quotations': 'quotations.read',
+  '/api/quotes/contracts': 'contracts.read',
+  '/api/quotes/addenda': 'contracts.read',
 };
 
 export function permissionForFamily(family: string): string | null {
@@ -117,7 +127,7 @@ export function resourceScopeAllows(user: AuthUser, family: string, change: Sync
     if (change.assigneeUserId && access.assignedUserIds.includes(change.assigneeUserId)) return true;
     return false;
   }
-  if (family.startsWith('/api/tech/')) {
+  if (family.startsWith('/api/tech/') || family.startsWith('/api/quotes/')) {
     if (change.assigneeUserId && change.assigneeUserId === user.id) return true;
     const projectId = change.projectId;
     const selected = selectedIds(user, 'selected_projects');

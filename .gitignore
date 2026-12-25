@@ -7,6 +7,8 @@ coverage/
 !.env.example
 !**/.env.example
 server/dist/
+server/tmp/
+tmp/
 tsconfig.tsbuildinfo
 backups/
 *.bak

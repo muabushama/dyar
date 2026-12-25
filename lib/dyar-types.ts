@@ -19,6 +19,7 @@ export type ModuleId =
   | 'overview'
   | 'sales'
   | 'tech'
+  | 'quotes'
   | 'qc'
   | 'projects'
   | 'field'

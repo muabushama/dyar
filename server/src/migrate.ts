@@ -122,7 +122,10 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
     'drawings.approve', 'quality_control.inspect', 'quality_control.approve', 'hr.read',
     'hr.attendance', 'tasks.assign', 'tasks.update', 'tasks.approve', 'reports.read',
     'reports.export', 'users.read', 'notifications.manage', 'approvals.decide', 'field.report',
-    'contracts.read', 'advertising.read', 'advertising.manage', 'advertising.financials.read',
+    'contracts.read', 'contracts.manage', 'contracts.approve',
+    'quotations.read', 'quotations.manage', 'quotations.approve', 'quotations.send',
+    'pricing.read', 'pricing.manage', 'pricing.approve',
+    'advertising.read', 'advertising.manage', 'advertising.financials.read',
     'advertising.financials.update',
   ],
   superadmin: [
@@ -136,6 +139,9 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
     'leads.convert', 'leads.export', 'interactions.read', 'interactions.create',
     'crm.analytics.read', 'crm.lookups.manage', 'advertising.read', 'advertising.manage',
     'projects.create', 'projects.read', 'tasks.update', 'reports.read',
+    'quotations.read', 'quotations.manage', 'quotations.approve', 'quotations.send',
+    'pricing.read', 'pricing.manage', 'pricing.approve',
+    'contracts.read', 'contracts.manage', 'contracts.approve',
   ],
   tech_mgr: [
     'overview.read', 'erp.state.read', 'technical_office.read', 'technical_office.manage',
@@ -157,7 +163,10 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   ],
   finance_mgr: [
     'overview.read', 'erp.state.read', 'procurement.read', 'reports.read', 'tasks.update',
-    'contracts.read',
+    'contracts.read', 'quotations.read', 'pricing.read',
+    'finance.costs.read', 'finance.costs.update', 'finance.profits.read',
+    'finance.selling.read', 'finance.selling.update', 'finance.balances.read',
+    'finance.balances.update',
   ],
 };
 
