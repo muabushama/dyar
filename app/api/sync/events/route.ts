@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { ensureDyarBackend } from '@/lib/dyar-backend';
 import { loadAuthUser, parseCookies, SESSION_COOKIE } from '../../../../server/src/auth/session';
 import { HttpError } from '../../../../server/src/errors';
+import { remoteSyncMode } from '../../../../server/src/sync/policy';
 import { SSE_HEADERS, startSseSession } from '../../../../server/src/sync/sse';
 
 export const runtime = 'nodejs';
@@ -15,6 +16,10 @@ function jsonError(status: number, code: string, error: string): Response {
 }
 
 export async function GET(request: NextRequest) {
+  if (remoteSyncMode() !== 'sse') {
+    return new Response(null, { status: 204 });
+  }
+
   const token =
     request.headers.get('authorization')?.replace(/^bearer\s+/i, '').trim() ||
     request.cookies.get(SESSION_COOKIE)?.value ||
