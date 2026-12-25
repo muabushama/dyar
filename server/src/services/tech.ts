@@ -278,8 +278,8 @@ export async function requestTechnicalWork(
     action: 'tech.workspace.request',
     module: 'technical_office',
     entityType: 'projects',
-    entityId: String(project.id),
-    projectId: String(project.id),
+    entityId: String(project.uid || project.id),
+    projectId: project.uid ? String(project.uid) : null,
     redactedChanges: { reused: Boolean(result.reused), notes: input.notes || null, requestSurvey: Boolean(input.requestSurvey) },
   });
   await query(
@@ -436,7 +436,7 @@ export async function scheduleSurvey(
       module: 'technical_office',
       entityType: 'site_surveys',
       entityId: inserted.rows[0].id,
-      projectId: String(project.id),
+      projectId: project.uid ? String(project.uid) : null,
     });
     return inserted.rows[0];
   });

@@ -15,6 +15,14 @@ export interface AuditInput {
 }
 
 const REDACT_KEYS = /password|token|secret|hash|cookie|authorization|ssn/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** audit_events.project_id / warehouse_id are uuid. Numeric project ids must not be bound. */
+export function auditUuid(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const trimmed = String(value).trim();
+  return UUID_RE.test(trimmed) ? trimmed : null;
+}
 
 export function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
@@ -42,8 +50,8 @@ export async function writeAudit(input: AuditInput): Promise<void> {
       input.entityType ?? null,
       input.entityId ?? null,
       input.requestId ?? null,
-      input.projectId ?? null,
-      input.warehouseId ?? null,
+      auditUuid(input.projectId),
+      auditUuid(input.warehouseId),
       input.result ?? 'success',
       input.failureReason ?? null,
       JSON.stringify(redact(input.redactedChanges ?? null)),
