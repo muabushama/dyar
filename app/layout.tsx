@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Cairo, IBM_Plex_Mono, IBM_Plex_Sans_Arabic, Inter } from 'next/font/google';
+import { AppProviders } from '@/components/app-providers';
 import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
@@ -65,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="bg-background text-on-background font-body antialiased overflow-x-hidden" suppressHydrationWarning>
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

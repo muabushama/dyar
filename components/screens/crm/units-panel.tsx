@@ -29,6 +29,8 @@ import {
   type CrmUnit,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { optionalPositiveDecimal, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -183,6 +185,11 @@ export function UnitsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.units], {
+    visible,
+    onInvalidate: () => void load(),
+  });
   useEffect(() => {
     if (!visible) return;
     return later(() => void loadMetrics());

@@ -1,6 +1,9 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { hrefForModule, parseAppLocation } from '@/lib/nav/routes';
+import { startSyncCoordinator, stopSyncCoordinator, broadcastLogout, subscribeSyncApply } from '@/lib/sync/coordinator';
 import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
@@ -126,7 +129,16 @@ const DyarContext = createContext<DyarContextValue | null>(null);
 export function DyarProvider({ children }: { children: React.ReactNode }) {
   const lang = useSyncExternalStore(subscribePreferences, readStoredLang, getServerLang);
   const role = useSyncExternalStore(subscribePreferences, readStoredRole, getServerRole);
-  const [activeModule, setActiveModule] = useState<ModuleId>('overview');
+  const pathname = usePathname() || '/';
+  const router = useRouter();
+  const activeModule = parseAppLocation(pathname).module;
+  const setActiveModule = useCallback(
+    (module: ModuleId) => {
+      if (parseAppLocation(pathname).module === module) return;
+      router.push(hrefForModule(module));
+    },
+    [pathname, router]
+  );
   const [state, setState] = useState<DyarErpState>(EMPTY_ERP_STATE);
   const [toast, setToast] = useState<string | null>(null);
   const [apiLoading, setApiLoading] = useState(true);
@@ -198,6 +210,25 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [loadSession, authNonce]);
+
+  useEffect(() => {
+    if (!session?.id) {
+      stopSyncCoordinator();
+      return;
+    }
+    startSyncCoordinator(session.id);
+    const stop = subscribeSyncApply((event) => {
+      if (!needsErpState) return;
+      if (event.families.includes('/api/state') || event.families.includes('*catchup*') || event.families.includes('/api/auth')) {
+        lastLoadedEpoch.current = -1;
+        setStateEpoch((value) => value + 1);
+      }
+    });
+    return () => {
+      stop();
+      stopSyncCoordinator();
+    };
+  }, [session?.id, needsErpState]);
 
   useEffect(() => {
     if (!session || !needsErpState) return;
@@ -652,6 +683,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore network failures on logout
     }
+    broadcastLogout();
+    stopSyncCoordinator();
     setMemorySessionToken(null);
     setApiCacheIdentity(null);
     setSession(null);

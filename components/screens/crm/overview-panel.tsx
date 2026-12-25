@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Cluster, DataTable, EmptyState, ErrorState, FunnelChart, LineChart, Stack, Surface } from '@/components/ui';
 import { getCrmAnalytics, getCrmOverview, type CrmLookup } from '@/lib/crm-api';
 import { peekQueryCache } from '@/lib/query-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import {
   ChartSkeleton,
@@ -70,6 +72,11 @@ export function OverviewPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.overview, RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads], {
+    visible,
+    onInvalidate: () => void load(),
+  });
 
   const pipeline = (data?.pipeline || {}) as Record<string, number>;
   const recentCustomers = (data?.recentCustomers || []) as Array<Record<string, unknown>>;

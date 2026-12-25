@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { hrefForProject, isUuid } from '@/lib/nav/routes';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { z } from 'zod';
 import {
   Button,
@@ -63,11 +67,14 @@ const emptyForm = { name: '', customerId: '', unitId: '', leadId: '', managerUse
 export function ProjectsScreen({
   initialCreateOpen = false,
   onClearCreateFlag,
+  recordId = null,
 }: {
   initialCreateOpen?: boolean;
   onClearCreateFlag?: () => void;
+  recordId?: string | null;
 }) {
   const { lang, session, fmtCurrency, fmtDate, fmtNum, setActiveModule, showToast, retryApi } = useDyar();
+  const router = useRouter();
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
   const [q, setQ] = useState('');
@@ -112,6 +119,18 @@ export function ProjectsScreen({
   }, [can, offset, q, t]);
 
   useEffect(() => later(() => void load()), [load]);
+
+  useResourceSync([RESOURCE_FAMILIES.projects], {
+    visible: true,
+    dirty: open,
+    onInvalidate: () => void load(),
+  });
+
+  useEffect(() => {
+    if (!recordId) return;
+    const found = rows.find((row) => String(row.id) === recordId);
+    if (found) setDetail(found);
+  }, [recordId, rows]);
 
   useEffect(() => {
     const stop = later(() => {
@@ -235,7 +254,10 @@ export function ProjectsScreen({
               <Surface
                 key={String(project.uid || project.code || project.id)}
                 className="flex cursor-pointer flex-col gap-3"
-                onClick={() => setDetail(project)}
+                onClick={() => {
+                  setDetail(project);
+                  if (isUuid(String(project.id))) router.push(hrefForProject(String(project.id)));
+                }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-mono-sm text-accent">{project.code}</span>
@@ -412,7 +434,15 @@ export function ProjectsScreen({
         </Stack>
       </Drawer>
 
-      <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''} closeLabel={t('إغلاق', 'Close')}>
+      <Dialog
+        open={Boolean(detail)}
+        onClose={() => {
+          setDetail(null);
+          router.push('/projects');
+        }}
+        title={detail ? (lang === 'ar' ? detail.ar_name : detail.en_name) : ''}
+        closeLabel={t('إغلاق', 'Close')}
+      >
         {detail ? (
           <Stack>
             <p className="font-mono text-mono-sm">{detail.code}</p>

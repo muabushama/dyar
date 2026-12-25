@@ -44,6 +44,8 @@ import {
   type CrmUnit,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { optionalDate, optionalText, optionalUuid, positiveDecimal, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -113,6 +115,8 @@ export function LeadsPanel({
   onProjectsChanged,
   onOpenProject,
   presetCustomerId,
+  viewMode,
+  onViewMode,
 }: {
   lang: Lang;
   q: string;
@@ -127,6 +131,8 @@ export function LeadsPanel({
   onProjectsChanged: () => void;
   onOpenProject?: (code: string) => void;
   presetCustomerId?: string;
+  viewMode?: 'kanban' | 'table';
+  onViewMode?: (view: 'kanban' | 'table') => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
@@ -158,7 +164,12 @@ export function LeadsPanel({
   const [surveyAt, setSurveyAt] = useState('');
   const [surveyNotes, setSurveyNotes] = useState('');
   const [confirmAck, setConfirmAck] = useState(false);
-  const [view, setView] = useState<'kanban' | 'table'>('kanban');
+  const [viewState, setViewState] = useState<'kanban' | 'table'>('kanban');
+  const view = viewMode || viewState;
+  const setView = (next: 'kanban' | 'table') => {
+    setViewState(next);
+    onViewMode?.(next);
+  };
   const [edit, setEdit] = useState({ location: '', area: '', finishing: '', assignedUserId: '', campaignId: '', source: '', unitId: '', followUp: '' });
   const limit = 25;
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
@@ -199,6 +210,12 @@ export function LeadsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.leads], {
+    visible,
+    dirty: Boolean(kind),
+    onInvalidate: () => void load(),
+  });
 
   const searchCustomers = useCallback((query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));

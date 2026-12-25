@@ -7,6 +7,7 @@ import {
   ttlMsFor,
   withQueryCache,
 } from './query-cache';
+import { markLocalMutation } from './sync/coordinator';
 import { DyarErpState } from './dyar-types';
 
 const API_URL =
@@ -103,6 +104,7 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
       invalidateQueryCache('/api/crm/leads');
       invalidateQueryCache('/api/crm/overview');
     }
+    markLocalMutation(path);
   }
   return result;
 }

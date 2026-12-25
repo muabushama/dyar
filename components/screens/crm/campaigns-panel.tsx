@@ -35,6 +35,8 @@ import {
   type CrmLookup,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { optionalDate, optionalText, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
 import {
@@ -96,6 +98,8 @@ export function CampaignsPanel({
   assignees,
   onToast,
   onOpenCustomer,
+  detailId: detailIdProp,
+  onDetailId,
 }: {
   lang: Lang;
   q: string;
@@ -105,6 +109,8 @@ export function CampaignsPanel({
   assignees: CrmAssignee[];
   onToast: (msg: string) => void;
   onOpenCustomer?: (id: string) => void;
+  detailId?: string | null;
+  onDetailId?: (id: string | null) => void;
 }) {
   const t = tFor(lang);
   const optional = t('اختياري', 'Optional');
@@ -118,7 +124,12 @@ export function CampaignsPanel({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<CrmCampaign | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailIdState, setDetailIdState] = useState<string | null>(null);
+  const detailId = detailIdProp !== undefined && detailIdProp !== null ? detailIdProp : detailIdState;
+  const setDetailId = (id: string | null) => {
+    setDetailIdState(id);
+    onDetailId?.(id);
+  };
   const [performance, setPerformance] = useState<Record<string, unknown> | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [filters, setFilters] = useState({
@@ -187,6 +198,12 @@ export function CampaignsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.campaigns], {
+    visible,
+    dirty: open,
+    onInvalidate: () => void load(),
+  });
 
   const loadDetail = useCallback(async () => {
     if (!detailId) return;

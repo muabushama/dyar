@@ -27,6 +27,8 @@ import {
   type CrmLead,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import type { Lang } from '@/lib/dyar-types';
 import {
   CrmIcon,
@@ -54,6 +56,8 @@ export function FollowUpsPanel({
   onToast,
   presetCustomerId,
   presetLeadId,
+  viewMode,
+  onViewMode,
 }: {
   lang: Lang;
   visible?: boolean;
@@ -61,6 +65,8 @@ export function FollowUpsPanel({
   onToast: (msg: string) => void;
   presetCustomerId?: string;
   presetLeadId?: string;
+  viewMode?: View;
+  onViewMode?: (view: View) => void;
 }) {
   const t = tFor(lang);
   const [offset, setOffset] = useState(0);
@@ -70,7 +76,12 @@ export function FollowUpsPanel({
   const [rows, setRows] = useState<CrmFollowUp[]>(initialFollow?.value.items ?? []);
   const [calendarRows, setCalendarRows] = useState<CrmFollowUp[]>([]);
   const [total, setTotal] = useState(0);
-  const [view, setView] = useState<View>('agenda');
+  const [viewState, setViewState] = useState<View>('agenda');
+  const view = viewMode || viewState;
+  const setView = (next: View) => {
+    setViewState(next);
+    onViewMode?.(next);
+  };
   const [bucket, setBucket] = useState<Bucket>('today');
   const [target, setTarget] = useState<CrmFollowUp | null>(null);
   const [date, setDate] = useState('');
@@ -131,6 +142,12 @@ export function FollowUpsPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.followUps], {
+    visible,
+    dirty: createOpen,
+    onInvalidate: () => void load(),
+  });
 
   const searchCustomers = (query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));

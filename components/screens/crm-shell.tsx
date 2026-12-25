@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { hrefForCrmTab, hrefForModule, parseAppLocation, withView, type CrmTab } from '@/lib/nav/routes';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { ErrorState, Page, Skeleton, Surface } from '@/components/ui';
 import {
   getCustomerProfile,
@@ -31,13 +35,22 @@ import { OverviewPanel } from './crm/overview-panel';
 import { UnitsPanel } from './crm/units-panel';
 import { later, tFor } from './crm/crm-ui';
 
-type Tab = 'overview' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
+type Tab = CrmTab;
 
 export function CrmShell() {
-  const { lang, session, showToast, setActiveModule } = useDyar();
+  const { lang, session, showToast } = useDyar();
+  const pathname = usePathname() || '/crm';
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const location = parseAppLocation(pathname, searchParams.toString());
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)), [session]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const tab = location.crmTab;
+  const setTab = (next: Tab, recordId?: string | null) => {
+    const href = hrefForCrmTab(next, recordId);
+    const view = next === 'leads' || next === 'calendar' ? location.view : null;
+    router.push(view ? withView(href, view) : href);
+  };
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set(['overview']));
   const [q, setQ] = useState('');
   const [lookups, setLookups] = useState<CrmLookup[]>(() => peekGet<{ items: CrmLookup[] }>('/api/crm/lookups')?.value.items ?? []);
@@ -46,7 +59,7 @@ export function CrmShell() {
   const [assigneesError, setAssigneesError] = useState<string | null>(null);
   const [managers, setManagers] = useState<CrmAssignee[]>([]);
   const [campaignManagers, setCampaignManagers] = useState<CrmAssignee[]>([]);
-  const [profileId, setProfileId] = useState<string | null>(null);
+  const profileId = tab === 'profile' ? location.recordId : null;
   const [profileLoading, setProfileLoading] = useState(false);
   const [profile, setProfile] = useState<{
     customer: CrmCustomer;
@@ -109,8 +122,9 @@ export function CrmShell() {
   );
 
   const openProfile = async (id: string) => {
-    setProfileId(id);
-    setTab('profile');
+    if (location.crmTab !== 'profile' || location.recordId !== id) {
+      router.push(hrefForCrmTab('profile', id));
+    }
     const cached = peekGet<NonNullable<typeof profile>>(`/api/crm/customers/${encodeURIComponent(id)}/profile`);
     if (cached) {
       setProfile(cached.value);
@@ -126,6 +140,19 @@ export function CrmShell() {
       setProfileLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (tab === 'profile' && profileId) {
+      void openProfile(profileId);
+    }
+  }, [tab, profileId]);
+
+  useResourceSync([RESOURCE_FAMILIES.customers, RESOURCE_FAMILIES.leads, RESOURCE_FAMILIES.units, RESOURCE_FAMILIES.followUps], {
+    visible: tab === 'profile' && Boolean(profileId),
+    onInvalidate: () => {
+      if (profileId) void openProfile(profileId);
+    },
+  });
 
   const prefetchTab = (id: Tab) => {
     const run = (job: Promise<unknown>) => {
@@ -229,8 +256,10 @@ export function CrmShell() {
             onProjectsChanged={() => {
               if (profileId) void openProfile(profileId);
             }}
-            onOpenProject={() => setActiveModule('projects')}
+            onOpenProject={() => router.push(hrefForModule('projects'))}
             presetCustomerId={presetCustomerId}
+            viewMode={location.view === 'table' ? 'table' : 'kanban'}
+            onViewMode={(next) => router.replace(withView(hrefForCrmTab('leads'), next))}
           />
         </div>
       ) : null}
@@ -243,7 +272,15 @@ export function CrmShell() {
 
       {show('calendar') && permitted('calendar') ? (
         <div hidden={tab !== 'calendar'} className={tab === 'calendar' ? 'crm-enter' : undefined}>
-          <FollowUpsPanel lang={lang} visible={tab === 'calendar'} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
+          <FollowUpsPanel
+            lang={lang}
+            visible={tab === 'calendar'}
+            can={can}
+            onToast={showToast}
+            presetCustomerId={presetCustomerId}
+            viewMode={location.view === 'calendar' ? 'calendar' : 'agenda'}
+            onViewMode={(next) => router.replace(withView(hrefForCrmTab('calendar'), next))}
+          />
         </div>
       ) : null}
 
@@ -258,6 +295,8 @@ export function CrmShell() {
             assignees={campaignManagers}
             onToast={showToast}
             onOpenCustomer={(id) => void openProfile(id)}
+            detailId={tab === 'campaigns' ? location.recordId : null}
+            onDetailId={(id) => router.push(hrefForCrmTab('campaigns', id))}
           />
         </div>
       ) : null}
@@ -296,7 +335,7 @@ export function CrmShell() {
           onBack={() => setTab('customers')}
           onToast={showToast}
           onRefresh={() => profileId ? openProfile(profileId) : undefined}
-          onOpenProject={() => setActiveModule('projects')}
+          onOpenProject={() => router.push(hrefForModule('projects'))}
         />
       ) : null}
 

@@ -30,6 +30,8 @@ import {
   type CrmLookup,
 } from '@/lib/crm-api';
 import { peekPage } from '@/lib/crm-cache';
+import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
+import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { DyarApiError, downloadCsv } from '@/lib/dyar-api';
 import { toQuery } from '@/lib/module-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
@@ -165,6 +167,12 @@ export function CustomersPanel({
     if (!visible) return;
     return later(() => void load());
   }, [load, visible]);
+
+  useResourceSync([RESOURCE_FAMILIES.customers], {
+    visible,
+    dirty: dirty && open,
+    onInvalidate: () => void load(),
+  });
 
   const searchCampaigns = useCallback(
     (query: string) => {
