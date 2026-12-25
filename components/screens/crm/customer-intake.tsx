@@ -22,6 +22,7 @@ import {
   createUnit,
   listCampaigns,
   listCustomers,
+  listLeads,
   listUnits,
   scheduleLeadFollowUp,
   type CrmAssignee,
@@ -31,6 +32,16 @@ import {
   type CrmLookup,
   type CrmUnit,
 } from '@/lib/crm-api';
+import {
+  followUpComplete,
+  followUpStarted,
+  identifyUncertainMutation,
+  intakeFinishSummary,
+  MutationReconcileError,
+  opportunityMutationFingerprint,
+  saveDraftsSequentially,
+  unitMutationFingerprint,
+} from '@/lib/crm-intake-save';
 import { DyarApiError } from '@/lib/dyar-api';
 import { optionalText, optionalUuid, requiredText } from '@/lib/form-schema';
 import type { Lang } from '@/lib/dyar-types';
@@ -52,6 +63,8 @@ type UnitDraft = {
   key: string;
   id?: string;
   saved: boolean;
+  retryBlocked?: boolean;
+  reconcileCandidates?: Array<{ id: string; label: string }>;
   unitType: string;
   address: string;
   areaName: string;
@@ -64,6 +77,8 @@ type OpportunityDraft = {
   key: string;
   id?: string;
   saved: boolean;
+  retryBlocked?: boolean;
+  reconcileCandidates?: Array<{ id: string; label: string }>;
   unitKey: string;
   location: string;
   area: string;
@@ -364,33 +379,51 @@ export function CustomerIntakeDrawer({
 
   const saveUnits = async () => {
     if (!customer) return;
+    for (const draft of units) {
+      if (draft.saved && draft.id) continue;
+      if (!draft.address.trim() || !draft.unitType) {
+        setErrors({ [`unit-${draft.key}`]: t('نوع الوحدة والعنوان مطلوبان', 'Unit type and address are required') });
+        return;
+      }
+    }
     setBusy(true);
     try {
-      const next = [...units];
-      for (let i = 0; i < next.length; i += 1) {
-        const draft = next[i];
-        if (draft.saved && draft.id) continue;
-        if (!draft.address.trim() || !draft.unitType) {
-          setErrors({ [`unit-${draft.key}`]: t('نوع الوحدة والعنوان مطلوبان', 'Unit type and address are required') });
-          setBusy(false);
-          return;
+      const next = await saveDraftsSequentially(
+        units,
+        (draft) =>
+          createUnit({
+            customerId: customer.id,
+            address: draft.address.trim(),
+            unitType: draft.unitType,
+            areaName: draft.areaName || undefined,
+            areaM2: draft.areaM2 || undefined,
+            finishingStatus: draft.finishingStatus || undefined,
+            surveyNotes: draft.notes || undefined,
+          }),
+        (saved) => setUnits(saved),
+        async (draft, knownIds) => {
+          const page = await listUnits({ customerId: customer.id, limit: 100 }, { skipCache: true });
+          return identifyUncertainMutation(
+            page.items,
+            knownIds,
+            (unit) => unitMutationFingerprint(unit, draft),
+            (unit) => unit.address
+          );
         }
-        const created = await createUnit({
-          customerId: customer.id,
-          address: draft.address.trim(),
-          unitType: draft.unitType,
-          areaName: draft.areaName || undefined,
-          areaM2: draft.areaM2 || undefined,
-          finishingStatus: draft.finishingStatus || undefined,
-          surveyNotes: draft.notes || undefined,
-        });
-        next[i] = { ...draft, id: created.id, saved: true };
-      }
+      );
       setUnits(next);
       setErrors({});
       setStep(3);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('تعذر حفظ الوحدة', 'Unable to save unit'));
+      if (err instanceof MutationReconcileError) {
+        onToast(
+          err.kind === 'ambiguous'
+            ? t('تعذر تمييز الوحدة بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The unit could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
+            : t('تعذر التحقق من حفظ الوحدة. أعد المحاولة فقط بعد تأكيد أنها لم تُنشأ.', 'The unit save could not be verified. Retry only after confirming it was not created.')
+        );
+      } else {
+        onToast(err instanceof Error ? err.message : t('تعذر حفظ الوحدة', 'Unable to save unit'));
+      }
     } finally {
       setBusy(false);
     }
@@ -433,47 +466,83 @@ export function CustomerIntakeDrawer({
     }
     setBusy(true);
     try {
-      const next = [...opportunities];
       const leads = [...createdLeads];
-      for (let i = 0; i < next.length; i += 1) {
-        const draft = next[i];
-        if (draft.saved) continue;
-        if (!draft.location.trim()) continue;
-        const unit = units.find((item) => item.key === draft.unitKey);
-        const created = await createLead({
-          customerId: customer.id,
-          arLoc: draft.location,
-          enLoc: draft.location,
-          area: draft.area,
-          arFinish: draft.finishing,
-          enFinish: draft.finishing,
-          source: draft.source || undefined,
-          assignedUserId: draft.assignedUserId || undefined,
-          campaignId: draft.source === 'campaign' ? draft.campaignId : null,
-          unitId: unit?.id || undefined,
-          notes: draft.notes || undefined,
-        });
-        next[i] = { ...draft, id: created.id, saved: true };
-        leads.push(created);
-      }
+      const next = await saveDraftsSequentially(
+        opportunities,
+        async (draft) => {
+          const unit = units.find((item) => item.key === draft.unitKey);
+          const created = await createLead({
+            customerId: customer.id,
+            arLoc: draft.location,
+            enLoc: draft.location,
+            area: draft.area,
+            arFinish: draft.finishing,
+            enFinish: draft.finishing,
+            source: draft.source || undefined,
+            assignedUserId: draft.assignedUserId || undefined,
+            campaignId: draft.source === 'campaign' ? draft.campaignId : null,
+            unitId: unit?.id || undefined,
+            notes: draft.notes || undefined,
+          });
+          leads.push(created);
+          return created;
+        },
+        (saved) => setOpportunities(saved),
+        async (draft, knownIds) => {
+          const page = await listLeads({ customerId: customer.id, limit: 100 }, { skipCache: true });
+          const unit = units.find((item) => item.key === draft.unitKey);
+          return identifyUncertainMutation(
+            page.items,
+            knownIds,
+            (lead) =>
+              opportunityMutationFingerprint(lead, {
+                customerId: customer.id,
+                location: draft.location,
+                area: draft.area,
+                finishing: draft.finishing,
+                unitId: unit?.id,
+                source: draft.source,
+                campaignId: draft.campaignId,
+                assignedUserId: draft.assignedUserId,
+              }),
+            (lead) => lead.code || lead.ar_loc
+          );
+        },
+        (draft) => Boolean(draft.location.trim())
+      );
       setOpportunities(next);
       setCreatedLeads(leads);
-      if (leads[0] && !followLeadKey) setFollowLeadKey(next.find((item) => item.id)?.key || '');
+      if (!followLeadKey) setFollowLeadKey(next.find((item) => item.id)?.key || '');
       setErrors({});
       setStep(4);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('تعذر حفظ فرصة البيع', 'Unable to save the sales opportunity'));
+      if (err instanceof MutationReconcileError) {
+        onToast(
+          err.kind === 'ambiguous'
+            ? t('تعذر تمييز فرصة البيع بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The opportunity could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
+            : t('تعذر التحقق من حفظ فرصة البيع. أعد المحاولة فقط بعد تأكيد أنها لم تُنشأ.', 'The opportunity save could not be verified. Retry only after confirming it was not created.')
+        );
+      } else {
+        onToast(err instanceof Error ? err.message : t('تعذر حفظ فرصة البيع', 'Unable to save the sales opportunity'));
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const finish = async () => {
+  const finish = async (scheduleFollow: boolean) => {
     if (!customer || submitting) return;
+    if (scheduleFollow && followUpStarted(follow) && !followUpComplete(follow)) {
+      setErrors({
+        follow: t('أكمل تاريخ ووقت وملاحظات المتابعة قبل الجدولة', 'Complete the follow-up date, time, and notes before scheduling'),
+      });
+      return;
+    }
     setSubmitting(true);
     setBusy(true);
     try {
-      if (follow.date && follow.notes.trim() && !follow.saved) {
+      let followSaved = follow.saved;
+      if (scheduleFollow && followUpComplete(follow) && !follow.saved) {
         const lead = opportunities.find((item) => item.key === followLeadKey && item.id) || opportunities.find((item) => item.id);
         if (!lead?.id) {
           onToast(t('جدولة المتابعة تتطلب فرصة بيع محفوظة', 'Scheduling a follow-up requires a saved opportunity'));
@@ -488,14 +557,21 @@ export function CustomerIntakeDrawer({
           channel: follow.channel,
           assignedUserId: follow.assignedUserId || undefined,
         });
+        followSaved = true;
         setFollow({ ...follow, saved: true });
       }
-      const summary = [
-        reused ? t('عميل قائم', 'Existing customer') : t('عميل جديد', 'New customer'),
-        `${units.filter((item) => item.saved).length} ${t('وحدة', 'units')}`,
-        `${opportunities.filter((item) => item.saved).length} ${t('فرصة', 'opportunities')}`,
-        follow.saved ? t('متابعة مجدولة', 'Follow-up scheduled') : t('بدون متابعة', 'No follow-up'),
-      ].join(' · ');
+      const summary = intakeFinishSummary({
+        reused,
+        unitCount: units.filter((item) => item.saved).length,
+        opportunityCount: opportunities.filter((item) => item.saved).length,
+        followSaved,
+        existingCustomer: t('عميل قائم', 'Existing customer'),
+        newCustomer: t('عميل جديد', 'New customer'),
+        units: t('وحدة', 'units'),
+        opportunities: t('فرصة', 'opportunities'),
+        followScheduled: t('متابعة مجدولة', 'Follow-up scheduled'),
+        noFollow: t('بدون متابعة', 'No follow-up'),
+      });
       setOutcome(summary);
       onToast(summary);
       onComplete(customer.id);
@@ -572,10 +648,10 @@ export function CustomerIntakeDrawer({
             <Button variant="outline" onClick={() => setStep(3)} disabled={busy}>
               {t('رجوع', 'Back')}
             </Button>
-            <Button variant="outline" onClick={() => void finish()} disabled={busy || submitting}>
+            <Button variant="outline" onClick={() => void finish(false)} disabled={busy || submitting}>
               {t('تخطي إنهاء', 'Skip and finish')}
             </Button>
-            <Button onClick={() => void finish()} disabled={busy || submitting}>
+            <Button onClick={() => void finish(true)} disabled={busy || submitting}>
               {t('إنهاء وفتح ملف العميل', 'Finish and open profile')}
             </Button>
           </Cluster>
@@ -747,6 +823,45 @@ export function CustomerIntakeDrawer({
                     onChange={(event) => setUnits(units.map((item) => (item.key === draft.key ? { ...item, notes: event.target.value } : item)))}
                     disabled={draft.saved}
                   />
+                  {draft.retryBlocked && !draft.saved ? (
+                    <div className="rounded-md border border-warning-container bg-warning-container/30 p-3">
+                      <p className="font-label text-label-md">
+                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذه الوحدة', 'This unit must be matched manually before saving again')}
+                      </p>
+                      {(draft.reconcileCandidates || []).map((item) => (
+                        <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-body text-body-sm">{item.label}</span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setUnits(
+                                units.map((row) =>
+                                  row.key === draft.key ? { ...row, id: item.id, saved: true, retryBlocked: false, reconcileCandidates: [] } : row
+                                )
+                              )
+                            }
+                          >
+                            {t('استخدام هذا السجل', 'Use this record')}
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setUnits(
+                            units.map((row) =>
+                              row.key === draft.key ? { ...row, retryBlocked: false, reconcileCandidates: [] } : row
+                            )
+                          )
+                        }
+                      >
+                        {t('تأكيد أنه لم يُنشأ', 'Confirm it was not created')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -867,6 +982,45 @@ export function CustomerIntakeDrawer({
                     onChange={(event) => setOpportunities(opportunities.map((item) => (item.key === draft.key ? { ...item, notes: event.target.value } : item)))}
                     disabled={draft.saved}
                   />
+                  {draft.retryBlocked && !draft.saved ? (
+                    <div className="rounded-md border border-warning-container bg-warning-container/30 p-3">
+                      <p className="font-label text-label-md">
+                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذه الفرصة', 'This opportunity must be matched manually before saving again')}
+                      </p>
+                      {(draft.reconcileCandidates || []).map((item) => (
+                        <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-body text-body-sm">{item.label}</span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setOpportunities(
+                                opportunities.map((row) =>
+                                  row.key === draft.key ? { ...row, id: item.id, saved: true, retryBlocked: false, reconcileCandidates: [] } : row
+                                )
+                              )
+                            }
+                          >
+                            {t('استخدام هذا السجل', 'Use this record')}
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          setOpportunities(
+                            opportunities.map((row) =>
+                              row.key === draft.key ? { ...row, retryBlocked: false, reconcileCandidates: [] } : row
+                            )
+                          )
+                        }
+                      >
+                        {t('تأكيد أنه لم يُنشأ', 'Confirm it was not created')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -914,7 +1068,12 @@ export function CustomerIntakeDrawer({
                   error={assigneesError}
                 />
                 <DatePickerField label={t('التاريخ', 'Date')} value={follow.date} onChange={(value) => setFollow({ ...follow, date: value })} />
-                <TimePickerField label={t('الوقت', 'Time')} optionalLabel={optional} value={follow.time} onChange={(value) => setFollow({ ...follow, time: value })} />
+                <TimePickerField
+                  label={t('الوقت', 'Time')}
+                  optionalLabel={followUpStarted(follow) ? undefined : optional}
+                  value={follow.time}
+                  onChange={(value) => setFollow({ ...follow, time: value })}
+                />
                 <ComboboxField
                   label={t('طريقة التواصل', 'Communication method')}
                   value={follow.channel}
@@ -936,6 +1095,7 @@ export function CustomerIntakeDrawer({
                 {t('لا توجد فرصة بيع محفوظة لجدولة متابعة. يمكن إنهاء التسجيل الآن.', 'No saved opportunity is available for a follow-up. You can finish intake now.')}
               </p>
             )}
+            {errors.follow ? <p className="font-body text-body-sm text-danger">{errors.follow}</p> : null}
             {outcome ? <p className="font-label text-label-md">{outcome}</p> : null}
           </FormSection>
         ) : null}

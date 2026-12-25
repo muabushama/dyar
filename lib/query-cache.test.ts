@@ -87,6 +87,36 @@ async function main() {
   invalidateQueryCache();
   assert.equal(peekQueryCache('k'), undefined);
 
+  let late = 0;
+  const slow = withQueryCache('/api/crm/leads?q=race', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    late += 1;
+    return { items: ['stale'] };
+  });
+  invalidateMutationFamily('/api/crm/leads');
+  const staleWrite = await slow;
+  assert.deepEqual(staleWrite, { items: ['stale'] });
+  assert.equal(peekQueryCache('/api/crm/leads?q=race'), undefined);
+  const fresh = await withQueryCache('/api/crm/leads?q=race', async () => ({ items: ['fresh'] }));
+  assert.deepEqual(fresh, { items: ['fresh'] });
+  assert.equal(late, 1);
+
+  let rejects = 0;
+  await assert.rejects(
+    () =>
+      withQueryCache('/api/crm/units?q=fail', async () => {
+        rejects += 1;
+        throw new Error('prefetch failed');
+      }),
+    /prefetch failed/
+  );
+  const recovered = await withQueryCache('/api/crm/units?q=fail', async () => {
+    rejects += 1;
+    return { items: ['ok'] };
+  });
+  assert.deepEqual(recovered, { items: ['ok'] });
+  assert.equal(rejects, 2);
+
   console.log('query-cache tests passed');
 }
 

@@ -128,11 +128,14 @@ export function CrmShell() {
   };
 
   const prefetchTab = (id: Tab) => {
-    if (id === 'customers' && can('customers.read')) void listCustomers({ limit: 25, offset: 0 });
-    if (id === 'leads' && can('leads.read')) void listLeads({ limit: 25, offset: 0 });
-    if (id === 'units' && can('customers.read')) void listUnits({ limit: 25, offset: 0 });
-    if (id === 'calendar' && can('leads.follow_up')) void listFollowUps({ limit: 25, offset: 0 });
-    if (id === 'campaigns' && can('advertising.read')) void listCampaigns({ limit: 25, offset: 0 });
+    const run = (job: Promise<unknown>) => {
+      void job.catch(() => undefined);
+    };
+    if (id === 'customers' && can('customers.read')) run(listCustomers({ limit: 25, offset: 0 }));
+    if (id === 'leads' && can('leads.read')) run(listLeads({ limit: 25, offset: 0 }));
+    if (id === 'units' && can('customers.read')) run(listUnits({ limit: 25, offset: 0 }));
+    if (id === 'calendar' && can('leads.follow_up')) run(listFollowUps({ limit: 25, offset: 0 }));
+    if (id === 'campaigns' && can('advertising.read')) run(listCampaigns({ limit: 25, offset: 0 }));
   };
 
   const tabs: Array<{ id: Tab; ar: string; en: string; show: boolean }> = [
@@ -150,6 +153,7 @@ export function CrmShell() {
   }
 
   const show = (id: Tab) => visited.has(id) || tab === id;
+  const permitted = (id: Tab) => Boolean(tabs.find((item) => item.id === id)?.show);
 
   return (
     <Page className="crm-workspace crm-page crm-enter">
@@ -177,10 +181,11 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {show('overview') ? (
+      {show('overview') && permitted('overview') ? (
         <div hidden={tab !== 'overview'} className={tab === 'overview' ? 'crm-enter' : undefined}>
           <OverviewPanel
             lang={lang}
+            visible={tab === 'overview'}
             can={can}
             lookups={lookups}
             onOpenTab={(next) => setTab(next)}
@@ -189,11 +194,12 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {show('customers') ? (
+      {show('customers') && permitted('customers') ? (
         <div hidden={tab !== 'customers'} className={tab === 'customers' ? 'crm-enter' : undefined}>
           <CustomersPanel
             lang={lang}
             q={q}
+            visible={tab === 'customers'}
             can={can}
             lookups={lookups}
             assignees={canAssign ? assignees : []}
@@ -207,11 +213,12 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {show('leads') ? (
+      {show('leads') && permitted('leads') ? (
         <div hidden={tab !== 'leads'} className={tab === 'leads' ? 'crm-enter' : undefined}>
           <LeadsPanel
             lang={lang}
             q={q}
+            visible={tab === 'leads'}
             can={can}
             lookups={lookups}
             assignees={canAssign ? assignees : []}
@@ -228,23 +235,24 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {show('units') ? (
+      {show('units') && permitted('units') ? (
         <div hidden={tab !== 'units'} className={tab === 'units' ? 'crm-enter' : undefined}>
-          <UnitsPanel lang={lang} q={q} can={can} lookups={lookups} onToast={showToast} presetCustomerId={presetCustomerId} />
+          <UnitsPanel lang={lang} q={q} visible={tab === 'units'} can={can} lookups={lookups} onToast={showToast} presetCustomerId={presetCustomerId} />
         </div>
       ) : null}
 
-      {show('calendar') ? (
+      {show('calendar') && permitted('calendar') ? (
         <div hidden={tab !== 'calendar'} className={tab === 'calendar' ? 'crm-enter' : undefined}>
-          <FollowUpsPanel lang={lang} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
+          <FollowUpsPanel lang={lang} visible={tab === 'calendar'} can={can} onToast={showToast} presetCustomerId={presetCustomerId} />
         </div>
       ) : null}
 
-      {show('campaigns') ? (
+      {show('campaigns') && permitted('campaigns') ? (
         <div hidden={tab !== 'campaigns'} className={tab === 'campaigns' ? 'crm-enter' : undefined}>
           <CampaignsPanel
             lang={lang}
             q={q}
+            visible={tab === 'campaigns'}
             can={can}
             lookups={lookups}
             assignees={campaignManagers}
@@ -254,9 +262,9 @@ export function CrmShell() {
         </div>
       ) : null}
 
-      {show('analytics') ? (
+      {show('analytics') && permitted('analytics') ? (
         <div hidden={tab !== 'analytics'} className={tab === 'analytics' ? 'crm-enter' : undefined}>
-          <AnalyticsPanel lang={lang} can={can} lookups={lookups} />
+          <AnalyticsPanel lang={lang} visible={tab === 'analytics'} can={can} lookups={lookups} />
         </div>
       ) : null}
 

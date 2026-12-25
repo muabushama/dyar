@@ -1,4 +1,4 @@
-import { dyarRequest } from './dyar-api';
+import { dyarRequest, type DyarRequestInit } from './dyar-api';
 
 export interface PageResult<T> {
   items: T[];
@@ -19,7 +19,8 @@ export function toQuery(params: Record<string, string | number | boolean | null 
 
 export async function fetchPage<T>(
   path: string,
-  params: Record<string, string | number | boolean | null | undefined> = {}
+  params: Record<string, string | number | boolean | null | undefined> = {},
+  init: DyarRequestInit = {}
 ): Promise<PageResult<T>> {
-  return dyarRequest<PageResult<T>>(`${path}${toQuery(params)}`);
+  return dyarRequest<PageResult<T>>(`${path}${toQuery(params)}`, init);
 }

@@ -49,12 +49,14 @@ type Bucket = '' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'cancelled';
 
 export function FollowUpsPanel({
   lang,
+  visible = true,
   can,
   onToast,
   presetCustomerId,
   presetLeadId,
 }: {
   lang: Lang;
+  visible?: boolean;
   can: (code: string) => boolean;
   onToast: (msg: string) => void;
   presetCustomerId?: string;
@@ -125,12 +127,18 @@ export function FollowUpsPanel({
     }
   }, [bucket, month, offset, presetCustomerId, presetLeadId, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
 
   const searchCustomers = (query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
   };
-  useEffect(() => later(() => searchCustomers('')), []);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => searchCustomers(''));
+  }, [visible]);
   useEffect(
     () =>
       later(() => {

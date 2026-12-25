@@ -1,4 +1,4 @@
-import { dyarRequest } from './dyar-api';
+import { dyarRequest, type DyarRequestInit } from './dyar-api';
 import { fetchPage, toQuery, type PageResult } from './module-api';
 
 export type { PageResult };
@@ -201,8 +201,8 @@ export function mergeCustomers(winnerId: string, loserId: string) {
   });
 }
 
-export function listLeads(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmLead>('/api/crm/leads', params);
+export function listLeads(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmLead>('/api/crm/leads', params, init);
 }
 
 export function getLead(id: string) {
@@ -286,8 +286,8 @@ export function rescheduleFollowUp(id: string, body: { date: string; note?: stri
   });
 }
 
-export function listUnits(params: Record<string, string | number | undefined> = {}) {
-  return fetchPage<CrmUnit>('/api/crm/units', params);
+export function listUnits(params: Record<string, string | number | undefined> = {}, init: DyarRequestInit = {}) {
+  return fetchPage<CrmUnit>('/api/crm/units', params, init);
 }
 
 export function createUnit(body: Record<string, unknown>) {

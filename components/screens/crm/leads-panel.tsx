@@ -102,6 +102,7 @@ const emptyForm = {
 export function LeadsPanel({
   lang,
   q,
+  visible = true,
   can,
   lookups,
   assignees,
@@ -115,6 +116,7 @@ export function LeadsPanel({
 }: {
   lang: Lang;
   q: string;
+  visible?: boolean;
   can: (code: string) => boolean;
   lookups: CrmLookup[];
   assignees: CrmAssignee[];
@@ -193,7 +195,10 @@ export function LeadsPanel({
     }
   }, [offset, q, statusFilter, t]);
 
-  useEffect(() => later(() => void load()), [load]);
+  useEffect(() => {
+    if (!visible) return;
+    return later(() => void load());
+  }, [load, visible]);
 
   const searchCustomers = useCallback((query: string) => {
     void listCustomers({ q: query, limit: 25 }).then((page) => setCustomers(page.items)).catch(() => setCustomers([]));
@@ -207,12 +212,14 @@ export function LeadsPanel({
   );
 
   useEffect(
-    () =>
-      later(() => {
+    () => {
+      if (!visible) return;
+      return later(() => {
         searchCustomers('');
         searchCampaigns('');
-      }),
-    [searchCustomers, searchCampaigns]
+      });
+    },
+    [searchCustomers, searchCampaigns, visible]
   );
 
   useEffect(
