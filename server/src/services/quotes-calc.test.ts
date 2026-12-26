@@ -29,6 +29,8 @@ assert.equal(moneyDiv('10', '4', 2), '2.5');
 
 const mixed = shape('عرض QT-2026-041 بقيمة 1,485,000 ج.م');
 assert.ok(mixed.length > 0);
-assert.notEqual(mixed, 'reversed-wrong');
+assert.match(mixed, /QT-2026-041/);
+assert.match(mixed, /1,485,000/);
+assert.doesNotMatch(mixed, /000,584,1/);
 
 console.log('quotes-calc tests passed');

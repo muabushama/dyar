@@ -111,7 +111,9 @@ function redactPricing(flags: QuotesFinancialFlags, row: Record<string, unknown>
     delete next.selling_total;
     delete next.selling_amount;
     delete next.discount_amount;
+    delete next.discount_total;
     delete next.tax_amount;
+    delete next.tax_total;
     delete next.contractual_amount;
     delete next.revised_contractual_amount;
     delete next.additions;

@@ -12,6 +12,7 @@ import {
   sendQuotation,
   submitQuotation,
 } from '@/lib/quotes-api';
+import { moneyAdd, moneyFromInput } from '@/lib/money';
 import { QuotesWorkflow, STATUS_LABELS, activityLabel, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 export function QuotationDetail({
@@ -42,6 +43,11 @@ export function QuotationDetail({
   const [pdfBusy, setPdfBusy] = useState(false);
   const lines = (row.lines as Array<Record<string, string>>) || [];
   const flags = (row.financial || {}) as Record<string, boolean>;
+  const quoteDiscount = moneyFromInput(String(row.discount_total || '0'));
+  const quoteTax = moneyFromInput(String(row.tax_total || '0'));
+  const quoteSelling = moneyFromInput(String(row.selling_total || '0'));
+  const quoteGross = moneyAdd(quoteSelling, quoteDiscount);
+  const quotePayable = moneyAdd(quoteSelling, quoteTax);
   const locked = ['accepted', 'superseded', 'rejected'].includes(status);
 
   const currentId =
@@ -174,10 +180,10 @@ export function QuotationDetail({
         </table>
         {flags.selling ? (
           <div className="quotes-sum border-t border-outline-variant px-4 py-3">
-            <div><span className="font-caption text-caption">{t('الإجمالي الفرعي', 'Subtotal')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.selling_total, lang)}</p></div>
-            <div><span className="font-caption text-caption">{t('الخصم', 'Discount')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.discount_total, lang)}</p></div>
-            <div><span className="font-caption text-caption">{t('الضريبة', 'Tax')}</span><p className="font-mono" dir="ltr">{egpDisplay(row.tax_total, lang)}</p></div>
-            <div><span className="font-caption text-caption">{t('المبلغ النهائي', 'Final amount')}</span><p className="font-mono font-bold text-primary" dir="ltr">{egpDisplay(row.selling_total, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('الإجمالي الفرعي', 'Subtotal')}</span><p className="font-mono" dir="ltr">{egpDisplay(quoteGross, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('الخصم', 'Discount')}</span><p className="font-mono" dir="ltr">{egpDisplay(quoteDiscount, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('الضريبة', 'Tax')}</span><p className="font-mono" dir="ltr">{egpDisplay(quoteTax, lang)}</p></div>
+            <div><span className="font-caption text-caption">{t('المبلغ النهائي', 'Final amount')}</span><p className="font-mono font-bold text-primary" dir="ltr">{egpDisplay(quotePayable, lang)}</p></div>
           </div>
         ) : null}
       </article>

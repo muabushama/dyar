@@ -57,7 +57,7 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
       if (chunk) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as ArrayBufferLike));
       }
-      const status = statusCode || 200;
+      const status = Number(statusCode) || 200;
       const payload =
         status === 204 || status === 304 || chunks.length === 0 ? null : Buffer.concat(chunks);
       resolve(new Response(payload, { status, headers }));
@@ -108,6 +108,7 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
         return true;
       },
       end(chunk?: unknown) {
+        statusCode = Number(res.statusCode || statusCode) || 200;
         res.headersSent = true;
         finish(chunk);
       },
@@ -132,12 +133,14 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
         return res;
       },
       json(body: unknown) {
+        statusCode = Number(res.statusCode || statusCode) || 200;
         if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json; charset=utf-8');
         res.headersSent = true;
         finish(JSON.stringify(body));
         return res;
       },
       send(body: unknown) {
+        statusCode = Number(res.statusCode || statusCode) || 200;
         if (typeof body === 'object' && body !== null && !Buffer.isBuffer(body) && !(body instanceof Uint8Array)) {
           if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json; charset=utf-8');
           res.headersSent = true;

@@ -4,6 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir } from 'node:fs/promises';
 import '../config.js';
 import { hashPassword } from '../auth/password.js';
 import type { AuthUser } from '../auth/types.js';
@@ -40,7 +42,7 @@ import {
   submitPricingVersion,
   submitQuotation,
 } from './quotes.ts';
-import { renderQuotationPdf } from './quote-pdf.ts';
+import { renderQuotationPdf, writePdfFixture } from './quote-pdf.ts';
 
 const RUN = `tqc_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
 
@@ -146,10 +148,26 @@ async function main() {
      values ($1::bigint,1,'handed_off',$2,'BOQ',now()) returning id::text`,
     [project.rows[0].id, `BOQ-${RUN}`]
   );
-  await query(
-    `insert into public.boq_lines (boq_version_id, description, quantity, uom_id) values ($1::uuid,'بند تشطيب','10',$2::uuid)`,
-    [boq.rows[0].id, uom.rows[0].id]
-  );
+  const boqItems = [
+    ['أعمال المحارة واللياسة الداخلية للجدران والأسقف', '85'],
+    ['جبسم بورد أسقف معلقة مع إضاءة مخفية ومناهل صيانة', '42.5'],
+    ['تأسيس كهرباء وتيار خفيف وفق المخطط المعتمد بما يشمل المواسير والعلب ونقاط القوى والإنارة ولوحات التوزيع الفرعية داخل الوحدة مع الالتزام بمسارات السقف المعلق وعدم تكسير بلاط الأرضيات بعد التسليم الابتدائي ويشمل ذلك أعمال الفحص والقياس والتسليم على المخطط التنفيذي المعتمد من المكتب الفني', '1'],
+    ['لوحات توزيع شنايدر وتأسيس نقاط الإنارة والمفاتيح', '1'],
+    ['تأسيس سباكة تغذية بمواسير BR وصرف PVC للوحدات الصحية', '1'],
+    ['عزل حمامات ومناطق رطبة بمادة سيكا المعتمدة', '28'],
+    ['تكييف سبليت وتأسيس النحاس والعوازل حتى الوحدات الخارجية', '3'],
+    ['أرضيات بورسلين إسباني للصالون والغرف مع الوزر', '95'],
+    ['أبواب خشبية داخلية ودهانات جوتن للجدران والأسقف', '8'],
+    ['رخام المطبخ والحمامات شامل الأحواض والوزر والعتب وقص الزوايا الداخلية والخارجية ومعالجة التقاء الرخام مع الأرضيات البورسلين وفقاً للعينات المعتمدة من العميل دون أي تكاليف داخلية ظاهرة في هذا المستند', '12'],
+  ];
+  for (const [description, quantity] of boqItems) {
+    await query(`insert into public.boq_lines (boq_version_id, description, quantity, uom_id) values ($1::uuid,$2,$3,$4::uuid)`, [
+      boq.rows[0].id,
+      description,
+      quantity,
+      uom.rows[0].id,
+    ]);
+  }
 
   const me = actor(userId);
   const request = await createPricingRequest({ boqVersionId: boq.rows[0].id }, me);
@@ -160,12 +178,16 @@ async function main() {
   });
   const version = await createPricingVersion(request.id, me);
   const loaded = await (await import('./quotes.ts')).getPricingVersion(version.id, me);
-  const line = (loaded.lines as Array<{ id: string }>)[0];
-  await savePricingLines(
-    version.id,
-    [{ id: line.id, materialCost: '12', laborCost: '8', otherCost: '0', sellingUnitPrice: '30' }],
-    me
-  );
+  const priced = (loaded.lines as Array<{ id: string }>).map((line, index) => ({
+    id: line.id,
+    materialCost: '12',
+    laborCost: '8',
+    otherCost: '0',
+    sellingUnitPrice: String(30 + index * 5),
+    discountAmount: index === 0 ? '15' : '0',
+    taxAmount: index === 0 ? '10' : '0',
+  }));
+  await savePricingLines(version.id, priced, me);
   await submitPricingVersion(version.id, me);
   await approvePricingVersion(version.id, me);
   const quote = await createQuotation({ pricingVersionId: version.id }, me);
@@ -204,7 +226,18 @@ async function main() {
     return true;
   });
   const loadedQuote = await getQuotation(quote.id, me);
-  await savePaymentStages(contract.id, [{ name: 'down', amount: String(loadedQuote.selling_total) }], me);
+  assert.equal(moneyFromInput(String(loadedQuote.discount_total)), '15');
+  assert.equal(moneyFromInput(String(loadedQuote.tax_total)), '10');
+  assert.ok(moneyFromInput(String(loadedQuote.selling_total)));
+  await savePaymentStages(
+    contract.id,
+    [
+      { name: 'دفعة التعاقد', percent: '40' },
+      { name: 'دفعة التأسيس', percent: '35' },
+      { name: 'دفعة التسليم', percent: '25' },
+    ],
+    me
+  );
   await approveContract(contract.id, me);
   await assert.rejects(() => savePaymentStages(contract.id, [{ name: 'x', amount: String(loadedQuote.selling_total) }], me), (err: unknown) => {
     assert.ok(err instanceof HttpError);
@@ -228,6 +261,11 @@ async function main() {
   const pdf = await renderQuotationPdf(quote.id, me);
   assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
   assert.equal(pdf.buffer.includes(Buffer.from('material_cost')), false);
+  const saved = await writePdfFixture(pdf.buffer, 'quotation-arabic-acceptance.pdf');
+  assert.equal(existsSync(saved), true);
+  const reviewDir = existsSync('docs/quotations-contracts') ? 'docs/quotations-contracts/review' : '../docs/quotations-contracts/review';
+  await mkdir(reviewDir, { recursive: true });
+  await copyFile(saved, `${reviewDir}/quotation-arabic-acceptance.pdf`);
   const confirmed = await (await import('./quotes.ts')).confirmQuotesContract(contract.id, me);
   assert.equal(confirmed.status, 'confirmed');
   const conversion = await query(`select count(*)::int as n from public.lead_conversion_events where lead_id = $1::bigint`, [

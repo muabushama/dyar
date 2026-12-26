@@ -1,11 +1,23 @@
+import { existsSync } from 'node:fs';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseTrustProxy } from './http/client-ip.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-export const SERVER_ENV_PATH = path.resolve(here, '../.env');
-dotenv.config({ path: SERVER_ENV_PATH });
+function resolveServerEnvPath(): string {
+  const fromCwd = [path.resolve(process.cwd(), 'server', '.env'), path.resolve(process.cwd(), '.env')];
+  const found = fromCwd.find((file) => existsSync(file));
+  if (found) return found;
+  try {
+    const meta = typeof import.meta.url === 'string' ? import.meta.url : String(import.meta.url);
+    return path.resolve(path.dirname(fileURLToPath(meta)), '../.env');
+  } catch {
+    return fromCwd[0];
+  }
+}
+
+export const SERVER_ENV_PATH = resolveServerEnvPath();
+dotenv.config({ path: SERVER_ENV_PATH, override: true });
 
 function optional(name: string): string {
   return process.env[name] || '';

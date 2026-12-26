@@ -10,7 +10,7 @@ function pdfHas(buffer: Buffer, needle: string): boolean {
 async function renderFixture(): Promise<Buffer> {
   assert.equal(existsSync(FONT_REG), true);
   assert.equal(existsSync(FONT_BOLD), true);
-  const doc = new PDFDocument({ size: 'A4', margin: 48 });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -21,7 +21,7 @@ async function renderFixture(): Promise<Buffer> {
   doc.registerFont('NaskhBold', FONT_BOLD);
   doc.font('NaskhBold').fontSize(16);
   const title = shapeArabic('عرض سعر QT-2026-043 — DYAR');
-  doc.text(title, { align: 'right', features: ['rtla'] });
+  doc.text(title, { align: 'right' });
   doc.font('Naskh').fontSize(10);
   doc.text(shapeArabic('العميل: أحمد Ali — ضريبة 14% — مبلغ 12500.50 ج.م'), { align: 'right' });
   let y = 120;
@@ -45,6 +45,9 @@ const shaped = shapeArabic(`عرض سعر ${mixed}`);
 assert.notEqual(shaped, `عرض سعر ${mixed}`);
 assert.match(shaped, /12,500\.50/);
 assert.match(shaped, /EGP/);
+assert.match(shaped, /Kitchen/);
+assert.doesNotMatch(shaped, /05\.005,21/);
+assert.doesNotMatch(shapeArabic('المبلغ 12500.50 ج.م'), /05\.00521/);
 
 const buffer = await renderFixture();
 assert.ok(buffer.subarray(0, 5).toString() === '%PDF-');
