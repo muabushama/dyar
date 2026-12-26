@@ -468,3 +468,73 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.quotes-meta-stack {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .quotes-meta-stack {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.quotes-meta-stack > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.quotes-meta-stack dt {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dyar-on-surface-variant);
+}
+
+.quotes-meta-stack dd {
+  margin: 0;
+  font-size: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quotes-meta-stack dd[dir='ltr'] {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.quotes-addendum-sheet {
+  min-width: 880px;
+}
+
+.quotes-sheet td.quotes-sheet-desc input {
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-align: start;
+  font-family: inherit;
+  min-width: 180px;
+}
+
+.quotes-sheet td.quotes-sheet-actions {
+  width: 88px;
+  text-align: center;
+}
+
+.quotes-sheet select.quotes-sheet-select {
+  height: 32px;
+  width: 100%;
+  min-width: 120px;
+  border-radius: 6px;
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface);
+  padding-inline: 8px;
+  font-size: 12px;
+  box-sizing: border-box;
+}
