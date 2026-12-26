@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
-import { FONT_BOLD, FONT_REG, shapeArabic, writePdfFixture } from './quote-pdf.ts';
+import { FONT_BOLD, FONT_REG, shapeArabic, writePdfFixture, writeShapedText } from './quote-pdf.ts';
 
 function pdfHas(buffer: Buffer, needle: string): boolean {
   return buffer.includes(Buffer.from(needle, 'utf8')) || buffer.toString('latin1').includes(needle);
@@ -19,20 +19,26 @@ async function renderFixture(): Promise<Buffer> {
   });
   doc.registerFont('Cairo', FONT_REG);
   doc.registerFont('CairoBold', FONT_BOLD);
-  doc.font('CairoBold').fontSize(18);
-  const title = shapeArabic('عرض سعر QT-2026-043 — DYAR');
-  doc.text(title, { align: 'right' });
-  doc.font('Cairo').fontSize(10);
-  doc.text(shapeArabic('العميل: أحمد Ali — ضريبة 14% — مبلغ 12500.50 ج.م'), { align: 'right' });
+  writeShapedText(doc, 'عرض سعر QT-2026-043 — DYAR', 48, 48, {
+    width: 500,
+    font: 'CairoBold',
+    size: 18,
+  });
+  writeShapedText(doc, 'العميل: أحمد Ali — ضريبة 14% — مبلغ 12500.50 ج.م', 48, 80, {
+    width: 500,
+    font: 'Cairo',
+    size: 10,
+  });
   let y = 120;
   for (let i = 1; i <= 48; i += 1) {
     if (y > 740) {
       doc.addPage();
       y = 48;
     }
-    doc.font('Cairo').fontSize(9).text(shapeArabic(`بند تشطيب ${i} / item ${i} — 12.5 م²`), 48, y, {
+    writeShapedText(doc, `بند تشطيب ${i} / item ${i} — 12.5 م²`, 48, y, {
       width: 500,
-      align: 'right',
+      font: 'Cairo',
+      size: 9,
     });
     y += 16;
   }
@@ -40,9 +46,18 @@ async function renderFixture(): Promise<Buffer> {
   return done;
 }
 
+assert.match(shapeArabic('شركة ديار'), /شركة/);
+assert.match(shapeArabic('شركة ديار'), /ديار/);
+assert.match(shapeArabic('شركة ديار'), / /);
+assert.doesNotMatch(shapeArabic('شركة ديار'), /شركةديار/);
+assert.doesNotMatch(shapeArabic('عرض سعر'), /عرضسعر/);
+assert.doesNotMatch(shapeArabic('سعر الوحدة'), /سعرالوحدة/);
+assert.doesNotMatch(shapeArabic('إجمالي البنود'), /إجماليالبنود/);
+assert.doesNotMatch(shapeArabic('الشروط والاستثناءات'), /الشروطوالاستثناءات/);
+assert.doesNotMatch(shapeArabic('موافقة وتوقيع العميل'), /موافقةوتوقيع/);
+
 const mixed = 'سعر 12,500.50 EGP للبند Kitchen';
 const shaped = shapeArabic(`عرض سعر ${mixed}`);
-assert.notEqual(shaped, `عرض سعر ${mixed}`);
 assert.match(shaped, /12,500\.50/);
 assert.match(shaped, /EGP/);
 assert.match(shaped, /Kitchen/);

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import bidiFactory from 'bidi-js';
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { query } from '../db.js';
@@ -9,6 +10,9 @@ import { moneyAdd, moneyFromInput, moneyMul } from '../money.js';
 import { getQuotation } from './quotes.js';
 
 const ARABIC_RE = /[\u0600-\u06FF]/;
+const bidi = bidiFactory();
+const ARABIC_OT = { rlig: true, liga: true, calt: true, ccmp: true } as const;
+const TOKEN_RE = /\s+|[0-9A-Za-z][0-9A-Za-z.,+\-/%:_]*|[^\s0-9A-Za-z]+/g;
 const PRIMARY = '#C8102E';
 const TEXT = '#182230';
 const MUTED = '#667085';
@@ -58,12 +62,94 @@ const FONT_DIR = 'server/assets/fonts';
 const BODY = 'Cairo';
 const HEADING = 'CairoBold';
 
+type PdfDoc = InstanceType<typeof import('pdfkit')>;
+
+type TextRun = { text: string; rtl: boolean };
+
+function layoutRuns(logical: string): TextRun[] {
+  const raw = String(logical ?? '');
+  if (!raw) return [];
+  if (!ARABIC_RE.test(raw)) return [{ text: raw, rtl: false }];
+  const tokens = raw.match(TOKEN_RE) || [raw];
+  const { levels } = bidi.getEmbeddingLevels(raw, 'rtl');
+  let offset = 0;
+  const runs = tokens.map((text) => {
+    const level = levels[offset] ?? 1;
+    offset += text.length;
+    return { text, level };
+  });
+  const maxLevel = runs.reduce((max, run) => Math.max(max, run.level), 0);
+  for (let level = maxLevel; level >= 1; level -= 1) {
+    let index = 0;
+    while (index < runs.length) {
+      if (runs[index].level < level) {
+        index += 1;
+        continue;
+      }
+      let end = index;
+      while (end + 1 < runs.length && runs[end + 1].level >= level) end += 1;
+      const flipped = runs.slice(index, end + 1).reverse();
+      runs.splice(index, end - index + 1, ...flipped);
+      index = end + 1;
+    }
+  }
+  return runs.map((run) => ({ text: run.text, rtl: run.level % 2 === 1 }));
+}
+
 export function shapeArabic(text: string): string {
-  const raw = String(text ?? '');
-  if (!raw) return '';
-  if (!ARABIC_RE.test(raw)) return raw;
-  const tokens = raw.match(/\s+|[0-9A-Za-z][0-9A-Za-z.,+\-/%:_]*|[^\s0-9A-Za-z]+/g) || [raw];
-  return tokens.reverse().join('');
+  return layoutRuns(text).map((run) => run.text).join('');
+}
+
+function runFeatures(run: TextRun): typeof ARABIC_OT | undefined {
+  return run.rtl ? ARABIC_OT : undefined;
+}
+
+function measureRun(doc: PdfDoc, run: TextRun): number {
+  return doc.widthOfString(run.text, run.rtl ? { features: ARABIC_OT } : undefined);
+}
+
+export function measureShapedText(doc: PdfDoc, logical: string): number {
+  return layoutRuns(logical).reduce((sum, run) => sum + measureRun(doc, run), 0);
+}
+
+export function writeShapedText(
+  doc: PdfDoc,
+  logical: string,
+  x: number,
+  y: number,
+  opts: {
+    width: number;
+    font?: string;
+    size?: number;
+    color?: string;
+    align?: 'right' | 'left' | 'center';
+  }
+): void {
+  const savedY = doc.y;
+  const savedX = doc.x;
+  const font = opts.font || BODY;
+  const size = opts.size || 10;
+  const align = opts.align || 'right';
+  doc.font(font).fontSize(size).fillColor(opts.color || TEXT);
+  const runs = layoutRuns(logical);
+  const widths = runs.map((run) => measureRun(doc, run));
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  let cursor = x;
+  if (align === 'right') cursor = x + opts.width - total;
+  else if (align === 'center') cursor = x + (opts.width - total) / 2;
+  doc.save();
+  doc.rect(x, y - 2, opts.width, size + 10).clip();
+  runs.forEach((run, index) => {
+    doc.font(font).fontSize(size).fillColor(opts.color || TEXT);
+    doc.text(run.text, cursor, y, {
+      lineBreak: false,
+      features: runFeatures(run),
+    });
+    cursor += widths[index];
+  });
+  doc.restore();
+  doc.x = savedX;
+  doc.y = savedY;
 }
 
 function companyField(envName: string): string {
@@ -94,8 +180,6 @@ function formatDate(value: unknown): string {
   const [y, m, d] = raw.split('-');
   return `${d}/${m}/${y}`;
 }
-
-type PdfDoc = InstanceType<typeof import('pdfkit')>;
 
 function registerArabicFonts(doc: PdfDoc): void {
   if (!existsSync(FONT_REG) || !existsSync(FONT_BOLD)) {
@@ -128,11 +212,6 @@ function drawBrandLogo(doc: PdfDoc, x: number, y: number, width: number, height:
   doc.image(LOGO_FILE, x, y, { fit: [width, height], align: 'center', valign: 'center' });
 }
 
-function measureText(doc: PdfDoc, logical: string): number {
-  const payload = ARABIC_RE.test(logical) ? shapeArabic(logical) : logical;
-  return doc.widthOfString(payload);
-}
-
 function wrapLogical(doc: PdfDoc, logical: string, width: number, font: string, size: number): string[] {
   doc.font(font).fontSize(size);
   const words = String(logical || '').split(/\s+/).filter(Boolean);
@@ -140,7 +219,7 @@ function wrapLogical(doc: PdfDoc, logical: string, width: number, font: string, 
   let current = '';
   for (const word of words) {
     const trial = current ? `${current} ${word}` : word;
-    if (current && measureText(doc, trial) > width) {
+    if (current && measureShapedText(doc, trial) > width) {
       lines.push(current);
       current = word;
     } else {
@@ -196,16 +275,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     y: number,
     opts: { width: number; font?: typeof BODY | typeof HEADING; size?: number; color?: string; align?: 'right' | 'left' | 'center' }
   ) => {
-    const font = opts.font || BODY;
-    const size = opts.size || 10;
-    const savedY = doc.y;
-    const savedX = doc.x;
-    doc.font(font).fontSize(size).fillColor(opts.color || TEXT);
-    const align = opts.align || 'right';
-    const payload = ARABIC_RE.test(logical) ? shapeArabic(logical) : logical;
-    doc.text(payload, x, y, { width: opts.width, align, lineBreak: false });
-    doc.x = savedX;
-    doc.y = savedY;
+    writeShapedText(doc, logical, x, y, opts);
   };
 
   const ltr = (value: string, x: number, y: number, opts: { width: number; font?: typeof BODY | typeof HEADING; size?: number; color?: string; align?: 'left' | 'center' | 'right' }) => {
@@ -407,7 +477,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
       align: 'right',
     });
     doc.font(sumFont).fontSize(sumSize);
-    const labelW = Math.min(240, Math.max(96, measureText(doc, row.label) + 8));
+    const labelW = Math.min(240, Math.max(96, measureShapedText(doc, row.label) + 8));
     fillRtl(row.label, moneyBox.x + moneyBox.w + 10, y + 6, {
       width: labelW,
       font: sumFont,
@@ -448,7 +518,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   payRows.forEach((row, idx) => {
     const rowY = y + idx * 18;
     doc.font(BODY).fontSize(10);
-    const nameW = Math.min(colW - 128, Math.max(72, measureText(doc, row.name) + 8));
+    const nameW = Math.min(colW - 128, Math.max(72, measureShapedText(doc, row.name) + 8));
     fillRtl(row.name, pageRight - nameW, rowY, { width: nameW, size: 10, color: MUTED, align: 'right' });
     if (row.amount) {
       ltr(row.amount, pageRight - nameW - 126, rowY, { width: 118, size: 10, color: TEXT, align: 'right' });
