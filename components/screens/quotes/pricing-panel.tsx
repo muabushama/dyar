@@ -19,6 +19,7 @@ import {
   savePricingLines,
   submitPricingVersion,
 } from '@/lib/quotes-api';
+import { computePricingLine, sumMoney } from '@/lib/quotes-calc';
 import { CrmIcon, QuotesWorkflow, confirmDiscard, later, STATUS_LABELS, egpDisplay, qtyDisplay, statusLabel, tFor, TechToolbar, useDebouncedSearch } from './quotes-ui';
 
 function MoneyCell({
@@ -114,6 +115,11 @@ export function QuotesPricingPanel({
   );
 
   useEffect(() => {
+    setDrafts({});
+    setDirty(false);
+  }, [recordId]);
+
+  useEffect(() => {
     if (!visible) return;
     return later(() => void load());
   }, [visible, load]);
@@ -127,22 +133,54 @@ export function QuotesPricingPanel({
   });
 
   const flags = (detail?.financial || {}) as Record<string, boolean>;
-  const totals = (detail?.totals || {}) as Record<string, string | undefined>;
   const lines = useMemo(() => ((detail?.lines || []) as Array<Record<string, string>>), [detail]);
+  const liveLines = useMemo((): Array<Record<string, string>> => {
+    return lines.map((line) => {
+      const draft = drafts[String(line.id)] || {};
+      const calc = computePricingLine({
+        quantity: String(line.quantity || '0'),
+        materialCost: draft.materialCost ?? String(line.material_cost || '0'),
+        laborCost: draft.laborCost ?? String(line.labor_cost || '0'),
+        otherCost: draft.otherCost ?? String(line.other_cost || '0'),
+        sellingUnitPrice: draft.sellingUnitPrice ?? String(line.selling_unit_price || '0'),
+        discountAmount: draft.discountAmount ?? String(line.discount_amount || '0'),
+        taxAmount: draft.taxAmount ?? String(line.tax_amount || '0'),
+      });
+      return {
+        ...line,
+        unit_cost: calc.unitCost,
+        line_cost: calc.lineCost,
+        line_sell: calc.lineSell,
+        estimated_profit: calc.estimatedProfit,
+        margin: calc.margin,
+        selling_unit_price: calc.sellingUnitPrice,
+        discount_amount: calc.discountAmount,
+        tax_amount: calc.taxAmount,
+      };
+    });
+  }, [lines, drafts]);
+  const totals = useMemo(
+    () => ({
+      cost_total: sumMoney(liveLines.map((line) => String(line.line_cost || '0'))),
+      selling_total: sumMoney(liveLines.map((line) => String(line.line_sell || '0'))),
+      discount_total: sumMoney(liveLines.map((line) => String(line.discount_amount || '0'))),
+      tax_total: sumMoney(liveLines.map((line) => String(line.tax_amount || '0'))),
+      profit_total: sumMoney(liveLines.map((line) => String(line.estimated_profit || '0'))),
+    }),
+    [liveLines]
+  );
   const grouped = useMemo(() => {
-    const fromApi = detail?.grouped as Record<string, Array<Record<string, string>>> | undefined;
-    if (fromApi && Object.keys(fromApi).length) return fromApi;
-    const next: Record<string, Array<Record<string, string>>> = {};
-    for (const line of lines) {
+    const next: Record<string, typeof liveLines> = {};
+    for (const line of liveLines) {
       const key = String(line.work_category || 'other');
       next[key] = next[key] || [];
       next[key].push(line);
     }
     return next;
-  }, [detail, lines]);
+  }, [liveLines]);
 
   const missingSell = flags.selling
-    ? lines.filter((line) => !line.selling_unit_price || String(line.selling_unit_price) === '0')
+    ? liveLines.filter((line) => !line.selling_unit_price || String(line.selling_unit_price) === '0')
     : [];
 
   if (!visible) return null;
@@ -260,6 +298,7 @@ export function QuotesPricingPanel({
               {can('pricing.manage') && detail?.status === 'draft' ? (
                 <Button
                   type="button"
+                  disabled={!dirty}
                   onClick={async () => {
                     const payload = Object.entries(drafts).map(([id, values]) => ({ id, ...values }));
                     try {
@@ -344,9 +383,19 @@ export function QuotesPricingPanel({
                     <h2 className="font-headline text-headline-sm">{t('ملخص القيمة التجارية للعميل', 'Customer commercial value')}</h2>
                     <CrmIcon name="receipt_long" className="text-[20px] text-primary" />
                   </header>
-                  <div className="flex items-center justify-between pt-2">
-                    <span className="font-headline text-label-md text-primary">{t('المبلغ النهائي لعرض السعر', 'Quotation final amount')}</span>
-                    <span className="font-mono text-headline-sm font-bold text-primary" dir="ltr">{egpDisplay(totals.selling_total, lang)}</span>
+                  <div className="flex flex-col gap-2 pt-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-label text-label-sm">{t('الخصم', 'Discount')}</span>
+                      <span className="quotes-num" dir="ltr">{egpDisplay(totals.discount_total, lang)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-label text-label-sm">{t('الضريبة', 'Tax')}</span>
+                      <span className="quotes-num" dir="ltr">{egpDisplay(totals.tax_total, lang)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-headline text-label-md text-primary">{t('المبلغ النهائي لعرض السعر', 'Quotation final amount')}</span>
+                      <span className="font-mono text-headline-sm font-bold text-primary quotes-num" dir="ltr">{egpDisplay(totals.selling_total, lang)}</span>
+                    </div>
                   </div>
                 </article>
               ) : null}
@@ -465,6 +514,11 @@ export function QuotesPricingPanel({
 
           {mode === 'sheet' && (flags.costs || flags.selling) ? (
             <>
+              {dirty ? (
+                <section className="flex items-center justify-between gap-3 rounded-md border border-warning bg-warning-container px-4 py-2">
+                  <span className="font-body text-body-sm">{t('تغييرات غير محفوظة — المعاينة محدّثة محلياً حتى الحفظ.', 'Unsaved changes — preview updates locally until you save.')}</span>
+                </section>
+              ) : null}
               {missingSell.length ? (
                 <section className="flex items-center justify-between gap-3 rounded-md border border-warning bg-warning-container px-4 py-2">
                   <span className="font-body text-body-sm">
@@ -472,25 +526,25 @@ export function QuotesPricingPanel({
                   </span>
                 </section>
               ) : null}
-              <div className="max-h-[540px] overflow-auto rounded-md border border-outline-variant bg-surface">
+              <div className="quotes-sheet-wrap max-h-[540px] overflow-auto rounded-md border border-outline-variant bg-surface">
                 <table className="quotes-sheet">
                   <thead>
                     <tr>
-                      <th>{t('الكود', 'Code')}</th>
+                      <th className="quotes-code">{t('الكود', 'Code')}</th>
                       <th>{t('بيان الأعمال والمرجع', 'Description')}</th>
                       <th>{t('الفئة', 'Category')}</th>
-                      <th>{t('الكمية', 'Qty')}</th>
+                      <th className="quotes-num" dir="ltr">{t('الكمية', 'Qty')}</th>
                       <th>{t('الوحدة', 'UoM')}</th>
-                      {flags.costs ? <th>{t('تكلفة المواد', 'Material')}</th> : null}
-                      {flags.costs ? <th>{t('تكلفة العمالة', 'Labor')}</th> : null}
-                      {flags.costs ? <th>{t('تكاليف مباشرة أخرى', 'Other')}</th> : null}
-                      {flags.costs ? <th>{t('تكلفة الوحدة', 'Unit cost')}</th> : null}
-                      {flags.costs ? <th>{t('إجمالي التكلفة', 'Line cost')}</th> : null}
-                      {flags.selling ? <th>{t('سعر البيع/وحدة', 'Selling / unit')}</th> : null}
-                      {flags.selling ? <th>{t('إجمالي البيع', 'Line sell')}</th> : null}
-                      {flags.selling ? <th>{t('خصم مصرّح', 'Authorized discount')}</th> : null}
-                      {flags.selling ? <th>{t('ضريبة', 'Tax')}</th> : null}
-                      {flags.profits ? <th>{t('الربح / الهامش', 'Profit / margin')}</th> : null}
+                      {flags.costs ? <th className="quotes-num" dir="ltr">{t('تكلفة المواد', 'Material')}</th> : null}
+                      {flags.costs ? <th className="quotes-num" dir="ltr">{t('تكلفة العمالة', 'Labor')}</th> : null}
+                      {flags.costs ? <th className="quotes-num" dir="ltr">{t('تكاليف مباشرة أخرى', 'Other')}</th> : null}
+                      {flags.costs ? <th className="quotes-num" dir="ltr">{t('تكلفة الوحدة', 'Unit cost')}</th> : null}
+                      {flags.costs ? <th className="quotes-num" dir="ltr">{t('إجمالي التكلفة', 'Line cost')}</th> : null}
+                      {flags.selling ? <th className="quotes-num" dir="ltr">{t('سعر البيع/وحدة', 'Selling / unit')}</th> : null}
+                      {flags.selling ? <th className="quotes-num" dir="ltr">{t('إجمالي البيع', 'Line sell')}</th> : null}
+                      {flags.selling ? <th className="quotes-num" dir="ltr">{t('خصم مصرّح', 'Authorized discount')}</th> : null}
+                      {flags.selling ? <th className="quotes-num" dir="ltr">{t('ضريبة', 'Tax')}</th> : null}
+                      {flags.profits ? <th className="quotes-num" dir="ltr">{t('الربح / الهامش', 'Profit / margin')}</th> : null}
                       <th>{t('مرجع عرض المورد', 'Supplier quote')}</th>
                       <th>{t('ملاحظات', 'Notes')}</th>
                     </tr>
@@ -512,6 +566,8 @@ export function QuotesPricingPanel({
                         </tr>
                       );
                       if (collapsed[category]) return [header];
+                      const groupCost = sumMoney(groupLines.map((line) => String(line.line_cost || '0')));
+                      const groupSell = sumMoney(groupLines.map((line) => String(line.line_sell || '0')));
                       return [
                         header,
                         ...groupLines.map((line) => {
@@ -550,15 +606,15 @@ export function QuotesPricingPanel({
                                   <MoneyCell value={draft.otherCost ?? qtyDisplay(line.other_cost)} disabled={!costEdit} onChange={(value) => patch('otherCost', value)} />
                                 </td>
                               ) : null}
-                              {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.unit_cost, lang, { unit: false })}</td> : null}
-                              {flags.costs ? <td className="font-mono" dir="ltr">{egpDisplay(line.line_cost, lang, { unit: false })}</td> : null}
+                              {flags.costs ? <td className="quotes-num" dir="ltr">{egpDisplay(line.unit_cost, lang, { unit: false })}</td> : null}
+                              {flags.costs ? <td className="quotes-num" dir="ltr">{egpDisplay(line.line_cost, lang, { unit: false })}</td> : null}
                               {flags.selling ? (
                                 <td>
                                   <MoneyCell value={draft.sellingUnitPrice ?? qtyDisplay(line.selling_unit_price)} disabled={!sellEdit} onChange={(value) => patch('sellingUnitPrice', value)} />
                                 </td>
                               ) : null}
                               {flags.selling ? (
-                                <td className="font-mono font-bold" dir="ltr">
+                                <td className="quotes-num font-bold" dir="ltr">
                                   {zeroSell ? t('مطلوب', 'Required') : egpDisplay(line.line_sell, lang, { unit: false })}
                                 </td>
                               ) : null}
@@ -572,7 +628,12 @@ export function QuotesPricingPanel({
                                   <MoneyCell value={draft.taxAmount ?? qtyDisplay(line.tax_amount)} disabled={!sellEdit} onChange={(value) => patch('taxAmount', value)} />
                                 </td>
                               ) : null}
-                              {flags.profits ? <td className="font-mono" dir="ltr">{egpDisplay(line.estimated_profit, lang, { unit: false })}</td> : null}
+                              {flags.profits ? (
+                                <td className="quotes-num" dir="ltr">
+                                  {egpDisplay(line.estimated_profit, lang, { unit: false })}
+                                  <span className="text-on-surface-variant"> · {line.margin}%</span>
+                                </td>
+                              ) : null}
                               <td>
                                 <input
                                   dir="ltr"
@@ -591,6 +652,14 @@ export function QuotesPricingPanel({
                             </tr>
                           );
                         }),
+                        <tr key={`t-${category}`} className="bg-surface-subtle">
+                          <td colSpan={5} className="font-label text-label-sm">{t('إجمالي الفئة', 'Category total')}</td>
+                          {flags.costs ? <td colSpan={3} /> : null}
+                          {flags.costs ? <td className="quotes-num" dir="ltr">{egpDisplay(groupCost, lang, { unit: false })}</td> : null}
+                          {flags.selling ? <td /> : null}
+                          {flags.selling ? <td className="quotes-num font-bold" dir="ltr">{egpDisplay(groupSell, lang, { unit: false })}</td> : null}
+                          <td colSpan={4} />
+                        </tr>,
                       ];
                     })}
                   </tbody>

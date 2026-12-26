@@ -40,6 +40,18 @@ export function moneyMul(a: Money, b: Money): Money {
   return fromScaled(toScaled(a, sa) * toScaled(b, sb), sa + sb);
 }
 
+export function moneyDiv(a: Money, b: Money, scale = 6): Money {
+  const divisor = toScaled(b, scale);
+  if (divisor === BigInt(0)) throw new Error('Division by zero');
+  return fromScaled((toScaled(a, scale) * pow10(scale)) / divisor, scale);
+}
+
+function pow10(exp: number): bigint {
+  let n = BigInt(1);
+  for (let i = 0; i < exp; i += 1) n *= BigInt(10);
+  return n;
+}
+
 export function moneyFormat(value: Money | number | null | undefined, locale: string, decimals?: number): string {
   if (value === null || value === undefined || value === '') return '—';
   const text = typeof value === 'number' ? moneyFromInput(value) : String(value);

@@ -78,6 +78,8 @@
 .quotes-table td {
   padding: 16px;
   white-space: nowrap;
+  text-align: start;
+  vertical-align: middle;
 }
 
 .quotes-table th {
@@ -225,6 +227,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 24px;
+  align-items: start;
 }
 
 @media (min-width: 1024px) {
@@ -233,16 +236,35 @@
   }
 }
 
+.quotes-dl > div {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+}
+
 .quotes-dl dt {
+  margin: 0;
   font-size: 12px;
   font-weight: 500;
   color: var(--dyar-on-surface-variant);
+  text-align: start;
 }
 
 .quotes-dl dd {
-  margin: 4px 0 0;
+  margin: 0;
   font-size: 14px;
   color: var(--dyar-on-surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quotes-dl dd[dir="ltr"],
+.quotes-dl .quotes-num {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .quotes-readonly {
@@ -260,11 +282,24 @@
   color: var(--dyar-on-surface-variant);
 }
 
+.quotes-table-wrap,
+.quotes-sheet-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .quotes-sheet {
   width: 100%;
+  min-width: 960px;
   border-collapse: collapse;
   text-align: start;
   font-size: 13px;
+}
+
+.quotes-sheet th,
+.quotes-sheet td {
+  text-align: start;
+  vertical-align: middle;
 }
 
 .quotes-sheet th {
@@ -274,12 +309,45 @@
   font-weight: 500;
   color: var(--dyar-on-surface-variant);
   border-bottom: 1px solid var(--dyar-outline-variant);
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .quotes-sheet td {
   padding: 8px 12px;
   border-bottom: 1px solid var(--dyar-outline-variant);
-  vertical-align: middle;
+}
+
+.quotes-sheet th:first-child,
+.quotes-sheet td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background: var(--dyar-surface);
+}
+
+.quotes-sheet thead th:first-child {
+  z-index: 3;
+  background: var(--dyar-surface-subtle);
+}
+
+.quotes-num,
+.quotes-sheet td[dir="ltr"],
+.quotes-table td[dir="ltr"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+}
+
+.quotes-code,
+.quotes-sheet td.font-mono.font-bold,
+.quotes-table td.font-mono.font-bold {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
 }
 
 .quotes-sheet input {
@@ -293,8 +361,8 @@
   font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
   font-size: 12px;
   direction: ltr;
-  text-align: right;
   unicode-bidi: isolate;
+  text-align: end;
   box-sizing: border-box;
 }
 
@@ -370,6 +438,11 @@
   display: grid;
   grid-template-columns: 1fr;
   gap: 12px;
+  align-items: end;
+}
+
+.quotes-form-grid > * {
+  min-width: 0;
 }
 
 @media (min-width: 768px) {

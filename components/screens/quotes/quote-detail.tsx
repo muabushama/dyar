@@ -144,7 +144,7 @@ export function QuotationDetail({
         </div>
       </section>
 
-      <article className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
+      <article className="quotes-sheet-wrap overflow-x-auto rounded-md border border-outline-variant bg-surface">
         <header className="border-b border-outline-variant px-4 py-3">
           <h2 className="font-headline text-headline-sm">{t('بنود عرض السعر للعميل', 'Customer quotation items')}</h2>
         </header>

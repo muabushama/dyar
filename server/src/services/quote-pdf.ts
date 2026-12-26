@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import arabicReshaper from 'arabic-reshaper';
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { query } from '../db.js';
@@ -50,8 +49,8 @@ export function shapeArabic(text: string): string {
   const raw = String(text ?? '');
   if (!raw) return '';
   if (!ARABIC_RE.test(raw)) return raw;
-  const reshaper = arabicReshaper as { convertArabic?: (s: string) => string };
-  return reshaper.convertArabic ? reshaper.convertArabic(raw) : raw;
+  const tokens = raw.match(/\s+|[0-9A-Za-z][0-9A-Za-z.,+\-/%:_]*|[^\s0-9A-Za-z]+/g) || [raw];
+  return tokens.reverse().join('');
 }
 
 function companyField(envName: string): string {
