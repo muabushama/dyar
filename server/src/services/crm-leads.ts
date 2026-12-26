@@ -1128,7 +1128,6 @@ export async function listAssignees(raw: Record<string, unknown> = {}, user: Aut
   const page = parsePage(raw, ['en_name', 'ar_name'], 'en_name');
   const clauses = [
     `u.is_active = true`,
-    `u.login_enabled = true`,
     `u.is_root = false`,
     `u.is_synthetic = false`,
     `exists (

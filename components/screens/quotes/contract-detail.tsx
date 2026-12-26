@@ -179,7 +179,7 @@ export function ContractDetail({
               </div>
             ))}
             <Button variant="outline" type="button" onClick={() => { setDraft([...draft, { name: '', amount: '', percent: '', dueOn: '', conditions: '', notes: '' }]); onDirty(true); }}>{t('مرحلة إضافية', 'Add stage')}</Button>
-            <Button disabled={busy} onClick={() => onBusy(async () => { await savePaymentStages(String(row.id), draft); onDirty(false); }, t('حُفظ جدول الدفعات', 'Payment schedule saved'))}>{t('حفظ الجدول', 'Save schedule')}</Button>
+            <Button disabled={busy} onClick={() => onBusy(async () => { await savePaymentStages(String(row.id), draft.filter((stage) => stage.name.trim() || stage.amount.trim() || stage.percent.trim())); onDirty(false); }, t('حُفظ جدول الدفعات', 'Payment schedule saved'))}>{t('حفظ الجدول', 'Save schedule')}</Button>
           </>
         ) : (
           <table className="quotes-sheet">

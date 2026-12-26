@@ -1122,11 +1122,18 @@ export async function savePaymentStages(
   return withTransaction(async (client) => {
     const row = await scopedContract(user, id, client, true);
     if (contractLocked(row.status)) throw conflict('Cannot edit payment stages on an approved contract');
+    const usable = stages.filter(
+      (stage) =>
+        Boolean(String(stage.name || '').trim()) ||
+        Boolean(String(stage.amount || '').trim()) ||
+        Boolean(String(stage.percent || '').trim())
+    );
+    if (!usable.length) throw badRequest('At least one payment stage is required');
     const total = moneyFromInput(row.contractual_amount || '0');
     let allocated: Money = '0';
     await client.query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [row.id]);
-    for (let i = 0; i < stages.length; i += 1) {
-      const stage = stages[i];
+    for (let i = 0; i < usable.length; i += 1) {
+      const stage = usable[i];
       const amount = stage.amount
         ? moneyFromInput(stage.amount)
         : stage.percent
@@ -1608,7 +1615,7 @@ export async function quotesLookups(kind: string, q: string, user: AuthUser = cu
     const rows = await query(
       `select id::text as value, coalesce(ar_name, en_name, username) as label, username as hint
          from public.users
-        where is_active = true and login_enabled = true
+        where is_active = true and is_root = false and is_synthetic = false
           and ($1::text is null or username ilike $1 or ar_name ilike $1 or en_name ilike $1)
         order by ar_name
         limit 40`,

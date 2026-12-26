@@ -10,8 +10,10 @@ import { moneyAdd, moneyFromInput, moneyMul } from '../money.js';
 import { getQuotation } from './quotes.js';
 
 const ARABIC_RE = /[\u0600-\u06FF]/;
-const bidi = bidiFactory();
-const ARABIC_OT = { rlig: true, liga: true, calt: true, ccmp: true } as const;
+const bidi = (
+  bidiFactory as unknown as () => { getEmbeddingLevels: (text: string, dir?: string) => { levels: number[] } }
+)();
+const ARABIC_OT = ['rlig', 'liga', 'calt', 'ccmp'] as PDFKit.Mixins.OpenTypeFeatures[];
 const TOKEN_RE = /\s+|[0-9A-Za-z][0-9A-Za-z.,+\-/%:_]*|[^\s0-9A-Za-z]+/g;
 const PRIMARY = '#C8102E';
 const TEXT = '#182230';
