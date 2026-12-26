@@ -1458,7 +1458,8 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
   const sourceItems = await query(
     `select cl.id::text as id, 'contract' as origin, cl.description, cl.quantity::text as quantity,
             cl.unit_price::text as unit_price, cl.cost_unit_price::text as cost_unit_price,
-            cl.uom_id::text as uom_id, u.code as uom_code, cl.line_sell::text as line_sell
+            cl.uom_id::text as uom_id, u.code as uom_code, cl.line_sell::text as line_sell,
+            coalesce(cl.item_code, '') as item_code
        from public.contract_lines cl
        left join public.units_of_measure u on u.id = cl.uom_id
       where cl.contract_id = $1::uuid
@@ -1473,14 +1474,35 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
       union all
       select ql.id::text as id, 'quote' as origin, ql.description, ql.quantity::text as quantity,
              ql.unit_price::text as unit_price, '0' as cost_unit_price,
-             ql.uom_id::text as uom_id, u.code as uom_code, (ql.quantity * ql.unit_price)::text as line_sell
+             ql.uom_id::text as uom_id, u.code as uom_code, (ql.quantity * ql.unit_price)::text as line_sell,
+             '' as item_code
         from public.customer_quote_lines ql
         join public.contracts c on c.accepted_quote_id = ql.quote_id
         left join public.units_of_measure u on u.id = ql.uom_id
        where c.id = $1::uuid
          and not exists (
            select 1 from public.contract_lines cl0
-            where cl0.contract_id = c.id and cl0.addendum_id is null
+            where cl0.contract_id = c.id
+              and cl0.addendum_id is null
+              and cl0.source_quote_line_id = ql.id
+         )
+      union all
+      select bl.id::text as id, 'boq' as origin, bl.description, bl.quantity::text as quantity,
+             '0' as unit_price, '0' as cost_unit_price,
+             bl.uom_id::text as uom_id, u.code as uom_code, '0' as line_sell,
+             '' as item_code
+        from public.boq_lines bl
+        join public.customer_quotes q on q.boq_version_id = bl.boq_version_id
+        join public.contracts c on c.accepted_quote_id = q.id
+        left join public.units_of_measure u on u.id = bl.uom_id
+       where c.id = $1::uuid
+         and not exists (
+           select 1 from public.contract_lines cl0
+            where cl0.contract_id = c.id and cl0.source_boq_line_id = bl.id
+         )
+         and not exists (
+           select 1 from public.customer_quote_lines ql0
+            where ql0.quote_id = q.id and ql0.boq_line_id = bl.id
          )
       order by origin, description`,
     [header.contract_id, scoped.id]

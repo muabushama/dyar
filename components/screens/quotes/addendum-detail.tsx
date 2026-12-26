@@ -27,7 +27,21 @@ type SourceItem = {
   cost_unit_price?: string;
   uom_id?: string;
   uom_code?: string;
+  item_code?: string;
 };
+
+function compactLabel(value: string, max = 56) {
+  const text = value.replace(/\s+/g, ' ').trim();
+  if (text.length <= max) return text;
+  return `${text.slice(0, max).trimEnd()}…`;
+}
+
+function sourceLabel(item: SourceItem) {
+  const code = String(item.item_code || '').trim();
+  const uom = String(item.uom_code || '').trim();
+  const desc = compactLabel(item.description || '');
+  return [code, desc, uom ? `(${uom})` : ''].filter(Boolean).join(' ');
+}
 
 const KINDS: AddendumKind[] = ['add', 'deduct', 'qty_adjust', 'replace'];
 
@@ -65,6 +79,8 @@ function liveImpact(line: AddendumLine, source: SourceItem | undefined) {
 }
 
 function lineInvalid(line: AddendumLine) {
+  const started = Boolean(line.description.trim() || line.sourceId || line.kind !== 'add');
+  if (!started) return false;
   if (!line.description.trim() || !String(line.quantity).trim()) return true;
   if (line.kind !== 'add' && !line.sourceId) return true;
   return false;
@@ -98,6 +114,7 @@ export function AddendumDetail({
     cost_unit_price: String(item.cost_unit_price || '0'),
     uom_id: String(item.uom_id || ''),
     uom_code: String(item.uom_code || ''),
+    item_code: String(item.item_code || ''),
   }));
   const uoms = ((row.uoms as Array<{ id: string; code: string; name: string }>) || []).map((uom) => ({
     id: String(uom.id),
@@ -315,7 +332,7 @@ export function AddendumDetail({
       {flags.selling || showCost || showProfit ? (
         <>
           {flags.selling ? (
-            <section className="quotes-kpis quotes-kpis-4">
+            <section className="quotes-kpis-4">
               <article className="rounded-md border border-outline-variant bg-surface p-4">
                 <span className="font-caption text-caption">{t('قيمة العقد الأصلية', 'Original contract value')}</span>
                 <p className="quotes-amount font-mono text-headline-sm" dir="ltr">
@@ -343,7 +360,7 @@ export function AddendumDetail({
             </section>
           ) : null}
           {showCost || showProfit ? (
-            <section className="quotes-kpis quotes-kpis-2">
+            <section className="quotes-kpis-2">
               {showCost ? (
                 <article className="rounded-md border border-outline-variant bg-surface p-4">
                   <span className="font-caption text-caption">{t('التكلفة الداخلية للملحق', 'Addendum internal cost')}</span>
@@ -422,17 +439,18 @@ export function AddendumDetail({
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td className="quotes-sheet-source">
                         <select
                           className="quotes-sheet-select"
                           aria-label={t('البند الأصلي', 'Original item')}
+                          title={source?.description || undefined}
                           value={line.sourceId}
                           onChange={(event) => applySource(index, event.target.value)}
                         >
                           <option value="">{line.kind === 'add' ? t('بدون ربط', 'Unlinked') : t('اختر بنداً', 'Select item')}</option>
                           {sourceItems.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.description} {item.uom_code ? `(${item.uom_code})` : ''}
+                            <option key={`${item.origin}-${item.id}`} value={item.id} title={item.description}>
+                              {sourceLabel(item)}
                             </option>
                           ))}
                         </select>
@@ -520,10 +538,15 @@ export function AddendumDetail({
           </div>
           <div className="flex flex-col gap-3 px-4 pb-4">
             <p className="font-caption text-caption">
-              {t(
-                'للتخفيض وتعديل الكمية والاستبدال يجب ربط البند بأصل تعاقدي. تجاوز التكلفة الداخلية لا يُحوَّل تلقائياً إلى دين على العميل.',
-                'Deduction, quantity adjustment, and replacement require a linked original item. Internal cost overruns do not become customer debt.'
-              )}
+              {sourceItems.length
+                ? t(
+                    'للتخفيض وتعديل الكمية والاستبدال يجب ربط البند بأصل تعاقدي. تجاوز التكلفة الداخلية لا يُحوَّل تلقائياً إلى دين على العميل.',
+                    'Deduction, quantity adjustment, and replacement require a linked original item. Internal cost overruns do not become customer debt.'
+                  )
+                : t(
+                    'لا توجد بنود أصلية للربط على هذا العقد. يمكن إضافة بند جديد دون ربط، أو راجع بنود العرض/المقايسة المرتبطة.',
+                    'No original items are available to link on this contract. You can add an unlinked new item, or check the linked quotation/BOQ lines.'
+                  )}
             </p>
             <Button
               disabled={busy || invalid}
@@ -535,6 +558,7 @@ export function AddendumDetail({
                       lines.map((line) => {
                         const source = sourceItems.find((item) => item.id === line.sourceId);
                         const quoteSource = source?.origin === 'quote';
+                        const boqSource = source?.origin === 'boq';
                         return {
                           description: line.description,
                           quantity: line.quantity,
@@ -542,8 +566,9 @@ export function AddendumDetail({
                           costUnitPrice: line.costUnitPrice,
                           kind: line.kind,
                           uomId: line.uomId || null,
-                          sourceLineId: line.sourceId && !quoteSource ? line.sourceId : null,
+                          sourceLineId: line.sourceId && !quoteSource && !boqSource ? line.sourceId : null,
                           sourceQuoteLineId: line.sourceId && quoteSource ? line.sourceId : null,
+                          sourceBoqLineId: line.sourceId && boqSource ? line.sourceId : null,
                         };
                       }),
                       { scheduleImpactDays: scheduleDays, paymentScheduleImpact: paymentImpact }

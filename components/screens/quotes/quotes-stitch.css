@@ -149,14 +149,15 @@
   font-weight: 600;
 }
 
-.quotes-kpis-4 {
-  grid-template-columns: 1fr;
+.quotes-kpis-4,
+.quotes-kpis-2 {
+  display: grid;
+  gap: 12px;
+  width: 100%;
 }
 
-@media (min-width: 768px) {
-  .quotes-kpis-4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.quotes-kpis-4 {
+  grid-template-columns: 1fr;
 }
 
 .quotes-kpis-2 {
@@ -164,13 +165,25 @@
 }
 
 @media (min-width: 768px) {
+  .quotes-kpis-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .quotes-kpis-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.quotes-kpis article {
+.quotes-kpis-4 article,
+.quotes-kpis-2 article {
   min-width: 0;
+  overflow: hidden;
+}
+
+.quotes-kpis-4 article span,
+.quotes-kpis-2 article span {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .quotes-amount {
@@ -544,6 +557,16 @@
 
 .quotes-addendum-sheet {
   min-width: 1180px;
+}
+
+.quotes-sheet th.quotes-sheet-source,
+.quotes-sheet td.quotes-sheet-source {
+  width: 220px;
+  max-width: 220px;
+}
+
+.quotes-sheet td.quotes-sheet-source select {
+  max-width: 220px;
 }
 
 .quotes-sheet td.quotes-sheet-desc input {
