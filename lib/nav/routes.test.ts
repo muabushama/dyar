@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { hrefForCrmTab, hrefForModule, hrefForTechTab, parseAppLocation } from './routes.ts';
+import { hrefForCrmTab, hrefForModule, hrefForQuotesTab, hrefForTechTab, parseAppLocation } from './routes.ts';
 
 async function main() {
   assert.equal(parseAppLocation('/').module, 'overview');
@@ -37,6 +37,10 @@ async function main() {
     '/tech/surveys?project=11111111-1111-4111-8111-111111111111&view=calendar'
   );
   assert.equal(hrefForTechTab('drawings', '99'), '/tech/drawings/99');
+  assert.equal(parseAppLocation('/quotes').module, 'quotes');
+  assert.equal(parseAppLocation('/quotes/quotations').quotesTab, 'quotations');
+  assert.equal(hrefForQuotesTab('contracts', 'CNT-001'), '/quotes/contracts/CNT-001');
+  assert.equal(hrefForModule('quotes'), '/quotes');
   console.log('nav routes tests passed');
 }
 

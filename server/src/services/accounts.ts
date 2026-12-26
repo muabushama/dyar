@@ -22,19 +22,19 @@ export interface AccountRow {
 
 const ROLE_MODULES: Record<RoleId, ModuleId[]> = {
   ceo: [
-    'overview', 'sales', 'tech', 'qc', 'field', 'projects', 'portal', 'procurement',
+    'overview', 'sales', 'tech', 'quotes', 'qc', 'field', 'projects', 'portal', 'procurement',
     'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings',
   ],
   superadmin: [
-    'overview', 'sales', 'tech', 'qc', 'field', 'projects', 'portal', 'procurement',
+    'overview', 'sales', 'tech', 'quotes', 'qc', 'field', 'projects', 'portal', 'procurement',
     'warehouse', 'contractors', 'accounting', 'hr', 'reports', 'tasks', 'settings',
   ],
-  sales_mgr: ['overview', 'sales', 'portal', 'tasks'],
-  tech_mgr: ['overview', 'tech', 'tasks'],
+  sales_mgr: ['overview', 'sales', 'quotes', 'portal', 'tasks'],
+  tech_mgr: ['overview', 'tech', 'quotes', 'tasks'],
   qc_mgr: ['overview', 'qc', 'field', 'contractors', 'tasks'],
   pm: ['overview', 'tech', 'qc', 'field', 'projects', 'procurement', 'warehouse', 'contractors', 'hr', 'tasks'],
   site_eng: ['overview', 'qc', 'field', 'projects', 'warehouse', 'tasks'],
-  finance_mgr: ['overview', 'procurement', 'contractors', 'accounting', 'reports', 'tasks'],
+  finance_mgr: ['overview', 'procurement', 'quotes', 'contractors', 'accounting', 'reports', 'tasks'],
 };
 
 const SEED_ACCOUNTS: Array<{

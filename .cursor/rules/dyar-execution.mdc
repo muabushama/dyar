@@ -25,6 +25,21 @@ Follow `AGENTS.md` (auth, DB, modules) and `.cursor/rules/github-sync.mdc` (comm
 - Stitch MCP: fetch only the screens needed; reuse prior refs.
 - When the owner asks to implement a design, approved Stitch canvases are **mandatory** implementation references (high visual fidelity). Do not treat them as optional inspiration.
 
+## Stitch design fidelity (permanent)
+
+Approved Stitch HTML and screenshots are the visual source of truth for every new module. Implement the original layout; convert HTML into React without substituting a generic ERP shell. Pixel-level comparison at the reference viewport is a release requirement. Owner corrections, security, accessibility, and the existing DYAR sidebar/navbar/theme may override a canvas. If a named screen is missing, report it blocked — do not invent a replacement design.
+
+## Alignment (permanent, all modules)
+
+- Table headers and corresponding cells share the same alignment.
+- Metadata labels align directly with their values (paired dt/dd or equivalent grid).
+- Arabic text is RTL; English text is LTR.
+- Numeric values use `dir="ltr"`, tabular figures, and consistent numeric alignment. Never clip numbers or overlap text.
+- Column widths, cell padding, input heights, and spacing stay consistent within a screen.
+- Wide tables use controlled horizontal scrolling and a sticky first column plus sticky header where needed.
+- Forms use aligned grids (`.quotes-form-grid` or the module equivalent).
+- These rules hold on desktop and mobile, and in light and dark themes. Prefer shared CSS over one-off patches.
+
 ## Runtime
 
 - Single worktree: Next `3000`, API `4000`. Do not start extra port pairs.

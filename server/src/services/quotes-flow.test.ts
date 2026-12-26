@@ -1,0 +1,323 @@
+/**
+ * Phase 5 quotations/contracts. Isolated unique-run fixtures only.
+ * Requires DYAR_ISOLATED_TEST_DATABASE=1.
+ */
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir } from 'node:fs/promises';
+import '../config.js';
+import { hashPassword } from '../auth/password.js';
+import type { AuthUser } from '../auth/types.js';
+import { query } from '../db.js';
+import { moneyFromInput } from '../money.js';
+import { HttpError } from '../errors.js';
+import { assertRuntimeReady } from '../readiness.js';
+import {
+  assertIsolatedLiveIdentity,
+  attachIsolatedTestDatabase,
+  detachIsolatedTestDatabase,
+} from '../sync/isolated-test-database.js';
+import { applyLeadCommercialConversion } from './commercial-conversion.ts';
+import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.ts';
+import {
+  acceptAddendum,
+  approveAddendum,
+  approveContract,
+  approvePricingVersion,
+  approveQuotation,
+  createAddendum,
+  createContract,
+  createPricingRequest,
+  createPricingVersion,
+  createQuotation,
+  getContract,
+  getQuotation,
+  recordQuoteDecision,
+  saveAddendumLines,
+  savePaymentStages,
+  savePricingLines,
+  sendQuotation,
+  submitContract,
+  submitPricingVersion,
+  submitQuotation,
+} from './quotes.ts';
+import { renderQuotationPdf, writePdfFixture } from './quote-pdf.ts';
+
+const RUN = `tqc_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
+
+function restricted(id: string, projectId: string, extra: string[] = []): AuthUser {
+  const user = actor(id, extra);
+  user.isRoot = false;
+  user.username = `${RUN}_scoped`;
+  user.scopes = [{ id: `${RUN}-p-${projectId}`, scopeType: 'selected_projects', resourceId: projectId }];
+  return user;
+}
+
+function actor(id: string, extra: string[] = []): AuthUser {
+  const perms = [
+    'pricing.read',
+    'pricing.manage',
+    'pricing.approve',
+    'quotations.read',
+    'quotations.manage',
+    'quotations.approve',
+    'quotations.send',
+    'contracts.read',
+    'contracts.manage',
+    'contracts.approve',
+    'leads.convert',
+    'finance.costs.read',
+    'finance.costs.update',
+    'finance.selling.read',
+    'finance.selling.update',
+    'finance.profits.read',
+    ...extra,
+  ];
+  return {
+    id,
+    username: `${RUN}_root`,
+    arName: 'جذر',
+    enName: 'Root',
+    email: null,
+    phone: '',
+    departmentId: null,
+    isActive: true,
+    isRoot: true,
+    loginEnabled: true,
+    mustResetPassword: false,
+    lastLoginAt: null,
+    roles: [],
+    grants: perms,
+    denials: [],
+    effectivePermissions: perms,
+    scopes: [{ id: `${RUN}-scope`, scopeType: 'all_resources', resourceId: null }],
+    sessionId: `${RUN}-session`,
+  };
+}
+
+async function main() {
+  process.env.DYAR_ISOLATED_TEST_DATABASE = '1';
+  attachIsolatedTestDatabase();
+  await assertRuntimeReady();
+  const identity = await query<{ db_name: string; db_user: string; server_addr: string | null }>(
+    `select current_database() as db_name, current_user as db_user, inet_server_addr()::text as server_addr`
+  );
+  assertIsolatedLiveIdentity(identity.rows[0] || {});
+  resetQuotesSchemaCache();
+  assert.equal(await isQuotesSchemaReady(), true);
+
+  const password = hashPassword('Iso@2026Qc');
+  const user = await query<{ id: string }>(
+    `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
+     values ($1,$2,'م','T',true,true,true,true) returning id::text`,
+    [`${RUN}_u`, password]
+  );
+  const userId = user.rows[0].id;
+  const user2 = await query<{ id: string }>(
+    `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
+     values ($1,$2,'م2','T2',true,false,true,true) returning id::text`,
+    [`${RUN}_u2`, password]
+  );
+  const user2Id = user2.rows[0].id;
+  const customer = await query<{ id: string }>(
+    `insert into public.customers (code, full_name, phone, phone_normalized, status)
+     values ($1,$2,'01000000001','01000000001','potential') returning id::text`,
+    [`CUS-${RUN}`, `Cust ${RUN}`]
+  );
+  const lead = await query<{ id: string }>(
+    `insert into public.leads (
+       code, ar_name, en_name, phone, phone_normalized, ar_loc, en_loc, area, ar_finish, en_finish,
+       ar_emp, en_emp, status, follow_up, customer_id
+     ) values ($1,'عميل','Lead','01000000001','01000000001','موقع','Site',120,'تشطيب','finishing','موظف','Staff','negotiation','2026-12-31',$2::uuid)
+     returning id::text`,
+    [`LED-${RUN}`, customer.rows[0].id]
+  );
+  const project = await query<{ id: string }>(
+    `insert into public.projects (
+       code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+       contract, cost, profit, completion, status, deadline, commercial_status, customer_id, lead_id
+     ) values ($1,'مشروع','Project','عميل','Client','مدير','Manager',0,0,0,0,'onTrack','2026-12-31','preliminary',$2::uuid,$3::bigint)
+     returning id::text`,
+    [`PRJ-${RUN}`, customer.rows[0].id, lead.rows[0].id]
+  );
+  await query(`update public.leads set preliminary_project_id = $2::bigint where id = $1::bigint`, [lead.rows[0].id, project.rows[0].id]);
+  const uom = await query<{ id: string }>(`select id::text from public.units_of_measure limit 1`);
+  const boq = await query<{ id: string }>(
+    `insert into public.boq_versions (project_id, version_no, status, code, title, handed_off_at)
+     values ($1::bigint,1,'handed_off',$2,'BOQ',now()) returning id::text`,
+    [project.rows[0].id, `BOQ-${RUN}`]
+  );
+  const boqItems = [
+    ['أعمال المحارة واللياسة الداخلية للجدران والأسقف', '85'],
+    ['جبسم بورد أسقف معلقة مع إضاءة مخفية ومناهل صيانة', '42.5'],
+    ['تأسيس كهرباء وتيار خفيف وفق المخطط المعتمد بما يشمل المواسير والعلب ونقاط القوى والإنارة ولوحات التوزيع الفرعية داخل الوحدة مع الالتزام بمسارات السقف المعلق وعدم تكسير بلاط الأرضيات بعد التسليم الابتدائي ويشمل ذلك أعمال الفحص والقياس والتسليم على المخطط التنفيذي المعتمد من المكتب الفني', '1'],
+    ['لوحات توزيع شنايدر وتأسيس نقاط الإنارة والمفاتيح', '1'],
+    ['تأسيس سباكة تغذية بمواسير BR وصرف PVC للوحدات الصحية', '1'],
+    ['عزل حمامات ومناطق رطبة بمادة سيكا المعتمدة', '28'],
+    ['تكييف سبليت وتأسيس النحاس والعوازل حتى الوحدات الخارجية', '3'],
+    ['أرضيات بورسلين إسباني للصالون والغرف مع الوزر', '95'],
+    ['أبواب خشبية داخلية ودهانات جوتن للجدران والأسقف', '8'],
+    ['رخام المطبخ والحمامات شامل الأحواض والوزر والعتب وقص الزوايا الداخلية والخارجية ومعالجة التقاء الرخام مع الأرضيات البورسلين وفقاً للعينات المعتمدة من العميل دون أي تكاليف داخلية ظاهرة في هذا المستند', '12'],
+  ];
+  for (const [description, quantity] of boqItems) {
+    await query(`insert into public.boq_lines (boq_version_id, description, quantity, uom_id) values ($1::uuid,$2,$3,$4::uuid)`, [
+      boq.rows[0].id,
+      description,
+      quantity,
+      uom.rows[0].id,
+    ]);
+  }
+
+  const me = actor(userId);
+  const request = await createPricingRequest({ boqVersionId: boq.rows[0].id }, me);
+  await assert.rejects(() => createPricingRequest({ boqVersionId: boq.rows[0].id }, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
+  const version = await createPricingVersion(request.id, me);
+  const loaded = await (await import('./quotes.ts')).getPricingVersion(version.id, me);
+  const priced = (loaded.lines as Array<{ id: string }>).map((line, index) => ({
+    id: line.id,
+    materialCost: '12',
+    laborCost: '8',
+    otherCost: '0',
+    sellingUnitPrice: String(30 + index * 5),
+    discountAmount: index === 0 ? '15' : '0',
+    taxAmount: index === 0 ? '10' : '0',
+  }));
+  await savePricingLines(version.id, priced, me);
+  await submitPricingVersion(version.id, me);
+  await approvePricingVersion(version.id, me);
+  const quote = await createQuotation({ pricingVersionId: version.id }, me);
+  await submitQuotation(quote.id, me);
+  await approveQuotation(quote.id, me);
+  await sendQuotation(quote.id, me);
+  const gated = await applyLeadCommercialConversion({ leadId: lead.rows[0].id, user: me, source: 'crm_legacy' }).catch((err) => err);
+  assert.ok(gated instanceof HttpError);
+  await recordQuoteDecision(quote.id, { decision: 'accepted', summary: 'ok' }, me);
+  const contract = await createContract({ quoteId: quote.id }, me);
+  const otherProject = await query<{ id: string }>(
+    `insert into public.projects (
+       code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
+       contract, cost, profit, completion, status, deadline, commercial_status
+     ) values ($1,'ب','B','ع','C','م','M',0,0,0,0,'onTrack','2026-12-31','preliminary') returning id::text`,
+    [`PRJ2-${RUN}`]
+  );
+  const userA = restricted(userId, project.rows[0].id);
+  const userB = restricted(user2Id, otherProject.rows[0].id);
+  const scopedOk = await getQuotation(quote.id, userA);
+  assert.equal(scopedOk.id, quote.id);
+  await assert.rejects(() => getQuotation(quote.id, userB), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 404);
+    return true;
+  });
+  await assert.rejects(() => getContract(contract.id, userB), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 404);
+    return true;
+  });
+  await submitContract(contract.id, me);
+  await assert.rejects(() => approveContract(contract.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
+  const loadedQuote = await getQuotation(quote.id, me);
+  assert.equal(moneyFromInput(String(loadedQuote.discount_total)), '15');
+  assert.equal(moneyFromInput(String(loadedQuote.tax_total)), '10');
+  assert.ok(moneyFromInput(String(loadedQuote.selling_total)));
+  await savePaymentStages(
+    contract.id,
+    [
+      { name: 'دفعة التعاقد', percent: '40' },
+      { name: 'دفعة التأسيس', percent: '35' },
+      { name: 'دفعة التسليم', percent: '25' },
+    ],
+    me
+  );
+  await approveContract(contract.id, me);
+  await assert.rejects(() => savePaymentStages(contract.id, [{ name: 'x', amount: String(loadedQuote.selling_total) }], me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
+  const addendum = await createAddendum({ contractId: contract.id, reason: 'extra' }, me);
+  await saveAddendumLines(addendum.id, [{ description: 'extra line', quantity: '1', unitPrice: '50' }], me);
+  await approveAddendum(addendum.id, me);
+  const beforeAccept = await getContract(contract.id, me);
+  assert.equal(
+    moneyFromInput(String(beforeAccept.revised_contractual_amount)),
+    moneyFromInput(String(beforeAccept.contractual_amount))
+  );
+  await acceptAddendum(addendum.id, me);
+  const afterAccept = await getContract(contract.id, me);
+  assert.notEqual(
+    moneyFromInput(String(afterAccept.revised_contractual_amount)),
+    moneyFromInput(String(afterAccept.contractual_amount))
+  );
+  const pdf = await renderQuotationPdf(quote.id, me);
+  assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(pdf.buffer.includes(Buffer.from('material_cost')), false);
+  const saved = await writePdfFixture(pdf.buffer, 'quotation-arabic-acceptance.pdf');
+  assert.equal(existsSync(saved), true);
+  const reviewDir = existsSync('docs/quotations-contracts') ? 'docs/quotations-contracts/review' : '../docs/quotations-contracts/review';
+  await mkdir(reviewDir, { recursive: true });
+  await copyFile(saved, `${reviewDir}/quotation-arabic-acceptance.pdf`);
+  const confirmed = await (await import('./quotes.ts')).confirmQuotesContract(contract.id, me);
+  assert.equal(confirmed.status, 'confirmed');
+  const conversion = await query(`select count(*)::int as n from public.lead_conversion_events where lead_id = $1::bigint`, [
+    lead.rows[0].id,
+  ]);
+  assert.equal(conversion.rows[0].n, 1);
+  const reused = await applyLeadCommercialConversion({ leadId: lead.rows[0].id, user: me, source: 'crm_legacy' });
+  assert.equal(reused.reused, true);
+
+  const noSell = actor(userId, []);
+  noSell.isRoot = false;
+  noSell.effectivePermissions = ['pricing.read', 'quotations.read'];
+  noSell.grants = noSell.effectivePermissions;
+  const hidden = await (await import('./quotes.ts')).getPricingVersion(version.id, noSell);
+  assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].material_cost, undefined);
+  assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].selling_unit_price, undefined);
+
+  await query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
+  await query(`delete from public.contract_addenda where id = $1::uuid`, [addendum.id]);
+  await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
+  await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [quote.id]);
+  await query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [contract.id]);
+  await query(`delete from public.contracts where id = $1::uuid`, [contract.id]);
+  await query(`delete from public.customer_quotes where id = $1::uuid`, [quote.id]);
+  await query(`delete from public.pricing_lines where version_id = $1::uuid`, [version.id]);
+  await query(`delete from public.pricing_versions where id = $1::uuid`, [version.id]);
+  await query(`delete from public.pricing_request_events where request_id = $1::uuid`, [request.id]);
+  await query(`delete from public.pricing_requests where id = $1::uuid`, [request.id]);
+  await query(`delete from public.boq_lines where boq_version_id = $1::uuid`, [boq.rows[0].id]);
+  await query(`delete from public.boq_versions where id = $1::uuid`, [boq.rows[0].id]);
+  await query(`delete from public.lead_conversion_events where lead_id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.lead_status_history where lead_id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.customer_status_history where customer_id = $1::uuid`, [customer.rows[0].id]);
+  await query(`update public.customers set first_conversion_lead_id = null, first_converted_at = null where id = $1::uuid`, [
+    customer.rows[0].id,
+  ]);
+  await query(`update public.projects set lead_id = null, customer_id = null where id = $1::bigint`, [project.rows[0].id]);
+  await query(`update public.leads set preliminary_project_id = null, converted_project_id = null where id = $1::bigint`, [
+    lead.rows[0].id,
+  ]);
+  await query(`delete from public.projects where id = $1::bigint`, [project.rows[0].id]);
+  await query(`delete from public.leads where id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.customers where id = $1::uuid`, [customer.rows[0].id]);
+  await query(`delete from public.users where id = $1::uuid`, [user2Id]);
+  await detachIsolatedTestDatabase();
+  console.log('quotes-flow tests passed');
+}
+
+main().catch(async (error) => {
+  console.error(error);
+  await detachIsolatedTestDatabase().catch(() => undefined);
+  process.exit(1);
+});

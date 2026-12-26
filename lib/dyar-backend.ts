@@ -53,6 +53,16 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
     let statusCode = 200;
     const headers = new Headers();
 
+    const finish = (chunk?: unknown) => {
+      if (chunk) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as ArrayBufferLike));
+      }
+      const status = Number(statusCode) || 200;
+      const payload =
+        status === 204 || status === 304 || chunks.length === 0 ? null : Buffer.concat(chunks);
+      resolve(new Response(payload, { status, headers }));
+    };
+
     const res = {
       statusCode: 200,
       headersSent: false,
@@ -98,16 +108,9 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
         return true;
       },
       end(chunk?: unknown) {
-        if (chunk) {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as ArrayBufferLike));
-        }
+        statusCode = Number(res.statusCode || statusCode) || 200;
         res.headersSent = true;
-        const status = res.statusCode || statusCode;
-        const payload =
-          status === 204 || status === 304 || chunks.length === 0
-            ? null
-            : Buffer.concat(chunks);
-        resolve(new Response(payload, { status, headers }));
+        finish(chunk);
       },
       on() {
         return res;
@@ -120,6 +123,34 @@ export async function dispatchDyarApi(request: NextRequest): Promise<Response> {
       },
       cork() {},
       uncork() {},
+      status(code: number) {
+        statusCode = code;
+        res.statusCode = code;
+        return res;
+      },
+      type(mime: string) {
+        headers.set('Content-Type', mime);
+        return res;
+      },
+      json(body: unknown) {
+        statusCode = Number(res.statusCode || statusCode) || 200;
+        if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json; charset=utf-8');
+        res.headersSent = true;
+        finish(JSON.stringify(body));
+        return res;
+      },
+      send(body: unknown) {
+        statusCode = Number(res.statusCode || statusCode) || 200;
+        if (typeof body === 'object' && body !== null && !Buffer.isBuffer(body) && !(body instanceof Uint8Array)) {
+          if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json; charset=utf-8');
+          res.headersSent = true;
+          finish(JSON.stringify(body));
+          return res;
+        }
+        res.headersSent = true;
+        finish(body == null ? undefined : body);
+        return res;
+      },
     };
 
     try {
