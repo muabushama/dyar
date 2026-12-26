@@ -12,7 +12,7 @@ Hard constraints for this package. Also see scoped [AGENTS.md](../AGENTS.md).
 8. **Never fabricate** quantities, prices, or payments.
 9. **Never invent catalog products** or catalog prices.
 10. **AI drafts are not approvals.** No self-approval of commercial decisions.
-11. **Drive.** Documented folder id is not a download argument. CLI ingest is forbidden in 0A.
+11. **Drive.** Official API, `drive.readonly` only. Stop if secrets/permissions are missing. Never bypass 403. Never gdown the confidential folder. Never write to Drive.
 12. **Secrets stay out of git.** Empty `.env.example` only.
 13. **PDF.** Default `pypdf`. PyMuPDF only after license acceptance (`pdf-pymupdf` extra + `DYAR_ACCEPT_PYMUPDF_AGPL=1`).
 14. **Parameterized SQL** for SQLite (`?` placeholders).

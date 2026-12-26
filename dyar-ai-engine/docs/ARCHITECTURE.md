@@ -41,7 +41,7 @@ Code registry: `dyar_ai_engine.parts.ENGINE_PARTS`.
 
 ## Part 1 — Ingestion and registry
 
-Fingerprint files (name, MIME, hash). Store blobs under `DYAR_DATA_ROOT`, never in git. Phase 0A refuses Drive download.
+Fingerprint files (name, MIME, hash). Store blobs under `DYAR_DATA_ROOT`, never in git. Phase 0B downloads via the official Drive API (`drive.readonly` service account) when env secrets are present. See [DATASET_SETUP.md](DATASET_SETUP.md).
 
 ## Part 2 — Document intelligence
 

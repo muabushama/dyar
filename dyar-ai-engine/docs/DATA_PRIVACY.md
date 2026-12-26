@@ -1,8 +1,8 @@
 # Data privacy and exclusion policy
 
-## Source of truth (do not fetch in Phase 0A)
+## Source of truth (read-only ingest in Phase 0B)
 
-Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is documented as the dataset source of truth. The CLI raises `DriveDownloadForbiddenError` if ingest is attempted.
+Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is the dataset source of truth. Fetch only with the official Drive API, a Viewer-only service account, and env secrets. If credentials are missing, the CLI prints owner setup steps and **does not** call Google. Never make the folder public. Never log file bytes or the service-account private key. Private manifests live under `DYAR_ARTIFACT_ROOT`. See [DATASET_SETUP.md](DATASET_SETUP.md).
 
 ## Store data outside git
 

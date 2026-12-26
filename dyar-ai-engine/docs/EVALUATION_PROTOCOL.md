@@ -1,10 +1,12 @@
 # Evaluation protocol
 
-Phase 0A does **not** train or score models. This document freezes the rules so later phases cannot silently skip them.
+Phase 0C does **not** train or score models. This document freezes the rules so later phases cannot silently skip them.
 
 ## Split
 
 - Unit of split: **project**, not line. Lines from one project must not leak across train/eval.
+- Holdout is locked in Phase 0C from **document completeness + anonymous id**, never from certificate target values.
+- Holdout certificate/BOQ contents are excluded from development tools.
 - Synthetic fixtures are for software tests only. They are not an evaluation set.
 
 ## Labels

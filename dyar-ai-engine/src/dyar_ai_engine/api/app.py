@@ -11,7 +11,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="DYAR AI Engine",
         version=__version__,
-        description="Future integration surface only. Phase 0A has no ERP routes.",
+        description="Future integration surface only. No ERP routes. Drive ingest is CLI-only.",
     )
 
     @app.get("/health")

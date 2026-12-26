@@ -18,11 +18,11 @@
 
 **Why:** This GitHub repository is public. Bundling AGPL as a required dependency would license-infect the tree. A protocol (`PdfBackend`) keeps the door open.
 
-## ADR-004 — Data outside git; Drive download disabled
+## ADR-004 — Data outside git; Drive download is read-only and secret-gated
 
-**Decision:** CLI ingest raises `DriveDownloadForbiddenError`. Folder id is documented, not fetched.
+**Decision (updated 0B):** Ingest uses Google Drive API v3 with `drive.readonly`. Credentials come from `GOOGLE_SERVICE_ACCOUNT_JSON`. Missing secrets print owner setup and stop before any Google call. gdown is refused for the confidential folder. Manifests and blobs stay under `DYAR_DATA_ROOT` / `DYAR_ARTIFACT_ROOT`.
 
-**Why:** Confidential construction files must not land in a public repo or agent checkout by accident.
+**Why:** Confidential construction files must not land in a public repo. The owner authorized a least-privilege service-account ingest, not a public folder.
 
 ## ADR-005 — Decimal money; three observation kinds
 
@@ -41,6 +41,18 @@
 **Decision:** Libraries are installed for import/smoke tests. Training commands are not provided in 0A.
 
 **Why:** Owner: do not train models yet.
+
+## ADR-010 — Official Drive API over gdown
+
+**Decision:** Primary path is `google-api-python-client` + service account Viewer share. gdown is an optional extra for a different, explicitly authorized public/anonymized folder.
+
+**Why:** Least privilege, pagination, checksums, and no requirement to make the dataset public.
+
+## ADR-011 — Holdout locked before target reads
+
+**Decision:** Anonymous project ids and the final holdout are chosen from folder path + document-class completeness. Certificate quantities, rates, and payments are not inputs to the split. Development tools raise if they read holdout target files.
+
+**Why:** Prevent leakage of the locked evaluation project into feature work and model fitting.
 
 ## ADR-008 — FastAPI and Streamlit are stubs
 

@@ -1,12 +1,12 @@
 # DYAR AI Engine
 
-Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 0A is scaffold only.**
+Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 0B adds read-only Drive ingest.**
 
 This directory is not the ERP. It does not talk to Supabase, Hostinger, or the Next.js/Express app. FastAPI exists as a future integration stub.
 
 ## Status
 
-Phase **0A** — project bootstrap, CLI, synthetic fixtures, documentation. No real dataset download. No model training.
+Phase **0C** — Drive ingest + historical audit pipeline (synthetic until secrets exist). No model training.
 
 Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 
@@ -16,7 +16,7 @@ Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 - CPU-first (no GPU required)
 - Data and artifacts **outside git** (`DYAR_DATA_ROOT`, `DYAR_ARTIFACT_ROOT`)
 
-Google Drive folder `16FMoe27h_M9WoILMcknhP5uMkohBzmqc` is the documented source of truth for later phases. **Phase 0A does not download it.**
+Google Drive folder `16FMoe27h_M9WoILMcknhP5uMkohBzmqc` is the source of truth. Ingest is read-only and secret-gated. See [docs/DATASET_SETUP.md](docs/DATASET_SETUP.md).
 
 ## Setup
 
@@ -45,7 +45,10 @@ python -m dyar_ai_engine doctor
 python -m dyar_ai_engine status
 python -m dyar_ai_engine parts
 python -m dyar_ai_engine fixtures --out artifacts/synthetic
-python -m dyar_ai_engine ingest --drive   # always refused in Phase 0A
+python -m dyar_ai_engine discover         # inventory; needs secrets
+python -m dyar_ai_engine sync             # validated download; needs secrets
+python -m dyar_ai_engine ingest --drive   # alias for sync
+python -m dyar_ai_engine audit --synthetic
 ```
 
 Streamlit (scaffold, synthetic only):
@@ -74,6 +77,10 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |
 | [docs/3D_ENGINE_ARCHITECTURE.md](docs/3D_ENGINE_ARCHITECTURE.md) | Future 3D hooks |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | ADRs |
+| [docs/DATASET_SETUP.md](docs/DATASET_SETUP.md) | Drive service-account setup |
+| [docs/DATA_AUDIT_SUMMARY.md](docs/DATA_AUDIT_SUMMARY.md) | Sanitized audit counts |
+| [docs/DATASET_READINESS.md](docs/DATASET_READINESS.md) | Training gates |
+| [docs/DATA_QUALITY_ISSUES.md](docs/DATA_QUALITY_ISSUES.md) | Issue catalog |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Next agent |
 | [docs/PHASE_STATUS.md](docs/PHASE_STATUS.md) | Checkpoint |
 | [AGENTS.md](AGENTS.md) | Scoped agent contract |

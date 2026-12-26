@@ -1,4 +1,4 @@
-"""CLI foundation for the isolated AI engine."""
+"""CLI for the isolated AI engine (Phase 0B Drive ingest)."""
 
 from __future__ import annotations
 
@@ -9,14 +9,16 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from dyar_ai_engine.config import PLACEHOLDER_KEYS, load_settings
-from dyar_ai_engine.constants import (
-    DEVICE_DEFAULT,
-    DRIVE_DOWNLOAD_FORBIDDEN_MESSAGE,
-    PHASE,
-    __version__,
+from dyar_ai_engine.constants import DEVICE_DEFAULT, OWNER_SETUP_STEPS, PHASE, __version__
+from dyar_ai_engine.drive.auth import credentials_status
+from dyar_ai_engine.drive.errors import (
+    DriveCredentialsMissingError,
+    DriveGdownForbiddenError,
+    DrivePermissionDeniedError,
 )
+from dyar_ai_engine.drive.gdown_fallback import assert_gdown_authorized
+from dyar_ai_engine.drive.sync import sync_dataset
 from dyar_ai_engine.fixtures import write_workspace_fixtures
-from dyar_ai_engine.ingest import DriveDownloadForbiddenError, ingest_from_drive
 from dyar_ai_engine.parts import ENGINE_PARTS
 from dyar_ai_engine.pdf import PdfBackendError, load_pdf_backend
 
@@ -24,12 +26,12 @@ from dyar_ai_engine.pdf import PdfBackendError, load_pdf_backend
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dyar-ai",
-        description="DYAR AI Engine CLI (Phase 0A). Isolated from the ERP.",
+        description="DYAR AI Engine CLI. Isolated from the ERP.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("version", help="Print package version and phase")
-    sub.add_parser("doctor", help="Check Python, device, PDF backend, and env placeholders")
+    sub.add_parser("doctor", help="Check Python, device, PDF backend, and Drive secrets")
     sub.add_parser("status", help="Print phase and engine parts")
     sub.add_parser("parts", help="List the twelve hybrid engine parts")
 
@@ -41,12 +43,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output directory (gitignored by default)",
     )
 
-    ingest = sub.add_parser("ingest", help="Ingest — Drive download is disabled")
-    ingest.add_argument(
-        "--drive",
-        action="store_true",
-        help="Attempt Drive ingest (always refused in Phase 0A)",
+    discover = sub.add_parser(
+        "discover",
+        help="Recursively list the Drive folder; write a private manifest; no download",
     )
+    discover.add_argument("--folder-id", default="", help="Override DYAR_DRIVE_FOLDER_ID")
+
+    sync = sub.add_parser(
+        "sync",
+        help="Validated read-only Drive sync into DYAR_DATA_ROOT",
+    )
+    sync.add_argument("--folder-id", default="", help="Override DYAR_DRIVE_FOLDER_ID")
+    sync.add_argument(
+        "--discover-only",
+        action="store_true",
+        help="Write discovery manifest without downloading files",
+    )
+
+    ingest = sub.add_parser("ingest", help="Alias for sync (Drive read-only)")
+    ingest.add_argument("--drive", action="store_true", help="Run Drive sync")
+    ingest.add_argument(
+        "--discover-only",
+        action="store_true",
+        help="Discovery only (no download)",
+    )
+    ingest.add_argument(
+        "--gdown-public",
+        action="store_true",
+        help="Refuse unless a public/anonymized folder is explicitly authorized",
+    )
+    ingest.add_argument("--folder-id", default="")
+
+    audit = sub.add_parser("audit", help="Historical dataset audit (holdout locked first)")
+    audit.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Audit the synthetic corpus (no real Drive files)",
+    )
+    audit.add_argument("--tree", type=Path, default=None, help="Local dataset tree")
     return parser
 
 
@@ -65,26 +99,31 @@ def cmd_doctor() -> int:
     except PdfBackendError as exc:
         pdf_status = str(exc)
         pdf_ok = False
+    drive = credentials_status(settings)
     report = {
         "phase": PHASE,
         "python": sys.version.split()[0],
         "python_3_12": python_ok,
         "device": settings.device,
         "pdf_backend": pdf_status,
-        "drive_download_enabled": False,
+        "drive_ingest_ready": drive["drive_ingest_ready"],
+        "drive_credentials_present": drive["service_account_json_present"],
+        "oauth_scope": drive["oauth_scope"],
         "placeholder_keys": list(PLACEHOLDER_KEYS),
-        "drive_configured": settings.drive_configured(),
+        "training": False,
     }
     print(json.dumps(report, indent=2))
     return 0 if python_ok and pdf_ok and settings.device == "cpu" else 1
 
 
 def cmd_status() -> int:
+    settings = load_settings()
+    drive = credentials_status(settings)
     payload = {
         "phase": PHASE,
         "version": __version__,
         "parts": list(ENGINE_PARTS),
-        "drive_download": False,
+        "drive_ingest_ready": drive["drive_ingest_ready"],
         "training": False,
         "erp_integration": False,
     }
@@ -104,15 +143,94 @@ def cmd_fixtures(out: Path) -> int:
     return 0
 
 
-def cmd_ingest(*, drive: bool) -> int:
-    if drive:
+def _run_sync(*, folder_id: str, download: bool) -> int:
+    settings = load_settings()
+    if folder_id:
+        settings = settings.model_copy(update={"drive_folder_id": folder_id})
+    try:
+        result = sync_dataset(settings, download=download)
+    except DriveCredentialsMissingError as exc:
+        print(str(exc), file=sys.stderr)
+        return 3
+    except DrivePermissionDeniedError as exc:
+        print(str(exc), file=sys.stderr)
+        return 4
+    payload = {
+        "folder_id": settings.drive_folder_id,
+        "download": download,
+        "failed": result.failed,
+        "counts": result.counts,
+        "manifest": result.manifest_paths,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 1 if result.failed else 0
+
+
+def cmd_discover(*, folder_id: str) -> int:
+    return _run_sync(folder_id=folder_id, download=False)
+
+
+def cmd_sync(*, folder_id: str, discover_only: bool) -> int:
+    return _run_sync(folder_id=folder_id, download=not discover_only)
+
+
+def cmd_audit(*, synthetic: bool, tree: Path | None) -> int:
+    from dyar_ai_engine.audit.errors import AuditBlockedError
+    from dyar_ai_engine.audit.pipeline import run_audit
+    from dyar_ai_engine.drive.sync import dataset_tree_root
+
+    settings = load_settings()
+    data_root = Path(settings.data_root) if settings.data_root else Path("data")
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    tree_root = tree
+    if tree_root is None and not synthetic and settings.drive_folder_id and settings.data_root:
+        tree_root = dataset_tree_root(Path(settings.data_root), settings.drive_folder_id)
+    try:
+        result = run_audit(
+            data_root=data_root,
+            artifact_root=artifact_root,
+            synthetic=synthetic,
+            tree_root=tree_root,
+        )
+    except AuditBlockedError as exc:
+        print(str(exc), file=sys.stderr)
+        print(OWNER_SETUP_STEPS, file=sys.stderr)
+        return 3
+    payload = {
+        "synthetic": result.synthetic,
+        "holdout_locked": bool(result.holdout_anon_id),
+        "target_values_used_for_split": False,
+        "originals_unmodified": result.originals_unmodified,
+        "counts": result.counts,
+        "issue_counts": result.issue_counts,
+        "private_report": result.private_report_path,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
+    if gdown_public:
+        settings = load_settings()
+        target = folder_id or settings.drive_folder_id
         try:
-            ingest_from_drive()
-        except DriveDownloadForbiddenError as exc:
+            assert_gdown_authorized(settings, target)
+        except (DriveGdownForbiddenError, DriveCredentialsMissingError) as exc:
             print(str(exc), file=sys.stderr)
             return 2
-    print(DRIVE_DOWNLOAD_FORBIDDEN_MESSAGE, file=sys.stderr)
-    return 2
+        print(
+            "gdown authorization passed; use a dedicated public folder, not sync --drive",
+            file=sys.stderr,
+        )
+        return 2
+    if not drive:
+        print(
+            "Pass --drive to run read-only Drive ingest, or use discover/sync.",
+            file=sys.stderr,
+        )
+        print(OWNER_SETUP_STEPS, file=sys.stderr)
+        return 2
+    return _run_sync(folder_id=folder_id, download=not discover_only)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -128,7 +246,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_parts()
     if args.command == "fixtures":
         return cmd_fixtures(args.out)
+    if args.command == "discover":
+        return cmd_discover(folder_id=args.folder_id)
+    if args.command == "sync":
+        return cmd_sync(folder_id=args.folder_id, discover_only=args.discover_only)
     if args.command == "ingest":
-        return cmd_ingest(drive=args.drive)
+        return cmd_ingest(
+            drive=args.drive,
+            discover_only=args.discover_only,
+            gdown_public=args.gdown_public,
+            folder_id=args.folder_id,
+        )
+    if args.command == "audit":
+        return cmd_audit(synthetic=args.synthetic, tree=args.tree)
     parser.error(f"unknown command {args.command}")
     return 2

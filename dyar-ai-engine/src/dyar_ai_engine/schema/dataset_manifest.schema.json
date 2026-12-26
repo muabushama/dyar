@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dyar.local/schema/dataset-manifest-v1.0.0.json",
+  "title": "DYAR private dataset manifest",
+  "description": "Versioned inventory of a Drive retrieval. Store under DYAR_ARTIFACT_ROOT. Do not commit filled manifests or file bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "phase",
+    "created_at",
+    "source",
+    "roots",
+    "counts",
+    "entries",
+    "errors",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "phase": { "type": "string" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "folder_id", "mode"],
+      "properties": {
+        "provider": { "enum": ["google_drive", "gdown_public"] },
+        "folder_id": { "type": "string" },
+        "mode": {
+          "enum": ["readonly_service_account", "gdown_public_anonymized"]
+        },
+        "oauth_scope": { "type": ["string", "null"] }
+      }
+    },
+    "roots": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data_root", "artifact_root"],
+      "properties": {
+        "data_root": { "type": "string" },
+        "artifact_root": { "type": "string" }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "folders",
+        "files",
+        "downloadable",
+        "downloaded",
+        "resumed",
+        "recorded_other",
+        "failed",
+        "name_collisions",
+        "duplicate_ids",
+        "project_folders"
+      ],
+      "properties": {
+        "folders": { "type": "integer", "minimum": 0 },
+        "files": { "type": "integer", "minimum": 0 },
+        "downloadable": { "type": "integer", "minimum": 0 },
+        "downloaded": { "type": "integer", "minimum": 0 },
+        "resumed": { "type": "integer", "minimum": 0 },
+        "recorded_other": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "name_collisions": { "type": "integer", "minimum": 0 },
+        "duplicate_ids": { "type": "integer", "minimum": 0 },
+        "project_folders": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file_id",
+          "name",
+          "relative_path",
+          "mime_type",
+          "kind",
+          "status"
+        ],
+        "properties": {
+          "file_id": { "type": "string" },
+          "name": { "type": "string" },
+          "relative_path": { "type": "string" },
+          "mime_type": { "type": "string" },
+          "kind": { "type": "string" },
+          "status": { "type": "string" },
+          "size": { "type": ["integer", "null"], "minimum": 0 },
+          "md5_checksum": { "type": ["string", "null"] },
+          "sha256_checksum": { "type": ["string", "null"] },
+          "local_sha256": { "type": ["string", "null"] },
+          "local_bytes": { "type": ["integer", "null"], "minimum": 0 },
+          "parent_id": { "type": ["string", "null"] },
+          "name_collision": { "type": "boolean" },
+          "duplicate_id": { "type": "boolean" },
+          "downloadable": { "type": "boolean" },
+          "reasons": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "errors": { "type": "array", "items": { "type": "string" } },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

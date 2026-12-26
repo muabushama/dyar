@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyar-ai-engine"
-version = "0.0.1"
-description = "Isolated DYAR construction AI engine (Phase 0A scaffold). No ERP integration."
+version = "0.0.3"
+description = "Isolated DYAR construction AI engine. No ERP integration."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "LicenseRef-Proprietary"
@@ -29,6 +29,9 @@ dependencies = [
     "joblib>=1.4,<2",
     "streamlit>=1.40,<2",
     "fastapi>=0.115,<1",
+    "google-api-python-client>=2.150,<3",
+    "google-auth>=2.35,<3",
+    "google-auth-httplib2>=0.2,<1",
 ]
 
 [project.optional-dependencies]
@@ -45,6 +48,11 @@ pdf-pymupdf = [
 serve = [
     "uvicorn[standard]>=0.32,<1",
 ]
+# Optional fallback for an owner-authorized public/anonymized folder only.
+# Never used for folder 16FMoe27h_M9WoILMcknhP5uMkohBzmqc.
+drive-gdown = [
+    "gdown>=5.2,<6",
+]
 
 [project.scripts]
 dyar-ai = "dyar_ai_engine.cli:main"
@@ -59,7 +67,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-dyar_ai_engine = ["py.typed"]
+dyar_ai_engine = ["py.typed", "schema/*.json"]
 
 [tool.ruff]
 target-version = "py312"

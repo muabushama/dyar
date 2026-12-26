@@ -27,6 +27,10 @@ Missing values stay `null`. Zero is only valid when the source recorded zero.
 - Float inputs are rejected
 - Money currency default `EGP`
 
+### `DatasetManifest` (Phase 0B)
+
+Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.
+
 ### `DocumentRef`
 
 - `document_id`, `original_name`, `mime_type`, optional `sha256`, `source_uri`

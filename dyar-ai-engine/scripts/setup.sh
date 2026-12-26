@@ -29,4 +29,4 @@ python -m dyar_ai_engine doctor
 python -m pytest
 python -m ruff check src tests
 
-echo "Phase 0A environment ready."
+echo "Phase 0C environment ready."

@@ -1,7 +1,7 @@
 import json
 
 from dyar_ai_engine.cli import main
-from dyar_ai_engine.constants import DRIVE_DOWNLOAD_FORBIDDEN_MESSAGE, PHASE, __version__
+from dyar_ai_engine.constants import OWNER_SETUP_STEPS, PHASE, __version__
 
 
 def test_version(capsys) -> None:
@@ -20,7 +20,7 @@ def test_parts(capsys) -> None:
 def test_status_json(capsys) -> None:
     assert main(["status"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["drive_download"] is False
+    assert payload["drive_ingest_ready"] is False
     assert payload["training"] is False
     assert payload["erp_integration"] is False
     assert len(payload["parts"]) == 12
@@ -29,16 +29,32 @@ def test_status_json(capsys) -> None:
 def test_doctor(capsys) -> None:
     code = main(["doctor"])
     payload = json.loads(capsys.readouterr().out)
-    assert payload["drive_download_enabled"] is False
+    assert payload["drive_ingest_ready"] is False
+    assert payload["drive_credentials_present"] is False
     assert payload["device"] == "cpu"
+    assert payload["training"] is False
     assert code == 0
 
 
-def test_ingest_drive_refused(capsys) -> None:
-    assert main(["ingest", "--drive"]) == 2
+def test_ingest_drive_without_credentials_prints_setup(capsys) -> None:
+    assert main(["ingest", "--drive"]) == 3
     err = capsys.readouterr().err
-    assert "forbids downloading" in err
-    assert DRIVE_DOWNLOAD_FORBIDDEN_MESSAGE.split(".")[0] in err
+    assert "Missing required environment" in err
+    assert "Share that folder with the service account email as Viewer" in err
+    assert OWNER_SETUP_STEPS.splitlines()[0] in err
+
+
+def test_discover_without_credentials(capsys) -> None:
+    assert main(["discover"]) == 3
+    err = capsys.readouterr().err
+    assert "GOOGLE_SERVICE_ACCOUNT_JSON" in err
+
+
+def test_gdown_refuses_confidential_folder(capsys) -> None:
+    folder = "16FMoe27h_M9WoILMcknhP5uMkohBzmqc"
+    assert main(["ingest", "--gdown-public", "--folder-id", folder]) == 2
+    err = capsys.readouterr().err
+    assert "gdown is not allowed" in err
 
 
 def test_fixtures_write(tmp_path, capsys) -> None:
