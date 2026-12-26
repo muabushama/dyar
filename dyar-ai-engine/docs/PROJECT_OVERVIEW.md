@@ -8,16 +8,13 @@ It is **not** the DYAR ERP. It does not integrate with Next.js, Express, Supabas
 
 The ERP already holds identity, RBAC, money, and workflow. The engine must not invent commercial numbers or approve its own quotes. Isolation lets the model stack iterate without touching production deploy paths.
 
-## What Phase 0B delivers
+## What Phase 1 delivers
 
 - Installable package `dyar-ai-engine` on Python 3.12
-- Locked dependencies, pytest, Ruff
-- CLI (`version`, `doctor`, `status`, `parts`, `fixtures`, `discover`, `sync`, `ingest`)
-- Read-only Drive adapter, private manifests, mocked ingest tests
-- Provenance and Decimal money primitives
-- Replaceable PDF backend (`pypdf` default)
+- CLI including `discover`, `sync`, `audit`, `etl`
+- Read-only Drive adapter, holdout-locked audit, canonical ETL
+- Provenance, Decimal money, and ObservedDecimal presence
 - Synthetic fixtures only
-- Privacy gitignores and empty `.env.example`
 - Architecture for twelve hybrid parts plus 3D hooks
 
 ## What it does not do yet

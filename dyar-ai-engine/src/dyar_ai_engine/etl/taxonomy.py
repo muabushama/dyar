@@ -1,0 +1,111 @@
+"""Arabic/English interior-finishing BOQ taxonomy. Deterministic; not learned."""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+# Longer phrases first. Ceramic and porcelain stay distinct. Spec size is separate.
+_FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
+    ("porcelain tile", "porcelain_tile"),
+    ("porcelain", "porcelain_tile"),
+    ("بورسلين", "porcelain_tile"),
+    ("ceramic tile", "ceramic_tile"),
+    ("ceramic", "ceramic_tile"),
+    ("سيراميك", "ceramic_tile"),
+    ("marble", "marble"),
+    ("رخام", "marble"),
+    ("parquet", "parquet"),
+    ("باركيه", "parquet"),
+    ("gypsum ceiling", "gypsum_ceiling"),
+    ("gypsum", "gypsum_ceiling"),
+    ("جبس", "gypsum_ceiling"),
+    ("plastic paint", "paint_plastic"),
+    ("oil paint", "paint_oil"),
+    ("دهان بلاستيك", "paint_plastic"),
+    ("دهان زيتي", "paint_oil"),
+    ("wall paint", "paint"),
+    ("paint", "paint"),
+    ("دهان", "paint"),
+    ("plaster", "plaster"),
+    ("محارة", "plaster"),
+    ("skirting", "skirting"),
+    ("وزرة", "skirting"),
+    ("waterproof", "waterproofing"),
+    ("عزل", "waterproofing"),
+    ("wallpaper", "wallpaper"),
+    ("ورق حائط", "wallpaper"),
+    ("sanitary", "sanitary"),
+    ("صحي", "sanitary"),
+    ("kitchen", "kitchen"),
+    ("مطبخ", "kitchen"),
+    ("door", "door"),
+    ("باب", "door"),
+    ("window", "window"),
+    ("شباك", "window"),
+    ("opening", "opening"),
+    ("فتحة", "opening"),
+)
+
+_SPEC_RE = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.IGNORECASE)
+
+_UNIT_MAP: dict[str, str] = {
+    "m2": "m2",
+    "m²": "m2",
+    "sqm": "m2",
+    "sq.m": "m2",
+    "متر مربع": "m2",
+    "م2": "m2",
+    "م٢": "m2",
+    "lm": "lm",
+    "m.t": "lm",
+    "م.ط": "lm",
+    "متر طولي": "lm",
+    "m3": "m3",
+    "م3": "m3",
+    "pcs": "pcs",
+    "pc": "pcs",
+    "no": "pcs",
+    "عدد": "pcs",
+    "قطعة": "pcs",
+}
+
+
+def fold_alef(text: str) -> str:
+    return text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+
+
+def normalize_description(text: str) -> str:
+    value = unicodedata.normalize("NFC", text or "")
+    value = fold_alef(value)
+    value = re.sub(r"\s+", " ", value).strip()
+    latin = []
+    for char in value:
+        latin.append(char.lower() if char.isascii() else char)
+    return "".join(latin)
+
+
+def normalize_unit(unit: str) -> str:
+    raw = unicodedata.normalize("NFC", unit or "").strip()
+    key = fold_alef(raw).casefold().replace(" ", "")
+    compact = key.replace("²", "2")
+    return _UNIT_MAP.get(raw, _UNIT_MAP.get(compact, _UNIT_MAP.get(key, compact or "unknown")))
+
+
+def extract_spec(description: str) -> str:
+    match = _SPEC_RE.search(description or "")
+    if not match:
+        return ""
+    return f"{match.group(1)}x{match.group(2)}"
+
+
+def classify_family(description: str) -> str:
+    hay = normalize_description(description)
+    for phrase, family in _FAMILY_SYNONYMS:
+        if normalize_description(phrase) in hay:
+            return family
+    return "other"
+
+
+def catalog_key(family: str, spec: str, unit: str) -> str:
+    return f"{family}|{spec or 'nospec'}|{unit}"

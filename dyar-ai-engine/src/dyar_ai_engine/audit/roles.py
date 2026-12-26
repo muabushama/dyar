@@ -15,6 +15,7 @@ class FileRole(StrEnum):
     PDF_3D = "pdf_3d"
     XLSX_CERTIFICATE = "xlsx_certificate"
     BOQ = "boq"
+    SCHEDULE = "schedule"
     OTHER = "other"
 
 
@@ -24,6 +25,9 @@ _CERT = ("cert", "certificate", "شهادة", "مستخلص", "payment")
 _BOQ = ("boq", "quantit", "كميات", "كمية")
 _INFO = ("info", "بيانات", "readme", "project")
 _POST = ("as-built", "asbuilt", "as built", "بعد التنفيذ", "handover")
+_SCHEDULE_STEMS = frozenset(
+    {"rooms", "room-schedule", "room_schedule", "openings", "materials", "جدول-غرف"}
+)
 
 COMPLETE_ROLES = frozenset(
     {FileRole.PROJECT_INFO, FileRole.PDF_2D, FileRole.PDF_3D, FileRole.XLSX_CERTIFICATE}
@@ -49,7 +53,10 @@ def classify_role(relative: str, mime_type: str | None = None) -> FileRole:
         if any(token in text for token in _PDF_2D):
             return FileRole.PDF_2D
         return FileRole.PDF_2D
+    stem = Path(relative).stem.lower()
     if suffix in {".xlsx", ".xlsm"} or kind is FileKind.PRIMARY_XLSX:
+        if stem in _SCHEDULE_STEMS or stem.startswith("room-schedule"):
+            return FileRole.SCHEDULE
         if any(token in text for token in _BOQ):
             return FileRole.BOQ
         if any(token in text for token in _CERT):

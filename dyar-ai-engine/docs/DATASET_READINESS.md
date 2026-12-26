@@ -1,6 +1,6 @@
 # Dataset readiness (sanitized)
 
-Status: **not ready for training**. Phase 0C ran on **synthetic** fixtures because Drive secrets were missing. No model was trained.
+Status: **not ready for training**. Phase 1 ETL ran on **synthetic** fixtures because Drive secrets were missing. No model was trained.
 
 ## Real dataset
 
@@ -23,6 +23,7 @@ Owner setup: [DATASET_SETUP.md](DATASET_SETUP.md). Do not make the original fold
 | Deterministic project-level split | Yes |
 | Locked holdout (complete eligible, not chosen from targets) | Yes |
 | Holdout targets excluded from development parsers | Yes (pytest) |
+| Canonical ETL (synthetic) | Yes — holdout targets unused |
 | Originals unmodified | Yes |
 | Cached Excel values trusted | **No** (never) |
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyar-ai-engine"
-version = "0.0.3"
+version = "0.1.0"
 description = "Isolated DYAR construction AI engine. No ERP integration."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -24,6 +24,7 @@ dependencies = [
     "opencv-python-headless>=4.10,<5",
     "shapely>=2.0,<3",
     "pydantic>=2.9,<3",
+    "pyarrow>=17,<27",
     "scikit-learn>=1.5,<2",
     "catboost>=1.2,<2",
     "joblib>=1.4,<2",

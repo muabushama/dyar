@@ -81,6 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Audit the synthetic corpus (no real Drive files)",
     )
     audit.add_argument("--tree", type=Path, default=None, help="Local dataset tree")
+
+    etl = sub.add_parser("etl", help="Phase 1 canonical ETL (holdout targets sealed)")
+    etl.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Run audit+ETL on the synthetic corpus",
+    )
+    etl.add_argument("--tree", type=Path, default=None, help="Local dataset tree")
     return parser
 
 
@@ -209,6 +217,40 @@ def cmd_audit(*, synthetic: bool, tree: Path | None) -> int:
     return 0
 
 
+def cmd_etl(*, synthetic: bool, tree: Path | None) -> int:
+    from dyar_ai_engine.audit.errors import AuditBlockedError
+    from dyar_ai_engine.drive.sync import dataset_tree_root
+    from dyar_ai_engine.etl.pipeline import run_etl
+
+    settings = load_settings()
+    data_root = Path(settings.data_root) if settings.data_root else Path("data")
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    tree_root = tree
+    if tree_root is None and not synthetic and settings.drive_folder_id and settings.data_root:
+        tree_root = dataset_tree_root(Path(settings.data_root), settings.drive_folder_id)
+    try:
+        result = run_etl(
+            data_root=data_root,
+            artifact_root=artifact_root,
+            synthetic=synthetic,
+            tree_root=tree_root,
+        )
+    except AuditBlockedError as exc:
+        print(str(exc), file=sys.stderr)
+        print(OWNER_SETUP_STEPS, file=sys.stderr)
+        return 3
+    payload = {
+        "synthetic": result.bundle.synthetic,
+        "holdout_targets_unused": result.holdout_targets_unused,
+        "training": False,
+        "counts": result.counts,
+        "issue_count": len(result.issues),
+        "written": sorted(result.written),
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if result.holdout_targets_unused else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -259,5 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "audit":
         return cmd_audit(synthetic=args.synthetic, tree=args.tree)
+    if args.command == "etl":
+        return cmd_etl(synthetic=args.synthetic, tree=args.tree)
     parser.error(f"unknown command {args.command}")
     return 2

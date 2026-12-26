@@ -27,6 +27,24 @@ Missing values stay `null`. Zero is only valid when the source recorded zero.
 - Float inputs are rejected
 - Money currency default `EGP`
 
+### Canonical tables (Phase 1)
+
+Pydantic models in `dyar_ai_engine.schema.canonical`. JSON Schema: `src/dyar_ai_engine/schema/canonical.schema.json`. Filled extracts stay under `$DYAR_ARTIFACT_ROOT/etl/v1/` and are not committed.
+
+| Table | Role |
+| --- | --- |
+| `projects` | Anonymous project, split, completeness |
+| `documents` | File identity, role, hash |
+| `drawing_pages` | PDF page boxes (no takeoff yet) |
+| `rooms` / `room_dimensions` / `openings` | Schedule geometry |
+| `materials` / `design_features` | Finish notes with original + normalized text |
+| `boq_catalog` | `family\|spec\|unit` keys (60x60 ≠ 30x30) |
+| `contracted_quantities` | Pre-construction BOQ (`allocation` room / project_scope / unallocated) |
+| `executed_quantities` | Post-construction certificate quantities |
+| `price_history` / `variations` / `payment_certificates` / `payments` | Post-construction finance (Decimal presence) |
+
+`ObservedDecimal.presence`: `present | zero | missing | unknown | na`. Empty is missing, never zero. `SourceRef` keeps document, page, worksheet, cell.
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.

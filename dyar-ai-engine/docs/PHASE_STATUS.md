@@ -2,13 +2,15 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **0C** historical dataset audit |
+| Phase | **1** dataset engineering (canonical ETL) |
 | Status | Complete on synthetic corpus (this checkpoint) |
 | Branch | `feature/dyar-ai-engine` |
 | ERP files modified | **No** |
 | Drive download | Implemented; real Google call blocked without secrets |
 | Real sync this run | **No** |
 | Real audit this run | **No** (synthetic only) |
+| Real ETL this run | **No** (synthetic only) |
+| Holdout targets unused | **Yes** (synthetic pytest) |
 | Model training | Not started |
 | PR | Not opened |
 
@@ -32,15 +34,29 @@
 - [x] Deterministic project-level split
 - [x] One complete eligible project locked as holdout **without** target values
 - [x] Holdout target contents excluded from development tools (pytest)
-- [x] Development audit: info, 2D/3D PDFs, XLSX certificates (formulas, cache, merged cells, BOQ, qty/rate/discount/payment/totals)
-- [x] Issue detectors: missing docs, suspicious calcs, units, post-construction, leakage, missing BOQ/price date, incomplete scope
+- [x] Development audit: info, 2D/3D PDFs, XLSX certificates
 - [x] Originals never modified; cached formulas never trusted
 - [x] Private reports under `DYAR_ARTIFACT_ROOT` only
 - [x] Sanitized git docs only
 - [x] No training
 - [ ] Real-project audit (blocked: no synced dataset)
 
+## Acceptance (1)
+
+- [x] Reproducible ETL with pandas, Pydantic, openpyxl
+- [x] Canonical tables: projects, documents, drawing_pages, rooms, room_dimensions, openings, materials, design_features, boq_catalog, contracted_quantities, executed_quantities, price_history, variations, payment_certificates, payments
+- [x] Arabic/English interior-finishing taxonomy; specs not merged
+- [x] Original source values + document/page/worksheet/cell refs preserved
+- [x] Presence: present / zero / missing / unknown / na (empty ≠ zero)
+- [x] Pre-construction contracted vs post-construction executed/certificates
+- [x] Project-wide quantities not allocated to rooms without evidence
+- [x] Learned preprocessing fit on training-fold projects only
+- [x] Holdout certificate/BOQ targets unused
+- [x] Processed tables under `DYAR_ARTIFACT_ROOT` only
+- [x] Commit schemas, code, tests, sanitized docs only
+- [ ] Real-project ETL (blocked: no synced dataset)
+
 ## Blockers
 
 1. Owner Drive setup in [DATASET_SETUP.md](DATASET_SETUP.md) (service account Viewer share; env secrets; data/artifact roots).
-2. After real sync, re-run `audit` (without `--synthetic`) and replace sanitized counts. Do not commit datasets.
+2. After real sync, re-run `audit` then `etl` (without `--synthetic`) and keep filled extracts out of git.

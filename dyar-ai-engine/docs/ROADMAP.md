@@ -6,8 +6,8 @@ Authorized branch for this work: `feature/dyar-ai-engine`. Integration with the 
 | --- | --- | --- |
 | **0A** | Scaffold, env, CLI, docs, synthetic tests | Complete |
 | **0B** | Secure Google Drive dataset ingestion (read-only API, manifests, mocked tests) | Complete (no real sync; secrets missing) |
-| **0C** | Historical audit, anonymous ids, holdout lock, development-only parsers | **Current** (synthetic corpus) |
-| **1** | Document classification + tabular extraction on synthetic then sampled **development** files | Not started |
+| **0C** | Historical audit, anonymous ids, holdout lock, development-only parsers | Complete (synthetic corpus) |
+| **1** | Document classification + tabular extraction on synthetic then sampled **development** files | **Current** (synthetic corpus) |
 | **2** | 2D drawing geometry and measured takeoff drafts | Not started |
 | **3** | Catalog matching with unmatched review queue | Not started |
 | **4** | CPU model training on approved labelled sets; evaluation gates | Not started |

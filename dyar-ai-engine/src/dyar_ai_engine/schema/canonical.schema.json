@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dyar.local/schema/canonical-v1.json",
+  "title": "DYAR AI Engine canonical tables",
+  "description": "Phase 1 structured dataset. Filled extracts stay under DYAR_ARTIFACT_ROOT.",
+  "type": "object",
+  "properties": {
+    "tables": {
+      "const": [
+        "projects",
+        "documents",
+        "drawing_pages",
+        "rooms",
+        "room_dimensions",
+        "openings",
+        "materials",
+        "design_features",
+        "boq_catalog",
+        "contracted_quantities",
+        "executed_quantities",
+        "price_history",
+        "variations",
+        "payment_certificates",
+        "payments"
+      ]
+    }
+  }
+}

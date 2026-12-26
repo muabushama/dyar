@@ -1,12 +1,12 @@
 # DYAR AI Engine
 
-Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 0B adds read-only Drive ingest.**
+Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 1 adds canonical ETL.**
 
 This directory is not the ERP. It does not talk to Supabase, Hostinger, or the Next.js/Express app. FastAPI exists as a future integration stub.
 
 ## Status
 
-Phase **0C** — Drive ingest + historical audit pipeline (synthetic until secrets exist). No model training.
+Phase **1** — Drive ingest + historical audit + canonical ETL (synthetic until secrets exist). No model training.
 
 Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 
@@ -49,6 +49,7 @@ python -m dyar_ai_engine discover         # inventory; needs secrets
 python -m dyar_ai_engine sync             # validated download; needs secrets
 python -m dyar_ai_engine ingest --drive   # alias for sync
 python -m dyar_ai_engine audit --synthetic
+python -m dyar_ai_engine etl --synthetic
 ```
 
 Streamlit (scaffold, synthetic only):
@@ -72,6 +73,7 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Hybrid 12-part design |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phases after 0A |
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | Local models |
+| [docs/ETL.md](docs/ETL.md) | Canonical ETL (Phase 1) |
 | [docs/DATA_PRIVACY.md](docs/DATA_PRIVACY.md) | Exclusion policy |
 | [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) | How models will be judged |
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |

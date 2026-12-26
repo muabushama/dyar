@@ -54,6 +54,12 @@
 
 **Why:** Prevent leakage of the locked evaluation project into feature work and model fitting.
 
+## ADR-012 — Canonical ETL tables; presence is not a number
+
+**Decision:** Phase 1 writes engine-local canonical tables (JSONL + Parquet) under `DYAR_ARTIFACT_ROOT/etl/v1/`. Observed numbers use `present | zero | missing | unknown | na`. Catalog keys include family, spec, and unit. Project-wide quantities stay `project_scope` and are never copied onto rooms.
+
+**Why:** Interior finishing BOQs mix Arabic/English text, empty cells, explicit zeros, and leftover project quantities. Collapsing those into floats or spreading leftovers across rooms would fabricate training labels.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.

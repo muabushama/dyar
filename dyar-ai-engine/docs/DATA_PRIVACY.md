@@ -11,14 +11,14 @@ Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is the dataset so
 | `DYAR_DRIVE_FOLDER_ID` | Empty in `.env.example` |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Empty; path to a key that must never be committed |
 | `DYAR_DATA_ROOT` | Raw / processed working tree |
-| `DYAR_ARTIFACT_ROOT` | Models, SQLite indexes, evaluation dumps |
+| `DYAR_ARTIFACT_ROOT` | Models, SQLite indexes, ETL tables, evaluation dumps |
 
 `.env.example` contains **empty** values only.
 
 ## Must not enter git or Cursor index
 
 - Raw Drive copies, customer drawings, BOQs, photos, contracts
-- Confidential processed extracts
+- Confidential processed extracts (including `etl/v1` JSONL/Parquet)
 - Service-account JSON, `.env`, keys
 - Trained models (`*.cbm`, `*.joblib`, `*.pkl`, `*.pt`, `*.onnx`)
 - SQLite DBs and run artifacts

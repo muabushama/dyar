@@ -85,6 +85,7 @@ def _write_complete(
         merged=merged,
     )
     _write_boq(folder / "original-boq.xlsx")
+    _write_room_schedule(folder / "room-schedule.xlsx")
 
 
 def _write_pdf(path: Path, title: str) -> None:
@@ -145,10 +146,42 @@ def _write_boq(path: Path) -> None:
     sheet = book.active
     assert sheet is not None
     sheet.title = "BOQ"
-    sheet["A1"] = "Description"
-    sheet["B1"] = "Qty"
-    sheet["C1"] = "Unit"
-    sheet["A2"] = f"{MARKER} wall paint"
-    sheet["B2"] = 20
-    sheet["C2"] = "m2"
+    headers = ["Description", "Qty", "Unit", "Room"]
+    for col, header in enumerate(headers, start=1):
+        sheet.cell(1, col, header)
+    rows = (
+        (f"{MARKER} ceramic floor tile 60x60", 20, "m2", "Living"),
+        (f"{MARKER} سيراميك أرضيات 30x30", 8, "م2", "Kitchen"),
+        (f"{MARKER} porcelain tile 60x60", 12, "m2", "Bath"),
+        (f"{MARKER} wall paint", "", "m2", "Living"),
+        (f"{MARKER} gypsum ceiling", 0, "m2", "Living"),
+        (f"{MARKER} skirting", "N/A", "lm", "Living"),
+        (f"{MARKER} waterproofing", "unknown", "m2", "Bath"),
+        (f"{MARKER} ceramic floor tile 60x60 project-wide leftover", 5, "m2", ""),
+    )
+    for index, (desc, qty, unit, room) in enumerate(rows, start=2):
+        sheet.cell(index, 1, desc)
+        sheet.cell(index, 2, qty)
+        sheet.cell(index, 3, unit)
+        sheet.cell(index, 4, room)
+    book.save(path)
+
+
+def _write_room_schedule(path: Path) -> None:
+    book = Workbook()
+    rooms = book.active
+    assert rooms is not None
+    rooms.title = "Rooms"
+    for col, header in enumerate(
+        ("Room", "Length", "Width", "Height", "Unit", "Finish"), start=1
+    ):
+        rooms.cell(1, col, header)
+    rooms.append(("Living", 5, 4, 3, "m", f"{MARKER} ceramic 60x60"))
+    rooms.append(("Kitchen", 3, 3, 3, "m", f"{MARKER} سيراميك 30x30"))
+    rooms.append(("Bath", 2, 2, 3, "m", f"{MARKER} porcelain 60x60"))
+    openings = book.create_sheet("Openings")
+    for col, header in enumerate(("Room", "Kind", "Width", "Height", "Unit"), start=1):
+        openings.cell(1, col, header)
+    openings.append(("Living", "door", 1, "2.1", "m"))
+    openings.append(("Living", "window", "1.2", "1.4", "m"))
     book.save(path)
