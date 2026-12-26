@@ -106,23 +106,26 @@ function registerArabicFonts(doc: PdfDoc): void {
   doc.font(BODY);
 }
 
-function drawHouseMark(doc: PdfDoc, x: number, y: number, size: number): void {
-  doc.save();
-  doc.rect(x, y, size, size).fill(PRIMARY);
-  const s = size;
-  doc
-    .moveTo(x + s * 0.18, y + s * 0.55)
-    .lineTo(x + s * 0.5, y + s * 0.18)
-    .lineTo(x + s * 0.82, y + s * 0.55)
-    .lineTo(x + s * 0.82, y + s * 0.82)
-    .lineTo(x + s * 0.58, y + s * 0.82)
-    .lineTo(x + s * 0.58, y + s * 0.58)
-    .lineTo(x + s * 0.42, y + s * 0.58)
-    .lineTo(x + s * 0.42, y + s * 0.82)
-    .lineTo(x + s * 0.18, y + s * 0.82)
-    .closePath()
-    .fill('#FFFFFF');
-  doc.restore();
+function resolveLogoFile(): string {
+  const cwd = process.cwd();
+  const candidates = [
+    `${cwd}/server/assets/branding/dyar-logo.png`,
+    `${cwd}/assets/branding/dyar-logo.png`,
+    `${cwd}/public/dyar-logo.png`,
+    `server/assets/branding/dyar-logo.png`,
+    `public/dyar-logo.png`,
+  ];
+  const found = candidates.find((file) => existsSync(file));
+  if (!found) {
+    throw new Error('Official DYAR logo is required: server/assets/branding/dyar-logo.png');
+  }
+  return found;
+}
+
+const LOGO_FILE = resolveLogoFile();
+
+function drawBrandLogo(doc: PdfDoc, x: number, y: number, width: number, height: number): void {
+  doc.image(LOGO_FILE, x, y, { fit: [width, height], align: 'center', valign: 'center' });
 }
 
 function measureText(doc: PdfDoc, logical: string): number {
@@ -235,15 +238,17 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   };
 
   const drawLetterhead = (y: number, compact: boolean) => {
-    const mark = compact ? 28 : 36;
-    drawHouseMark(doc, pageRight - mark, y, mark);
-    fillRtl(legalAr, pageLeft, y + 4, { width: contentWidth - mark - 12, font: HEADING, size: compact ? 12 : 14 });
-    if (!compact) ltr(legalEn, pageLeft, y + 24, { width: 200, size: 10, color: MUTED });
-    if (address) fillRtl(address, pageLeft, y + (compact ? 22 : 40), { width: contentWidth - mark - 12, size: 10, color: MUTED });
+    const logoW = compact ? 64 : 78;
+    const logoH = compact ? 60 : 74;
+    drawBrandLogo(doc, pageRight - logoW, y, logoW, logoH);
+    fillRtl(legalAr, pageLeft, y + 8, { width: contentWidth - logoW - 12, font: HEADING, size: compact ? 12 : 14 });
+    if (!compact) ltr(legalEn, pageLeft, y + 28, { width: 200, size: 10, color: MUTED });
+    if (address) fillRtl(address, pageLeft, y + (compact ? 26 : 44), { width: contentWidth - logoW - 12, size: 10, color: MUTED });
+    const ruleY = y + logoH + 8;
     doc.save();
-    doc.moveTo(pageLeft, y + (compact ? 40 : 58)).lineTo(pageRight, y + (compact ? 40 : 58)).lineWidth(2).stroke(PRIMARY);
+    doc.moveTo(pageLeft, ruleY).lineTo(pageRight, ruleY).lineWidth(2).stroke(PRIMARY);
     doc.restore();
-    return y + (compact ? 50 : 68);
+    return ruleY + 10;
   };
 
   const status = String(quote.status || '');

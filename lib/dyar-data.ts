@@ -1,6 +1,6 @@
 import { DyarErpState, ModuleId, RoleId } from './dyar-types';
 
-export const DYAR_LOGO_URL = '/dyar-logo.jpg';
+export const DYAR_LOGO_URL = '/dyar-logo.png';
 
 export interface RoleOption {
   id: RoleId;
