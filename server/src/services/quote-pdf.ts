@@ -238,8 +238,8 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   };
 
   const drawLetterhead = (y: number, compact: boolean) => {
-    const logoW = compact ? 64 : 78;
-    const logoH = compact ? 60 : 74;
+    const logoW = compact ? 118 : 148;
+    const logoH = compact ? 66 : 84;
     drawBrandLogo(doc, pageRight - logoW, y, logoW, logoH);
     fillRtl(legalAr, pageLeft, y + 8, { width: contentWidth - logoW - 12, font: HEADING, size: compact ? 12 : 14 });
     if (!compact) ltr(legalEn, pageLeft, y + 28, { width: 200, size: 10, color: MUTED });
