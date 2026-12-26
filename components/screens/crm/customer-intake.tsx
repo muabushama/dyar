@@ -215,6 +215,11 @@ export function CustomerIntakeDrawer({
 
   const sources = lookupCombobox(lookups, 'acquisition_source', lang);
   const types = lookupCombobox(lookups, 'customer_classification', lang);
+  // #region agent log
+  if (typeof window !== 'undefined') {
+    fetch('http://127.0.0.1:7650/ingest/4bc0c5b5-5232-48c5-98ce-575ac6ab2212',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'22622b'},body:JSON.stringify({sessionId:'22622b',hypothesisId:'A',location:'components/screens/crm/customer-intake.tsx:lookups',message:'intake combobox options',data:{lookupCount:lookups.length,typeCount:types.length,sourceCount:sources.length,typeSample:types.slice(0,5)},timestamp:Date.now(),runId:'e2e'})}).catch(()=>{});
+  }
+  // #endregion
   const unitTypes = lookupCombobox(lookups, 'unit_type', lang);
   const finishing = lookupCombobox(lookups, 'finishing_condition', lang);
 

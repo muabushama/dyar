@@ -50,14 +50,35 @@ export interface CustomerRow {
 
 const CUSTOMER_SORT = ['created_at', 'code', 'full_name', 'status'];
 
+const CODE_TABLES: Record<string, string> = {
+  customers: 'customers',
+  campaigns: 'campaigns',
+  units: 'units',
+  site_surveys: 'site_surveys',
+  boq_documents: 'boq_versions',
+  pricing_requests: 'pricing_requests',
+  customer_quotes: 'customer_quotes',
+  contracts: 'contracts',
+  contract_addenda: 'contract_addenda',
+};
+
 export async function nextCode(client: Client, entity: string): Promise<string> {
-  const result = await client.query<{ next_display_code: string }>(
-    'select public.next_display_code($1) as next_display_code',
-    [entity]
-  );
-  const code = result.rows[0]?.next_display_code;
-  if (!code) throw badRequest(`Failed to generate code for ${entity}`);
-  return code;
+  const table = CODE_TABLES[entity];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const result = await client.query<{ next_display_code: string }>(
+      'select public.next_display_code($1) as next_display_code',
+      [entity]
+    );
+    const code = result.rows[0]?.next_display_code;
+    if (!code) throw badRequest(`Failed to generate code for ${entity}`);
+    if (!table) return code;
+    const taken = await client.query(`select 1 from public.${table} where code = $1 limit 1`, [code]);
+    if (!taken.rowCount) return code;
+    // #region agent log
+    fetch('http://127.0.0.1:7650/ingest/4bc0c5b5-5232-48c5-98ce-575ac6ab2212',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'22622b'},body:JSON.stringify({sessionId:'22622b',hypothesisId:'B',location:'server/src/services/crm.ts:nextCode',message:'display code collision skipped',data:{entity,code,attempt},timestamp:Date.now(),runId:'e2e'})}).catch(()=>{});
+    // #endregion
+  }
+  throw badRequest(`Failed to generate unique code for ${entity}`);
 }
 
 export async function lockPhones(client: Client, normalized: string[]): Promise<void> {
@@ -96,7 +117,7 @@ export async function listLookups(
      from public.crm_lookup_values where ${where} order by category, sort_order, code`,
     params
   );
-  return rows.rows.map((row) => ({
+  const items = rows.rows.map((row) => ({
     id: row.id,
     category: row.category,
     code: row.code,
@@ -105,6 +126,10 @@ export async function listLookups(
     isActive: row.is_active,
     sortOrder: row.sort_order,
   }));
+  // #region agent log
+  fetch('http://127.0.0.1:7650/ingest/4bc0c5b5-5232-48c5-98ce-575ac6ab2212',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'22622b'},body:JSON.stringify({sessionId:'22622b',hypothesisId:'A',location:'server/src/services/crm.ts:listLookups',message:'crm lookups listed',data:{count:items.length,hasClassification:items.some((row)=>row.category==='customer_classification'),categories:[...new Set(items.map((row)=>row.category))]},timestamp:Date.now(),runId:'e2e'})}).catch(()=>{});
+  // #endregion
+  return items;
 }
 
 export async function upsertLookup(

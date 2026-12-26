@@ -126,10 +126,24 @@ export function lookupOptions(lookups: CrmLookup[], category: string, lang: Lang
 }
 
 export function lookupCombobox(lookups: CrmLookup[], category: string, lang: Lang): ComboboxOption[] {
-  return lookupOptions(lookups, category, lang);
+  const fromApi = lookupOptions(lookups, category, lang);
+  const fallback = LOOKUP_FALLBACKS[category];
+  if (!fallback) return fromApi;
+  const seen = new Set(fromApi.map((item) => item.value));
+  const extra = Object.entries(fallback)
+    .filter(([code]) => !seen.has(code))
+    .map(([code, names]) => ({
+      value: code,
+      label: lang === 'ar' ? names.ar : names.en,
+    }));
+  return extra.length ? [...fromApi, ...extra] : fromApi;
 }
 
 const LOOKUP_FALLBACKS: Record<string, Record<string, { ar: string; en: string }>> = {
+  customer_classification: {
+    individual: { ar: 'فرد', en: 'Individual' },
+    company: { ar: 'شركة', en: 'Company' },
+  },
   acquisition_source: {
     campaign: { ar: 'حملة إعلانية', en: 'Advertising campaign' },
     organic: { ar: 'عضوي', en: 'Organic' },
@@ -148,6 +162,7 @@ const LOOKUP_FALLBACKS: Record<string, Record<string, { ar: string; en: string }
   finishing_condition: {
     super_lux: { ar: 'سوبر لوكس', en: 'Super lux' },
     core: { ar: 'طوب أحمر', en: 'Core / red brick' },
+    plaster: { ar: 'على المحارة', en: 'Plastered' },
     full_finish: { ar: 'تشطيب كامل', en: 'Fully finished' },
     semi_finished: { ar: 'نصف تشطيب', en: 'Semi-finished' },
   },
