@@ -159,6 +159,37 @@
   }
 }
 
+.quotes-kpis-2 {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+  .quotes-kpis-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.quotes-kpis article {
+  min-width: 0;
+}
+
+.quotes-amount {
+  white-space: nowrap;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+
+.quotes-sheet th.quotes-num,
+.quotes-sheet td.quotes-num {
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.quotes-sheet tr.quotes-line-invalid td {
+  background: color-mix(in srgb, var(--dyar-danger, #b42318) 8%, transparent);
+}
+
 .quotes-cards {
   display: none;
 }
@@ -508,10 +539,11 @@
   unicode-bidi: isolate;
   text-align: start;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .quotes-addendum-sheet {
-  min-width: 880px;
+  min-width: 1180px;
 }
 
 .quotes-sheet td.quotes-sheet-desc input {

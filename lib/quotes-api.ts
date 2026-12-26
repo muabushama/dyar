@@ -133,7 +133,7 @@ export function confirmContract(id: string) {
 }
 
 export function quotesLookups(
-  kind: 'boqs' | 'staff' | 'contracts' | 'pricing_versions' | 'quotations',
+  kind: 'boqs' | 'staff' | 'contracts' | 'pricing_versions' | 'quotations' | 'uoms',
   q = '',
   init: DyarRequestInit = {}
 ) {
@@ -174,8 +174,15 @@ export function createAddendum(body: Record<string, unknown>) {
   return dyarRequest('/api/quotes/addenda', { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function saveAddendumLines(id: string, lines: unknown[]) {
-  return dyarRequest(`/api/quotes/addenda/${encodeURIComponent(id)}/lines`, { method: 'POST', body: JSON.stringify({ lines }) });
+export function saveAddendumLines(
+  id: string,
+  lines: unknown[],
+  meta: { scheduleImpactDays?: string; paymentScheduleImpact?: string } = {}
+) {
+  return dyarRequest(`/api/quotes/addenda/${encodeURIComponent(id)}/lines`, {
+    method: 'POST',
+    body: JSON.stringify({ lines, ...meta }),
+  });
 }
 
 export function approveAddendum(id: string) {

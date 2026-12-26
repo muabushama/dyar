@@ -212,11 +212,18 @@ quotesRouter.post(
             quantity: z.string(),
             unitPrice: z.string(),
             costUnitPrice: z.string().optional(),
+            kind: z.enum(['add', 'deduct', 'qty_adjust', 'replace']).optional(),
+            uomId: z.string().uuid().nullable().optional(),
+            sourceLineId: z.string().uuid().nullable().optional(),
+            sourceQuoteLineId: z.string().uuid().nullable().optional(),
+            sourceBoqLineId: z.string().uuid().nullable().optional(),
           })
         ),
+        scheduleImpactDays: z.string().optional(),
+        paymentScheduleImpact: z.string().optional(),
       })
       .parse(req.body);
-    res.json(await quotes.saveAddendumLines(String(req.params.id), body.lines));
+    res.json(await quotes.saveAddendumLines(String(req.params.id), body));
   })
 );
 quotesRouter.post('/addenda/:id/approve', asyncRoute(async (req, res) => { res.json(await quotes.approveAddendum(String(req.params.id))); }));

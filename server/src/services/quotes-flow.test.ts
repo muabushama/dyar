@@ -31,6 +31,7 @@ import {
   createPricingRequest,
   createPricingVersion,
   createQuotation,
+  getAddendum,
   getContract,
   getQuotation,
   recordQuoteDecision,
@@ -244,8 +245,26 @@ async function main() {
     assert.equal(err.status, 409);
     return true;
   });
+  const emptyAddendum = await createAddendum({ contractId: contract.id, reason: 'empty' }, me);
+  await assert.rejects(() => approveAddendum(emptyAddendum.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
   const addendum = await createAddendum({ contractId: contract.id, reason: 'extra' }, me);
-  await saveAddendumLines(addendum.id, [{ description: 'extra line', quantity: '1', unitPrice: '50' }], me);
+  await saveAddendumLines(
+    addendum.id,
+    {
+      lines: [{ description: 'extra line', quantity: '1', unitPrice: '50', kind: 'add' }],
+      scheduleImpactDays: '3',
+      paymentScheduleImpact: 'Shift remaining stages after acceptance',
+    },
+    me
+  );
+  const draftAddendum = await getAddendum(addendum.id, me);
+  assert.equal(moneyFromInput(String(draftAddendum.effective_amount)), moneyFromInput(String(draftAddendum.original_amount)));
+  assert.equal(moneyFromInput(String(draftAddendum.pending_impact)), '50');
+  assert.equal(String(draftAddendum.schedule_impact_days), '3');
   await approveAddendum(addendum.id, me);
   const beforeAccept = await getContract(contract.id, me);
   assert.equal(
@@ -283,8 +302,8 @@ async function main() {
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].material_cost, undefined);
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].selling_unit_price, undefined);
 
-  await query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
-  await query(`delete from public.contract_addenda where id = $1::uuid`, [addendum.id]);
+  await query(`delete from public.contract_lines where contract_id = $1::uuid`, [contract.id]);
+  await query(`delete from public.contract_addenda where contract_id = $1::uuid`, [contract.id]);
   await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
   await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);

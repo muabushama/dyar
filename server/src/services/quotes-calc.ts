@@ -55,3 +55,49 @@ export function computePricingLine(input: CostInputs): LineTotals {
 export function sumMoney(values: Money[]): Money {
   return values.reduce((acc, value) => moneyAdd(acc, value), '0');
 }
+
+export type AddendumKind = 'add' | 'deduct' | 'qty_adjust' | 'replace';
+
+export function computeAddendumImpact(input: {
+  kind: AddendumKind;
+  quantity: string;
+  unitPrice: string;
+  costUnitPrice?: string;
+  sourceQuantity?: string;
+  sourceUnitPrice?: string;
+  sourceCostUnitPrice?: string;
+}): { quantity: string; lineSell: Money; lineCost: Money; estimatedProfit: Money } {
+  const kind = input.kind;
+  const unitPrice = moneyFromInput(input.unitPrice || '0');
+  const unitCost = moneyFromInput(input.costUnitPrice || '0');
+  const qty = moneyFromInput(input.quantity || '0');
+  let signedQty = qty;
+  let lineSell: Money;
+  let lineCost: Money;
+  if (kind === 'deduct') {
+    signedQty = qty.startsWith('-') ? qty : moneyMul(qty, '-1');
+    lineSell = moneyMul(signedQty, unitPrice);
+    lineCost = moneyMul(signedQty, unitCost);
+  } else if (kind === 'qty_adjust') {
+    signedQty = qty;
+    lineSell = moneyMul(signedQty, unitPrice);
+    lineCost = moneyMul(signedQty, unitCost);
+  } else if (kind === 'replace') {
+    const oldSell = moneyMul(moneyFromInput(input.sourceQuantity || '0'), moneyFromInput(input.sourceUnitPrice || '0'));
+    const oldCost = moneyMul(moneyFromInput(input.sourceQuantity || '0'), moneyFromInput(input.sourceCostUnitPrice || '0'));
+    const nextSell = moneyMul(qty, unitPrice);
+    const nextCost = moneyMul(qty, unitCost);
+    lineSell = moneySub(nextSell, oldSell);
+    lineCost = moneySub(nextCost, oldCost);
+    signedQty = qty;
+  } else {
+    lineSell = moneyMul(qty, unitPrice);
+    lineCost = moneyMul(qty, unitCost);
+  }
+  return {
+    quantity: signedQty,
+    lineSell,
+    lineCost,
+    estimatedProfit: moneySub(lineSell, lineCost),
+  };
+}

@@ -1,47 +1,43 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Button, StatusBadge } from '@/components/ui';
+import { Button, StatusBadge, TextAreaField } from '@/components/ui';
 import type { Lang } from '@/lib/dyar-types';
 import { moneyAdd, moneyFromInput, type Money } from '@/lib/money';
-import { computePricingLine, sumMoney } from '@/lib/quotes-calc';
+import { computeAddendumImpact, sumMoney, type AddendumKind } from '@/lib/quotes-calc';
 import { acceptAddendum, approveAddendum, saveAddendumLines } from '@/lib/quotes-api';
 import { QuotesWorkflow, STATUS_LABELS, egpDisplay, qtyDisplay, quotesDate, statusLabel, tFor } from './quotes-ui';
 
 type AddendumLine = {
-  kind: string;
+  kind: AddendumKind;
   description: string;
   quantity: string;
   unitPrice: string;
   costUnitPrice: string;
-  lineSell: string;
+  uomId: string;
+  sourceId: string;
 };
 
-function emptyLine(kind = 'add'): AddendumLine {
-  return { kind, description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', lineSell: '' };
+type SourceItem = {
+  id: string;
+  origin: string;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  cost_unit_price?: string;
+  uom_id?: string;
+  uom_code?: string;
+};
+
+const KINDS: AddendumKind[] = ['add', 'deduct', 'qty_adjust', 'replace'];
+
+function emptyLine(kind: AddendumKind = 'add'): AddendumLine {
+  return { kind, description: '', quantity: '1', unitPrice: '0', costUnitPrice: '0', uomId: '', sourceId: '' };
 }
 
-function signedQuantity(line: AddendumLine): string {
-  const quantity = String(line.quantity || '0');
-  if (line.kind === 'remove' && !quantity.startsWith('-')) return `-${quantity}`;
-  return quantity;
-}
-
-function liveLineTotals(line: AddendumLine): { lineSell: Money; lineCost: Money } {
-  try {
-    const totals = computePricingLine({
-      quantity: signedQuantity(line),
-      materialCost: line.costUnitPrice || '0',
-      laborCost: '0',
-      otherCost: '0',
-      sellingUnitPrice: line.unitPrice || '0',
-      discountAmount: '0',
-      taxAmount: '0',
-    });
-    return { lineSell: totals.lineSell, lineCost: totals.lineCost };
-  } catch {
-    return { lineSell: '0', lineCost: '0' };
-  }
+function asKind(value: unknown): AddendumKind {
+  const kind = String(value || 'add');
+  return KINDS.includes(kind as AddendumKind) ? (kind as AddendumKind) : Number(value) < 0 ? 'deduct' : 'add';
 }
 
 function asMoney(value: unknown): Money {
@@ -50,6 +46,28 @@ function asMoney(value: unknown): Money {
   } catch {
     return '0';
   }
+}
+
+function liveImpact(line: AddendumLine, source: SourceItem | undefined) {
+  try {
+    return computeAddendumImpact({
+      kind: line.kind,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice || '0',
+      costUnitPrice: line.costUnitPrice || '0',
+      sourceQuantity: source?.quantity,
+      sourceUnitPrice: source?.unit_price,
+      sourceCostUnitPrice: source?.cost_unit_price,
+    });
+  } catch {
+    return { quantity: '0', lineSell: '0' as Money, lineCost: '0' as Money, estimatedProfit: '0' as Money };
+  }
+}
+
+function lineInvalid(line: AddendumLine) {
+  if (!line.description.trim() || !String(line.quantity).trim()) return true;
+  if (line.kind !== 'add' && !line.sourceId) return true;
+  return false;
 }
 
 export function AddendumDetail({
@@ -70,46 +88,98 @@ export function AddendumDetail({
   const t = tFor(lang);
   const status = String(row.status || '');
   const flags = (row.financial || {}) as Record<string, boolean>;
+  const sourceItems = ((row.source_items as SourceItem[]) || []).map((item) => ({
+    ...item,
+    id: String(item.id),
+    origin: String(item.origin || 'contract'),
+    description: String(item.description || ''),
+    quantity: String(item.quantity || '0'),
+    unit_price: String(item.unit_price || '0'),
+    cost_unit_price: String(item.cost_unit_price || '0'),
+    uom_id: String(item.uom_id || ''),
+    uom_code: String(item.uom_code || ''),
+  }));
+  const uoms = ((row.uoms as Array<{ id: string; code: string; name: string }>) || []).map((uom) => ({
+    id: String(uom.id),
+    code: String(uom.code || ''),
+    name: String(uom.name || ''),
+  }));
   const existing = ((row.lines as Array<Record<string, string>>) || []).map((line) => ({
-    kind: Number(line.quantity) < 0 ? 'remove' : 'add',
+    kind: asKind(line.adjustment_kind || line.quantity),
     description: String(line.description || ''),
-    quantity: String(Math.abs(Number(line.quantity || '0')) || line.quantity || ''),
+    quantity: String(line.quantity || ''),
     unitPrice: String(line.unit_price || ''),
     costUnitPrice: String(line.cost_unit_price || ''),
-    lineSell: String(line.line_sell || ''),
+    uomId: String(line.uom_id || ''),
+    sourceId: String(line.source_line_id || line.source_quote_line_id || ''),
   }));
   const [lines, setLines] = useState(existing.length ? existing : [emptyLine()]);
+  const [scheduleDays, setScheduleDays] = useState(String(row.schedule_impact_days ?? '0'));
+  const [paymentImpact, setPaymentImpact] = useState(String(row.payment_schedule_impact || ''));
+  const [dirty, setDirty] = useState(false);
   const draft = status === 'draft';
+  const showCost = Boolean(flags.costs || flags.costsUpdate);
+  const showProfit = Boolean(flags.profits);
 
-  const updateLine = (index: number, patch: Partial<AddendumLine>) => {
-    const next = lines.map((line, i) => (i === index ? { ...line, ...patch } : line));
-    setLines(next);
+  const markDirty = () => {
+    setDirty(true);
     onDirty(true);
   };
 
+  const updateLine = (index: number, patch: Partial<AddendumLine>) => {
+    setLines(lines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    markDirty();
+  };
+
+  const applySource = (index: number, sourceId: string) => {
+    const source = sourceItems.find((item) => item.id === sourceId);
+    const line = lines[index];
+    if (!source) {
+      updateLine(index, { sourceId });
+      return;
+    }
+    updateLine(index, {
+      sourceId,
+      description: line.description || source.description,
+      unitPrice: source.unit_price || line.unitPrice,
+      costUnitPrice: source.cost_unit_price || line.costUnitPrice,
+      uomId: source.uom_id || line.uomId,
+      quantity: line.kind === 'replace' ? source.quantity : line.quantity,
+    });
+  };
+
   const live = useMemo(() => {
-    const totals = lines.map(liveLineTotals);
+    const totals = lines.map((line) => liveImpact(line, sourceItems.find((item) => item.id === line.sourceId)));
     const sells = totals.map((item) => item.lineSell);
     const costs = totals.map((item) => item.lineCost);
-    const additions = sumMoney(sells.filter((value) => !value.startsWith('-')));
-    const deductions = sumMoney(sells.filter((value) => value.startsWith('-')));
-    const net = sumMoney(sells);
+    const pending = sumMoney(sells);
     const internal = sumMoney(costs);
-    const before = asMoney(row.contract_amount_before);
-    let revised: Money = before;
+    const original = asMoney(row.original_amount || row.contract_amount_before);
+    const effective = asMoney(row.effective_amount || row.contract_amount_before);
+    let projected: Money = effective;
     try {
-      revised = moneyAdd(before, net);
+      projected = moneyAdd(effective, pending);
     } catch {
-      revised = before;
+      projected = effective;
     }
-    return { additions, deductions, net, internal, before, revised };
-  }, [lines, row.contract_amount_before]);
+    return { pending, internal, original, effective, projected, profit: sumMoney(totals.map((item) => item.estimatedProfit)) };
+  }, [lines, row.contract_amount_before, row.effective_amount, row.original_amount, sourceItems]);
 
-  const additions = draft ? live.additions : asMoney(row.additions || row.selling_amount);
-  const deductions = draft ? live.deductions : asMoney(row.deductions || '0');
-  const net = draft ? live.net : asMoney(row.net_change || row.selling_amount);
-  const revised = draft ? live.revised : asMoney(row.revised_amount || row.contract_amount_before);
-  const showCost = Boolean(flags.costs || flags.costsUpdate);
+  const pending = draft ? live.pending : asMoney(row.pending_impact || row.selling_amount);
+  const projected = draft ? live.projected : asMoney(row.projected_amount);
+  const original = live.original;
+  const effective = live.effective;
+  const invalid = lines.some(lineInvalid) || lines.every((line) => !line.description.trim());
+  const canApprove = can('contracts.approve') && (status === 'draft' || status === 'pending_approval');
+  const approveBlocked = busy || dirty || invalid || existing.length === 0;
+
+  const kindLabel = (kind: AddendumKind) =>
+    ({
+      add: t('إضافة', 'Addition'),
+      deduct: t('تخفيض', 'Deduction'),
+      qty_adjust: t('تعديل كمية', 'Quantity adjustment'),
+      replace: t('استبدال', 'Replacement'),
+    })[kind];
 
   return (
     <div className="flex flex-col gap-6">
@@ -118,10 +188,10 @@ export function AddendumDetail({
         currentId="planning"
         nextAction={
           status === 'draft'
-            ? t('إدخال بنود الإضافة أو التخفيض ثم الاعتماد', 'Enter added or reduced items then approve')
+            ? t('حفظ البنود ثم اعتماد الإدارة ثم قبول العميل', 'Save lines, then management approval, then customer acceptance')
             : status === 'approved'
               ? t('تسجيل قبول العميل — دون تعديل العقد الأصلي', 'Record customer acceptance — do not overwrite the original contract')
-              : t('القيمة التعاقدية المعدلة تظهر بعد قبول العميل', 'The revised contractual value appears after customer acceptance')
+              : t('القيمة النافذة تتغير فقط بعد قبول العميل', 'The effective amount changes only after customer acceptance')
         }
       />
       <section className="flex flex-col gap-4 rounded-md border border-outline-variant bg-surface p-6">
@@ -133,8 +203,20 @@ export function AddendumDetail({
             <StatusBadge tone={STATUS_LABELS[status]?.tone || 'neutral'}>{statusLabel(status, lang)}</StatusBadge>
           </div>
           <div className="flex flex-wrap gap-2">
-            {can('contracts.approve') && (status === 'draft' || status === 'pending_approval') ? (
-              <Button disabled={busy} onClick={() => onBusy(() => approveAddendum(String(row.id)), t('تم اعتماد الملحق', 'Addendum approved'))}>
+            {canApprove ? (
+              <Button
+                disabled={approveBlocked}
+                title={
+                  dirty
+                    ? t('احفظ البنود قبل الاعتماد', 'Save lines before approval')
+                    : invalid
+                      ? t('أكمل البنود الصحيحة قبل الاعتماد', 'Fix invalid lines before approval')
+                      : existing.length === 0
+                        ? t('لا يمكن الاعتماد بدون بنود محفوظة', 'Cannot approve without saved lines')
+                        : undefined
+                }
+                onClick={() => onBusy(() => approveAddendum(String(row.id)), t('تم اعتماد الملحق', 'Addendum approved'))}
+              >
                 {t('اعتماد الملحق', 'Approve addendum')}
               </Button>
             ) : null}
@@ -163,21 +245,21 @@ export function AddendumDetail({
             <dd>{String(row.customer_name || '—')}</dd>
           </div>
           <div>
-            <dt>{t('قيمة العقد قبل التعديل', 'Contract value before')}</dt>
-            <dd className="font-mono" dir="ltr">
-              {egpDisplay(row.contract_amount_before, lang, { hidden: !flags.selling })}
+            <dt>{t('قيمة العقد الأصلية', 'Original contract value')}</dt>
+            <dd className="font-mono quotes-amount" dir="ltr">
+              {egpDisplay(original, lang, { hidden: !flags.selling })}
             </dd>
           </div>
           <div>
-            <dt>{t('صافي أثر الملحق', 'Net impact')}</dt>
-            <dd className="font-mono" dir="ltr">
-              {egpDisplay(net, lang, { hidden: !flags.selling })}
+            <dt>{t('القيمة النافذة الحالية', 'Current effective value')}</dt>
+            <dd className="font-mono quotes-amount" dir="ltr">
+              {egpDisplay(effective, lang, { hidden: !flags.selling })}
             </dd>
           </div>
           <div>
-            <dt>{t('أثر الجدول (أيام)', 'Schedule impact (days)')}</dt>
-            <dd className="font-mono" dir="ltr">
-              {String(row.schedule_impact_days || '—')}
+            <dt>{t('أثر الملحق المعلّق', 'Pending addendum impact')}</dt>
+            <dd className="font-mono quotes-amount" dir="ltr">
+              {egpDisplay(pending, lang, { hidden: !flags.selling })}
             </dd>
           </div>
         </dl>
@@ -185,50 +267,102 @@ export function AddendumDetail({
           <span>{t('سبب الملحق', 'Reason')}</span>
           <p className="whitespace-pre-wrap font-body text-body-sm">{String(row.reason || row.customer_request_text || '—')}</p>
         </div>
+        {draft && can('contracts.manage') ? (
+          <div className="quotes-form-grid">
+            <label className="flex flex-col gap-1">
+              <span className="font-caption text-caption">{t('أثر الجدول (أيام)', 'Schedule impact (days)')}</span>
+              <input
+                className="quotes-sheet-select"
+                dir="ltr"
+                value={scheduleDays}
+                onChange={(event) => {
+                  setScheduleDays(event.target.value);
+                  markDirty();
+                }}
+              />
+            </label>
+            <div className="md:col-span-2">
+              <TextAreaField
+                label={t('أثر جدول الدفعات', 'Payment schedule impact')}
+                rows={3}
+                value={paymentImpact}
+                onChange={(event) => {
+                  setPaymentImpact(event.target.value);
+                  markDirty();
+                }}
+              />
+            </div>
+          </div>
+        ) : (
+          <dl className="quotes-meta-stack">
+            <div>
+              <dt>{t('أثر الجدول (أيام)', 'Schedule impact (days)')}</dt>
+              <dd className="font-mono" dir="ltr">
+                {String(row.schedule_impact_days || '—')}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('أثر جدول الدفعات', 'Payment schedule impact')}</dt>
+              <dd className="whitespace-pre-wrap">{String(row.payment_schedule_impact || '—')}</dd>
+            </div>
+          </dl>
+        )}
         <p className="font-caption text-caption">
-          {t('لا تدخل القيمة في الإجمالي التعاقدي إلا بعد قبول العميل.', 'Contractual totals change only after customer acceptance.')}
+          {t('المسودات لا تغيّر القيمة التعاقدية النافذة. التطبيق بعد اعتماد الإدارة وقبول العميل فقط.', 'Drafts never change the effective contractual amount. Application requires management approval and customer acceptance.')}
         </p>
       </section>
 
-      {flags.selling || showCost ? (
-        <section className="quotes-kpis quotes-kpis-4">
+      {flags.selling || showCost || showProfit ? (
+        <>
           {flags.selling ? (
-            <>
+            <section className="quotes-kpis quotes-kpis-4">
               <article className="rounded-md border border-outline-variant bg-surface p-4">
-                <span className="font-caption text-caption">{t('قيمة العقد الأساسي', 'Base contract value')}</span>
-                <p className="font-mono text-headline-sm" dir="ltr">
-                  {egpDisplay(live.before, lang)}
+                <span className="font-caption text-caption">{t('قيمة العقد الأصلية', 'Original contract value')}</span>
+                <p className="quotes-amount font-mono text-headline-sm" dir="ltr">
+                  {egpDisplay(original, lang)}
                 </p>
               </article>
               <article className="rounded-md border border-outline-variant bg-surface p-4">
-                <span className="font-caption text-caption">{t('مجموع الإضافات', 'Additions')}</span>
-                <p className="font-mono text-headline-sm text-success" dir="ltr">
-                  {egpDisplay(additions, lang)}
+                <span className="font-caption text-caption">{t('القيمة النافذة الحالية', 'Current effective value')}</span>
+                <p className="quotes-amount font-mono text-headline-sm" dir="ltr">
+                  {egpDisplay(effective, lang)}
                 </p>
               </article>
               <article className="rounded-md border border-outline-variant bg-surface p-4">
-                <span className="font-caption text-caption">{t('مجموع التخفيضات', 'Deductions')}</span>
-                <p className="font-mono text-headline-sm text-danger" dir="ltr">
-                  {egpDisplay(deductions, lang)}
+                <span className="font-caption text-caption">{t('أثر الملحق المعلّق', 'Pending addendum impact')}</span>
+                <p className="quotes-amount font-mono text-headline-sm text-primary" dir="ltr">
+                  {egpDisplay(pending, lang)}
                 </p>
               </article>
               <article className="rounded-md border border-primary bg-primary-container/10 p-4">
-                <span className="font-caption text-caption">{t('قيمة العقد بعد الملحق', 'Contract value after addendum')}</span>
-                <p className="font-mono text-headline-sm text-primary" dir="ltr">
-                  {egpDisplay(revised, lang)}
+                <span className="font-caption text-caption">{t('القيمة المتوقعة بعد القبول', 'Projected revised value')}</span>
+                <p className="quotes-amount font-mono text-headline-sm text-primary" dir="ltr">
+                  {egpDisplay(projected, lang)}
                 </p>
               </article>
-            </>
+            </section>
           ) : null}
-          {showCost ? (
-            <article className="rounded-md border border-outline-variant bg-surface p-4">
-              <span className="font-caption text-caption">{t('التكلفة الداخلية للملحق', 'Addendum internal cost')}</span>
-              <p className="font-mono text-headline-sm" dir="ltr">
-                {egpDisplay(draft ? live.internal : asMoney(row.cost_amount), lang)}
-              </p>
-            </article>
+          {showCost || showProfit ? (
+            <section className="quotes-kpis quotes-kpis-2">
+              {showCost ? (
+                <article className="rounded-md border border-outline-variant bg-surface p-4">
+                  <span className="font-caption text-caption">{t('التكلفة الداخلية للملحق', 'Addendum internal cost')}</span>
+                  <p className="quotes-amount font-mono text-headline-sm" dir="ltr">
+                    {egpDisplay(draft ? live.internal : asMoney(row.cost_amount), lang)}
+                  </p>
+                </article>
+              ) : null}
+              {showProfit ? (
+                <article className="rounded-md border border-outline-variant bg-surface p-4">
+                  <span className="font-caption text-caption">{t('الربح التقديري للملحق', 'Estimated addendum profit')}</span>
+                  <p className="quotes-amount font-mono text-headline-sm" dir="ltr">
+                    {egpDisplay(draft ? live.profit : asMoney(row.estimated_profit), lang)}
+                  </p>
+                </article>
+              ) : null}
+            </section>
           ) : null}
-        </section>
+        </>
       ) : null}
 
       {draft && can('contracts.manage') ? (
@@ -236,28 +370,20 @@ export function AddendumDetail({
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant px-4 py-3">
             <h2 className="font-headline text-headline-sm">{t('محرر بنود الملحق', 'Addendum line editor')}</h2>
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => {
-                  setLines([...lines, emptyLine('add')]);
-                  onDirty(true);
-                }}
-              >
-                {t('+ بند إضافة', '+ Addition')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => {
-                  setLines([...lines, emptyLine('remove')]);
-                  onDirty(true);
-                }}
-              >
-                {t('+ بند تخفيض', '+ Deduction')}
-              </Button>
+              {KINDS.map((kind) => (
+                <Button
+                  key={kind}
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    setLines([...lines, emptyLine(kind)]);
+                    markDirty();
+                  }}
+                >
+                  + {kindLabel(kind)}
+                </Button>
+              ))}
             </div>
           </header>
           <div className="quotes-sheet-wrap px-0">
@@ -265,109 +391,164 @@ export function AddendumDetail({
               <thead>
                 <tr>
                   <th>{t('النوع', 'Type')}</th>
+                  <th>{t('البند الأصلي', 'Original item')}</th>
                   <th>{t('الوصف', 'Description')}</th>
-                  <th>{t('الكمية', 'Qty')}</th>
-                  {flags.sellingUpdate ? <th>{t('سعر الوحدة', 'Unit price')}</th> : null}
-                  {flags.costsUpdate ? <th>{t('تكلفة داخلية للوحدة', 'Internal unit cost')}</th> : null}
-                  {flags.selling ? <th>{t('إجمالي البيع', 'Selling total')}</th> : null}
-                  {showCost ? <th>{t('إجمالي التكلفة', 'Internal total')}</th> : null}
+                  <th>{t('وحدة القياس', 'UOM')}</th>
+                  <th className="quotes-num">{t('الكمية', 'Qty')}</th>
+                  {flags.sellingUpdate ? <th className="quotes-num">{t('سعر الوحدة', 'Unit price')}</th> : null}
+                  {flags.costsUpdate ? <th className="quotes-num">{t('تكلفة داخلية للوحدة', 'Internal unit cost')}</th> : null}
+                  {flags.selling ? <th className="quotes-num">{t('أثر البيع', 'Selling impact')}</th> : null}
+                  {showCost ? <th className="quotes-num">{t('أثر التكلفة', 'Cost impact')}</th> : null}
                   <th>{t('حذف', 'Remove')}</th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line, index) => (
-                  <tr key={index}>
-                    <td>
-                      <select
-                        className="quotes-sheet-select"
-                        aria-label={t('النوع', 'Type')}
-                        value={line.kind}
-                        onChange={(event) => updateLine(index, { kind: event.target.value })}
-                      >
-                        <option value="add">{t('إضافة', 'Addition')}</option>
-                        <option value="remove">{t('تخفيض / حذف', 'Reduction')}</option>
-                      </select>
-                    </td>
-                    <td className="quotes-sheet-desc">
-                      <input
-                        aria-label={t('الوصف', 'Description')}
-                        value={line.description}
-                        onChange={(event) => updateLine(index, { description: event.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        aria-label={t('الكمية', 'Qty')}
-                        value={line.quantity}
-                        onChange={(event) => updateLine(index, { quantity: event.target.value })}
-                      />
-                    </td>
-                    {flags.sellingUpdate ? (
+                {lines.map((line, index) => {
+                  const source = sourceItems.find((item) => item.id === line.sourceId);
+                  const impact = liveImpact(line, source);
+                  return (
+                    <tr key={index} className={lineInvalid(line) ? 'quotes-line-invalid' : undefined}>
                       <td>
+                        <select
+                          className="quotes-sheet-select"
+                          aria-label={t('النوع', 'Type')}
+                          value={line.kind}
+                          onChange={(event) => updateLine(index, { kind: event.target.value as AddendumKind })}
+                        >
+                          {KINDS.map((kind) => (
+                            <option key={kind} value={kind}>
+                              {kindLabel(kind)}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          className="quotes-sheet-select"
+                          aria-label={t('البند الأصلي', 'Original item')}
+                          value={line.sourceId}
+                          onChange={(event) => applySource(index, event.target.value)}
+                        >
+                          <option value="">{line.kind === 'add' ? t('بدون ربط', 'Unlinked') : t('اختر بنداً', 'Select item')}</option>
+                          {sourceItems.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.description} {item.uom_code ? `(${item.uom_code})` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="quotes-sheet-desc">
                         <input
-                          aria-label={t('سعر الوحدة', 'Unit price')}
-                          value={line.unitPrice}
-                          onChange={(event) => updateLine(index, { unitPrice: event.target.value })}
+                          aria-label={t('الوصف', 'Description')}
+                          value={line.description}
+                          onChange={(event) => updateLine(index, { description: event.target.value })}
                         />
                       </td>
-                    ) : null}
-                    {flags.costsUpdate ? (
                       <td>
+                        <select
+                          className="quotes-sheet-select"
+                          aria-label={t('وحدة القياس', 'UOM')}
+                          value={line.uomId}
+                          onChange={(event) => updateLine(index, { uomId: event.target.value })}
+                        >
+                          <option value="">{t('—', '—')}</option>
+                          {uoms.map((uom) => (
+                            <option key={uom.id} value={uom.id}>
+                              {uom.code}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="quotes-num">
                         <input
-                          aria-label={t('تكلفة داخلية', 'Internal cost')}
-                          value={line.costUnitPrice}
-                          onChange={(event) => updateLine(index, { costUnitPrice: event.target.value })}
+                          dir="ltr"
+                          aria-label={t('الكمية', 'Qty')}
+                          value={line.quantity}
+                          onChange={(event) => updateLine(index, { quantity: event.target.value })}
                         />
                       </td>
-                    ) : null}
-                    {flags.selling ? (
-                      <td className="font-mono font-bold" dir="ltr">
-                        {egpDisplay(liveLineTotals(line).lineSell, lang)}
+                      {flags.sellingUpdate ? (
+                        <td className="quotes-num">
+                          <input
+                            dir="ltr"
+                            aria-label={t('سعر الوحدة', 'Unit price')}
+                            value={line.unitPrice}
+                            onChange={(event) => updateLine(index, { unitPrice: event.target.value })}
+                          />
+                        </td>
+                      ) : null}
+                      {flags.costsUpdate ? (
+                        <td className="quotes-num">
+                          <input
+                            dir="ltr"
+                            aria-label={t('تكلفة داخلية', 'Internal cost')}
+                            value={line.costUnitPrice}
+                            onChange={(event) => updateLine(index, { costUnitPrice: event.target.value })}
+                          />
+                        </td>
+                      ) : null}
+                      {flags.selling ? (
+                        <td className="quotes-num quotes-amount font-mono font-bold" dir="ltr">
+                          {egpDisplay(impact.lineSell, lang)}
+                        </td>
+                      ) : null}
+                      {showCost ? (
+                        <td className="quotes-num quotes-amount font-mono font-bold" dir="ltr">
+                          {egpDisplay(impact.lineCost, lang)}
+                        </td>
+                      ) : null}
+                      <td className="quotes-sheet-actions">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          disabled={lines.length === 1}
+                          onClick={() => {
+                            const next = lines.filter((_, i) => i !== index);
+                            setLines(next.length ? next : [emptyLine()]);
+                            markDirty();
+                          }}
+                        >
+                          {t('حذف', 'Delete')}
+                        </Button>
                       </td>
-                    ) : null}
-                    {showCost ? (
-                      <td className="font-mono font-bold" dir="ltr">
-                        {egpDisplay(liveLineTotals(line).lineCost, lang)}
-                      </td>
-                    ) : null}
-                    <td className="quotes-sheet-actions">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        disabled={lines.length === 1}
-                        onClick={() => {
-                          const next = lines.filter((_, i) => i !== index);
-                          setLines(next.length ? next : [emptyLine()]);
-                          onDirty(true);
-                        }}
-                      >
-                        {t('حذف', 'Delete')}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="flex flex-col gap-3 px-4 pb-4">
             <p className="font-caption text-caption">
-              {t('تجاوز التكلفة الداخلية لا يُحوَّل تلقائياً إلى دين على العميل.', 'Internal cost overruns do not automatically become customer debt.')}
+              {t(
+                'للتخفيض وتعديل الكمية والاستبدال يجب ربط البند بأصل تعاقدي. تجاوز التكلفة الداخلية لا يُحوَّل تلقائياً إلى دين على العميل.',
+                'Deduction, quantity adjustment, and replacement require a linked original item. Internal cost overruns do not become customer debt.'
+              )}
             </p>
             <Button
-              disabled={busy}
+              disabled={busy || invalid}
               onClick={() =>
                 onBusy(
                   async () => {
                     await saveAddendumLines(
                       String(row.id),
-                      lines.map((line) => ({
-                        description: line.description,
-                        quantity: signedQuantity(line),
-                        unitPrice: line.unitPrice,
-                        costUnitPrice: line.costUnitPrice,
-                      }))
+                      lines.map((line) => {
+                        const source = sourceItems.find((item) => item.id === line.sourceId);
+                        const quoteSource = source?.origin === 'quote';
+                        return {
+                          description: line.description,
+                          quantity: line.quantity,
+                          unitPrice: line.unitPrice,
+                          costUnitPrice: line.costUnitPrice,
+                          kind: line.kind,
+                          uomId: line.uomId || null,
+                          sourceLineId: line.sourceId && !quoteSource ? line.sourceId : null,
+                          sourceQuoteLineId: line.sourceId && quoteSource ? line.sourceId : null,
+                        };
+                      }),
+                      { scheduleImpactDays: scheduleDays, paymentScheduleImpact: paymentImpact }
                     );
+                    setDirty(false);
                     onDirty(false);
                   },
                   t('حُفظت بنود الملحق', 'Addendum lines saved')
@@ -381,33 +562,37 @@ export function AddendumDetail({
       ) : (
         <article className="overflow-x-auto rounded-md border border-outline-variant bg-surface">
           <header className="border-b border-outline-variant px-4 py-3">
-            <h2 className="font-headline text-headline-sm">{t('ملخص التعديلات المعتمدة', 'Approved amendment summary')}</h2>
+            <h2 className="font-headline text-headline-sm">{t('ملخص التعديلات', 'Amendment summary')}</h2>
           </header>
-          <table className="quotes-sheet">
+          <table className="quotes-sheet quotes-addendum-sheet">
             <thead>
               <tr>
+                <th>{t('النوع', 'Type')}</th>
                 <th>{t('البند', 'Item')}</th>
-                <th>{t('الكمية', 'Qty')}</th>
-                {flags.selling ? <th>{t('القيمة', 'Amount')}</th> : null}
+                <th>{t('وحدة القياس', 'UOM')}</th>
+                <th className="quotes-num">{t('الكمية', 'Qty')}</th>
+                {flags.selling ? <th className="quotes-num">{t('الأثر', 'Impact')}</th> : null}
               </tr>
             </thead>
             <tbody>
               {existing.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-3 py-4">
+                  <td colSpan={5} className="px-3 py-4">
                     {t('لا بنود محفوظة', 'No saved lines')}
                   </td>
                 </tr>
               ) : (
                 existing.map((line, index) => (
                   <tr key={index}>
+                    <td>{kindLabel(line.kind)}</td>
                     <td className="whitespace-normal">{line.description}</td>
-                    <td className="font-mono" dir="ltr">
+                    <td>{uoms.find((uom) => uom.id === line.uomId)?.code || '—'}</td>
+                    <td className="quotes-num quotes-amount font-mono" dir="ltr">
                       {qtyDisplay(line.quantity)}
                     </td>
                     {flags.selling ? (
-                      <td className="font-mono" dir="ltr">
-                        {egpDisplay(line.lineSell || line.unitPrice, lang)}
+                      <td className="quotes-num quotes-amount font-mono" dir="ltr">
+                        {egpDisplay((row.lines as Array<Record<string, string>>)[index]?.line_sell || line.unitPrice, lang)}
                       </td>
                     ) : null}
                   </tr>

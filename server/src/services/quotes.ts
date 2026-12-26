@@ -6,13 +6,13 @@ import { projectAccessSql, quotesFinancialFlags, type QuotesFinancialFlags } fro
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { moneyAdd, moneyFromInput, moneyMul, moneyPercentOf, type Money } from '../money.js';
+import { moneyAdd, moneyFromInput, moneyMul, moneyPercentOf, moneySub, type Money } from '../money.js';
 import { quantityFromInput } from '../quantity.js';
 import { pageResult, parsePage } from '../paging.js';
 import { noteCommittedSync } from '../sync/context.js';
 import { nextCode } from './crm.js';
 import { applyLeadCommercialConversion } from './commercial-conversion.js';
-import { computePricingLine, sumMoney } from './quotes-calc.js';
+import { computeAddendumImpact, computePricingLine, sumMoney, type AddendumKind } from './quotes-calc.js';
 import { assertQuotesSchema } from './quotes-schema.js';
 import {
   scopedAddendum,
@@ -103,6 +103,9 @@ function redactPricing(flags: QuotesFinancialFlags, row: Record<string, unknown>
     delete next.unit_cost;
     delete next.line_cost;
     delete next.cost_total;
+    delete next.cost_amount;
+    delete next.cost_unit_price;
+    delete next.internal_cost;
     delete next.supplier_quote_ref;
   }
   if (!flags.selling) {
@@ -120,6 +123,10 @@ function redactPricing(flags: QuotesFinancialFlags, row: Record<string, unknown>
     delete next.deductions;
     delete next.net_change;
     delete next.revised_amount;
+    delete next.original_amount;
+    delete next.effective_amount;
+    delete next.pending_impact;
+    delete next.projected_amount;
     delete next.unit_price;
   }
   if (!flags.profits) {
@@ -1054,6 +1061,17 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
         quote.selling_total,
       ]
     );
+    await client.query(
+      `insert into public.contract_lines (
+         contract_id, description, quantity, unit_price, uom_id, tax_amount, line_sell, cost_unit_price, line_cost,
+         adjustment_kind, source_quote_line_id
+       )
+       select $1::uuid, l.description, l.quantity, l.unit_price, l.uom_id, l.tax_amount,
+              (l.quantity * l.unit_price), 0, 0, 'add', l.id
+         from public.customer_quote_lines l
+        where l.quote_id = $2::uuid`,
+      [inserted.rows[0].id, quote.id]
+    );
     noteCommittedSync({});
     return inserted.rows[0];
   });
@@ -1258,14 +1276,79 @@ export async function createAddendum(
   });
 }
 
+type SaveAddendumLine = {
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  costUnitPrice?: string;
+  kind?: AddendumKind;
+  uomId?: string | null;
+  sourceLineId?: string | null;
+  sourceQuoteLineId?: string | null;
+  sourceBoqLineId?: string | null;
+};
+
+const ADDENDUM_KINDS: AddendumKind[] = ['add', 'deduct', 'qty_adjust', 'replace'];
+
+function parseAddendumKind(value: unknown): AddendumKind {
+  const kind = String(value || 'add') as AddendumKind;
+  if (!ADDENDUM_KINDS.includes(kind)) throw badRequest('Invalid addendum line kind');
+  return kind;
+}
+
+async function loadAddendumSource(client: pg.PoolClient, contractId: string, line: SaveAddendumLine) {
+  if (line.sourceLineId) {
+    const found = await client.query(
+      `select cl.quantity::text as quantity, cl.unit_price::text as unit_price, cl.cost_unit_price::text as cost_unit_price,
+              cl.uom_id::text as uom_id, cl.addendum_id::text as addendum_id
+         from public.contract_lines cl
+        where cl.id = $1::uuid and cl.contract_id = $2::uuid`,
+      [line.sourceLineId, contractId]
+    );
+    const src = found.rows[0];
+    if (!src) throw badRequest('Original contract item was not found');
+    if (src.addendum_id) {
+      const status = await client.query(`select status from public.contract_addenda where id = $1::uuid`, [src.addendum_id]);
+      if (!['accepted', 'signed'].includes(String(status.rows[0]?.status))) {
+        throw badRequest('Linked item is not part of the effective contract');
+      }
+    }
+    return src;
+  }
+  if (line.sourceQuoteLineId) {
+    const found = await client.query(
+      `select quantity::text as quantity, unit_price::text as unit_price, '0' as cost_unit_price, uom_id::text as uom_id
+         from public.customer_quote_lines where id = $1::uuid`,
+      [line.sourceQuoteLineId]
+    );
+    if (!found.rows[0]) throw badRequest('Original quotation item was not found');
+    return found.rows[0];
+  }
+  if (line.sourceBoqLineId) {
+    const found = await client.query(
+      `select quantity::text as quantity, '0' as unit_price, '0' as cost_unit_price, uom_id::text as uom_id
+         from public.boq_lines where id = $1::uuid`,
+      [line.sourceBoqLineId]
+    );
+    if (!found.rows[0]) throw badRequest('Original BOQ item was not found');
+    return found.rows[0];
+  }
+  return null;
+}
+
 export async function saveAddendumLines(
   id: string,
-  lines: Array<{ description: string; quantity: string; unitPrice: string; costUnitPrice?: string }>,
+  linesOrPayload:
+    | SaveAddendumLine[]
+    | { lines: SaveAddendumLine[]; scheduleImpactDays?: string; paymentScheduleImpact?: string },
   user: AuthUser = currentUser()
 ) {
   await assertQuotesSchema();
   assertPermission(user, 'contracts.manage');
   const flags = quotesFinancialFlags(user);
+  const payload = Array.isArray(linesOrPayload) ? { lines: linesOrPayload } : linesOrPayload;
+  const lines = payload.lines;
+  const meta = { scheduleImpactDays: payload.scheduleImpactDays, paymentScheduleImpact: payload.paymentScheduleImpact };
   return withTransaction(async (client) => {
     const addendum = await scopedAddendum(user, id, client, true);
     if (addendum.status !== 'draft') throw conflict('Only draft addenda can be edited');
@@ -1273,28 +1356,58 @@ export async function saveAddendumLines(
     let sell: Money = '0';
     let cost: Money = '0';
     for (const line of lines) {
-      const totals = computePricingLine({
+      const kind = parseAddendumKind(line.kind);
+      const description = String(line.description || '').trim();
+      if (!description) throw badRequest('Addendum lines require a description');
+      const hasSource = Boolean(line.sourceLineId || line.sourceQuoteLineId || line.sourceBoqLineId);
+      if (kind !== 'add' && !hasSource) throw badRequest('Linked original item is required for this adjustment');
+      const source = await loadAddendumSource(client, addendum.contract_id, line);
+      const impact = computeAddendumImpact({
+        kind,
         quantity: line.quantity,
-        materialCost: flags.costsUpdate ? line.costUnitPrice || '0' : '0',
-        laborCost: '0',
-        otherCost: '0',
-        sellingUnitPrice: flags.sellingUpdate ? line.unitPrice : '0',
-        discountAmount: '0',
-        taxAmount: '0',
+        unitPrice: flags.sellingUpdate ? line.unitPrice : '0',
+        costUnitPrice: flags.costsUpdate ? line.costUnitPrice || '0' : '0',
+        sourceQuantity: source ? String(source.quantity || '0') : '0',
+        sourceUnitPrice: source ? String(source.unit_price || '0') : '0',
+        sourceCostUnitPrice: source ? String(source.cost_unit_price || '0') : '0',
       });
-      sell = moneyAdd(sell, totals.lineSell);
-      cost = moneyAdd(cost, totals.lineCost);
+      sell = moneyAdd(sell, impact.lineSell);
+      cost = moneyAdd(cost, impact.lineCost);
+      const unitPrice = flags.sellingUpdate ? moneyFromInput(line.unitPrice || '0') : '0';
+      const unitCost = flags.costsUpdate ? moneyFromInput(line.costUnitPrice || '0') : '0';
       await client.query(
-        `insert into public.contract_lines (contract_id, addendum_id, description, quantity, unit_price, cost_unit_price, line_cost, line_sell)
-         values ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8)`,
-        [addendum.contract_id, addendum.id, line.description, totals.quantity, totals.sellingUnitPrice, totals.unitCost, totals.lineCost, totals.lineSell]
+        `insert into public.contract_lines (
+           contract_id, addendum_id, description, quantity, unit_price, cost_unit_price, line_cost, line_sell, uom_id,
+           adjustment_kind, source_line_id, source_quote_line_id, source_boq_line_id
+         )
+         values ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9::uuid,$10,$11::uuid,$12::uuid,$13::uuid)`,
+        [
+          addendum.contract_id,
+          addendum.id,
+          description,
+          impact.quantity,
+          unitPrice,
+          unitCost,
+          impact.lineCost,
+          impact.lineSell,
+          line.uomId || source?.uom_id || null,
+          kind,
+          line.sourceLineId || null,
+          line.sourceQuoteLineId || null,
+          line.sourceBoqLineId || null,
+        ]
       );
     }
-    await client.query(`update public.contract_addenda set selling_amount = $2, cost_amount = $3, updated_at = now() where id = $1::uuid`, [
-      addendum.id,
-      sell,
-      cost,
-    ]);
+    const scheduleDays = meta.scheduleImpactDays != null && meta.scheduleImpactDays !== '' ? Number(meta.scheduleImpactDays) : null;
+    if (scheduleDays != null && !Number.isFinite(scheduleDays)) throw badRequest('Schedule impact must be a number of days');
+    await client.query(
+      `update public.contract_addenda
+          set selling_amount = $2, cost_amount = $3, updated_at = now(),
+              schedule_impact_days = coalesce($4, schedule_impact_days),
+              payment_schedule_impact = coalesce($5, payment_schedule_impact)
+        where id = $1::uuid`,
+      [addendum.id, sell, cost, scheduleDays, meta.paymentScheduleImpact ?? null]
+    );
     noteCommittedSync({});
     return getAddendum(addendum.id, user);
   });
@@ -1307,8 +1420,10 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
   const scoped = await scopedAddendum(user, id);
   const found = await query(
     `select a.*, a.id::text, c.code as contract_code, c.contractual_amount::text as contract_amount_before,
+            c.contractual_amount::text as original_amount,
             p.code as project_code, cust.full_name as customer_name,
-            a.approved_at::text, a.accepted_at::text, a.created_at::text, a.schedule_impact_days::text as schedule_impact_days
+            a.approved_at::text, a.accepted_at::text, a.created_at::text, a.schedule_impact_days::text as schedule_impact_days,
+            a.payment_schedule_impact
        from public.contract_addenda a
        join public.contracts c on c.id = a.contract_id
        join public.projects p on p.id = c.project_id
@@ -1316,10 +1431,74 @@ export async function getAddendum(id: string, user: AuthUser = currentUser()) {
       where a.id = $1::uuid`,
     [scoped.id]
   );
-  const lines = await query(`select * from public.contract_lines where addendum_id = $1::uuid order by created_at`, [scoped.id]);
+  const header = found.rows[0];
+  const acceptedImpact = await query<{ total: string }>(
+    `select coalesce(sum(selling_amount), 0)::text as total
+       from public.contract_addenda
+      where contract_id = $1::uuid and status in ('accepted', 'signed')`,
+    [header.contract_id]
+  );
+  const original = moneyFromInput(String(header.original_amount || '0'));
+  const effective = moneyAdd(original, moneyFromInput(String(acceptedImpact.rows[0]?.total || '0')));
+  const applied = header.status === 'accepted' || header.status === 'signed';
+  const pending = applied ? '0' : moneyFromInput(String(header.selling_amount || '0'));
+  const projected = applied ? effective : moneyAdd(effective, pending);
+  const lines = await query(
+    `select cl.*, cl.id::text, cl.quantity::text as quantity, cl.unit_price::text as unit_price,
+            cl.cost_unit_price::text as cost_unit_price, cl.line_sell::text as line_sell, cl.line_cost::text as line_cost,
+            cl.uom_id::text as uom_id, cl.source_line_id::text as source_line_id,
+            cl.source_quote_line_id::text as source_quote_line_id, cl.source_boq_line_id::text as source_boq_line_id,
+            u.code as uom_code
+       from public.contract_lines cl
+       left join public.units_of_measure u on u.id = cl.uom_id
+      where cl.addendum_id = $1::uuid
+      order by cl.created_at`,
+    [scoped.id]
+  );
+  const sourceItems = await query(
+    `select cl.id::text as id, 'contract' as origin, cl.description, cl.quantity::text as quantity,
+            cl.unit_price::text as unit_price, cl.cost_unit_price::text as cost_unit_price,
+            cl.uom_id::text as uom_id, u.code as uom_code, cl.line_sell::text as line_sell
+       from public.contract_lines cl
+       left join public.units_of_measure u on u.id = cl.uom_id
+      where cl.contract_id = $1::uuid
+        and (cl.addendum_id is null or cl.addendum_id <> $2::uuid)
+        and (
+          cl.addendum_id is null
+          or exists (
+            select 1 from public.contract_addenda a
+             where a.id = cl.addendum_id and a.status in ('accepted', 'signed')
+          )
+        )
+      union all
+      select ql.id::text as id, 'quote' as origin, ql.description, ql.quantity::text as quantity,
+             ql.unit_price::text as unit_price, '0' as cost_unit_price,
+             ql.uom_id::text as uom_id, u.code as uom_code, (ql.quantity * ql.unit_price)::text as line_sell
+        from public.customer_quote_lines ql
+        join public.contracts c on c.accepted_quote_id = ql.quote_id
+        left join public.units_of_measure u on u.id = ql.uom_id
+       where c.id = $1::uuid
+         and not exists (
+           select 1 from public.contract_lines cl0
+            where cl0.contract_id = c.id and cl0.addendum_id is null
+         )
+      order by origin, description`,
+    [header.contract_id, scoped.id]
+  );
+  const uoms = await query(`select id::text as id, code, name from public.units_of_measure order by code`);
   return {
-    ...redactPricing(flags, { ...found.rows[0], id: scoped.id }),
+    ...redactPricing(flags, {
+      ...header,
+      id: scoped.id,
+      original_amount: original,
+      effective_amount: effective,
+      pending_impact: pending,
+      projected_amount: projected,
+      estimated_profit: moneySub(moneyFromInput(String(header.selling_amount || '0')), moneyFromInput(String(header.cost_amount || '0'))),
+    }),
     lines: lines.rows.map((row) => redactPricing(flags, row)),
+    source_items: sourceItems.rows.map((row) => redactPricing(flags, row)),
+    uoms: uoms.rows,
     financial: flags,
   };
 }
@@ -1332,6 +1511,28 @@ export async function approveAddendum(id: string, user: AuthUser = currentUser()
     if (found.status !== 'draft' && found.status !== 'pending_approval') {
       throw conflict('Addendum cannot be approved from this status');
     }
+    const lineCount = await client.query<{ n: string }>(
+      `select count(*)::text as n from public.contract_lines where addendum_id = $1::uuid`,
+      [found.id]
+    );
+    if (Number(lineCount.rows[0]?.n || 0) < 1) throw conflict('Cannot approve an addendum without saved lines');
+    const invalid = await client.query(
+      `select 1
+         from public.contract_lines
+        where addendum_id = $1::uuid
+          and (
+            btrim(coalesce(description, '')) = ''
+            or (
+              coalesce(adjustment_kind, 'add') <> 'add'
+              and source_line_id is null
+              and source_quote_line_id is null
+              and source_boq_line_id is null
+            )
+          )
+        limit 1`,
+      [found.id]
+    );
+    if (invalid.rowCount) throw conflict('Cannot approve an addendum with invalid lines');
     await client.query(
       `update public.contract_addenda set status = 'approved', approved_at = now(), approved_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
       [found.id, user.id]
@@ -1448,6 +1649,18 @@ export async function quotesLookups(kind: string, q: string, user: AuthUser = cu
         order by q.updated_at desc
         limit 40`,
       [term, ...pf.params]
+    );
+    return { items: rows.rows };
+  }
+  if (kind === 'uoms') {
+    assertPermission(user, 'contracts.read');
+    const rows = await query(
+      `select id::text as value, coalesce(code, name) as label, name as hint
+         from public.units_of_measure
+        where ($1::text is null or code ilike $1 or name ilike $1)
+        order by code
+        limit 80`,
+      [term]
     );
     return { items: rows.rows };
   }
