@@ -19,11 +19,22 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 Presentation must match Stitch project `9430699551433759440`. Comparison notes: `docs/quotations-contracts/review/COMPARISON.md`.
 
-Additive `012_quotations_contracts.sql` is **not** in production `REQUIRED_MIGRATIONS`. Isolated migrate applies 000–012.
+Additive `012`–`015` are **not** in production `REQUIRED_MIGRATIONS` (`000`–`010`). Isolated migrate may apply them; production must not.
+
+### Production release checklist (read-only — do not execute)
+
+| Version | File | Owner action |
+| --- | --- | --- |
+| 012 | `012_quotations_contracts.sql` | Apply only with explicit owner authorization after backup. Startup will not require it until `REQUIRED_MIGRATIONS` is raised. |
+| 013 | `013_quotations_addenda.sql` | Depends on 012. Addendum kinds, source links, schedule/payment impact. |
+| 014 | `014_crm_customer_classification.sql` | CRM classification lookup seed. Do not edit checksum after apply. |
+| 015 | `015_crm_unit_types.sql` | Unit type lookup seed (villa/townhouse/apartment/duplex). |
+| Runtime | `DATABASE_RUNTIME_URL` only | No migrate during API startup. `npm run migrate --prefix server` is administrative. |
+| Verify | `dyar_schema_migrations` | Confirm 000–010 present in production before any 012+ apply. Confirm isolated local history separately. Do not run migrate. |
 
 ## Blockers / owner-only
 
-- Do not merge this PR, deploy Hostinger, or apply `011`/`012` to production.
+- Do not merge this PR, deploy Hostinger, or apply `011`/`012`–`015` to production.
 - Cloudflare R2 remains deferred. Use existing private filesystem storage.
 
 ## Later (not this branch)

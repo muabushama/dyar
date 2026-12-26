@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir } from 'node:fs/promises';
 import '../config.js';
 import { hashPassword } from '../auth/password.js';
 import type { AuthUser } from '../auth/types.js';
@@ -20,6 +19,7 @@ import {
 } from '../sync/isolated-test-database.js';
 import { applyLeadCommercialConversion } from './commercial-conversion.ts';
 import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.ts';
+import { computeAddendumImpact, sumMoney } from './quotes-calc.ts';
 import {
   acceptAddendum,
   approveAddendum,
@@ -277,14 +277,90 @@ async function main() {
     moneyFromInput(String(afterAccept.revised_contractual_amount)),
     moneyFromInput(String(afterAccept.contractual_amount))
   );
+  const sourceLines = await query<{ id: string; quantity: string; unit_price: string; uom_id: string | null }>(
+    `select id::text, quantity::text, unit_price::text, uom_id::text
+       from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null
+      order by created_at
+      limit 1`,
+    [contract.id]
+  );
+  const source = sourceLines.rows[0];
+  assert.ok(source?.id);
+  const missingSource = await createAddendum({ contractId: contract.id, reason: 'qty no source' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        missingSource.id,
+        { lines: [{ description: 'qty', quantity: '1', unitPrice: '10', kind: 'qty_adjust' }] },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const adjust = await createAddendum({ contractId: contract.id, reason: 'qty and replace' }, me);
+  await saveAddendumLines(
+    adjust.id,
+    {
+      lines: [
+        {
+          description: 'تعديل كمية بند أصلي',
+          quantity: '-1',
+          unitPrice: source.unit_price,
+          kind: 'qty_adjust',
+          uomId: source.uom_id,
+          sourceLineId: source.id,
+        },
+        {
+          description: 'استبدال بند أصلي',
+          quantity: '4',
+          unitPrice: '40',
+          costUnitPrice: '8',
+          kind: 'replace',
+          uomId: source.uom_id,
+          sourceLineId: source.id,
+        },
+      ],
+    },
+    me
+  );
+  const adjustDraft = await getAddendum(adjust.id, me);
+  const qtyImpact = computeAddendumImpact({
+    kind: 'qty_adjust',
+    quantity: '-1',
+    unitPrice: source.unit_price,
+    sourceQuantity: source.quantity,
+    sourceUnitPrice: source.unit_price,
+  });
+  const replaceImpact = computeAddendumImpact({
+    kind: 'replace',
+    quantity: '4',
+    unitPrice: '40',
+    costUnitPrice: '8',
+    sourceQuantity: source.quantity,
+    sourceUnitPrice: source.unit_price,
+  });
+  assert.equal(moneyFromInput(String(adjustDraft.pending_impact)), moneyFromInput(sumMoney([qtyImpact.lineSell, replaceImpact.lineSell])));
+  assert.equal((adjustDraft.lines as Array<Record<string, unknown>>)[0].uom_id, source.uom_id);
+  assert.equal((adjustDraft.lines as Array<Record<string, unknown>>)[1].uom_id, source.uom_id);
+  const effectiveBeforeAdjust = moneyFromInput(String(afterAccept.revised_contractual_amount));
+  await approveAddendum(adjust.id, me);
+  const stillSame = await getContract(contract.id, me);
+  assert.equal(moneyFromInput(String(stillSame.revised_contractual_amount)), effectiveBeforeAdjust);
+  await acceptAddendum(adjust.id, me);
+  const afterAdjust = await getContract(contract.id, me);
+  assert.equal(
+    moneyFromInput(String(afterAdjust.revised_contractual_amount)),
+    moneyFromInput(sumMoney([effectiveBeforeAdjust, String(adjustDraft.pending_impact)]))
+  );
   const pdf = await renderQuotationPdf(quote.id, me);
   assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
   assert.equal(pdf.buffer.includes(Buffer.from('material_cost')), false);
   const saved = await writePdfFixture(pdf.buffer, 'quotation-arabic-acceptance.pdf');
   assert.equal(existsSync(saved), true);
-  const reviewDir = existsSync('docs/quotations-contracts') ? 'docs/quotations-contracts/review' : '../docs/quotations-contracts/review';
-  await mkdir(reviewDir, { recursive: true });
-  await copyFile(saved, `${reviewDir}/quotation-arabic-acceptance.pdf`);
   const confirmed = await (await import('./quotes.ts')).confirmQuotesContract(contract.id, me);
   assert.equal(confirmed.status, 'confirmed');
   const conversion = await query(`select count(*)::int as n from public.lead_conversion_events where lead_id = $1::bigint`, [
