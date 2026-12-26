@@ -27,19 +27,20 @@ function signedQuantity(line: AddendumLine): string {
   return quantity;
 }
 
-function liveLineSell(line: AddendumLine): Money {
+function liveLineTotals(line: AddendumLine): { lineSell: Money; lineCost: Money } {
   try {
-    return computePricingLine({
+    const totals = computePricingLine({
       quantity: signedQuantity(line),
-      materialCost: '0',
+      materialCost: line.costUnitPrice || '0',
       laborCost: '0',
       otherCost: '0',
       sellingUnitPrice: line.unitPrice || '0',
       discountAmount: '0',
       taxAmount: '0',
-    }).lineSell;
+    });
+    return { lineSell: totals.lineSell, lineCost: totals.lineCost };
   } catch {
-    return '0';
+    return { lineSell: '0', lineCost: '0' };
   }
 }
 
@@ -87,10 +88,13 @@ export function AddendumDetail({
   };
 
   const live = useMemo(() => {
-    const sells = lines.map(liveLineSell);
+    const totals = lines.map(liveLineTotals);
+    const sells = totals.map((item) => item.lineSell);
+    const costs = totals.map((item) => item.lineCost);
     const additions = sumMoney(sells.filter((value) => !value.startsWith('-')));
     const deductions = sumMoney(sells.filter((value) => value.startsWith('-')));
     const net = sumMoney(sells);
+    const internal = sumMoney(costs);
     const before = asMoney(row.contract_amount_before);
     let revised: Money = before;
     try {
@@ -98,13 +102,14 @@ export function AddendumDetail({
     } catch {
       revised = before;
     }
-    return { additions, deductions, net, before, revised };
+    return { additions, deductions, net, internal, before, revised };
   }, [lines, row.contract_amount_before]);
 
   const additions = draft ? live.additions : asMoney(row.additions || row.selling_amount);
   const deductions = draft ? live.deductions : asMoney(row.deductions || '0');
   const net = draft ? live.net : asMoney(row.net_change || row.selling_amount);
   const revised = draft ? live.revised : asMoney(row.revised_amount || row.contract_amount_before);
+  const showCost = Boolean(flags.costs || flags.costsUpdate);
 
   return (
     <div className="flex flex-col gap-6">
@@ -185,32 +190,44 @@ export function AddendumDetail({
         </p>
       </section>
 
-      {flags.selling ? (
+      {flags.selling || showCost ? (
         <section className="quotes-kpis quotes-kpis-4">
-          <article className="rounded-md border border-outline-variant bg-surface p-4">
-            <span className="font-caption text-caption">{t('قيمة العقد الأساسي', 'Base contract value')}</span>
-            <p className="font-mono text-headline-sm" dir="ltr">
-              {egpDisplay(live.before, lang)}
-            </p>
-          </article>
-          <article className="rounded-md border border-outline-variant bg-surface p-4">
-            <span className="font-caption text-caption">{t('مجموع الإضافات', 'Additions')}</span>
-            <p className="font-mono text-headline-sm text-success" dir="ltr">
-              {egpDisplay(additions, lang)}
-            </p>
-          </article>
-          <article className="rounded-md border border-outline-variant bg-surface p-4">
-            <span className="font-caption text-caption">{t('مجموع التخفيضات', 'Deductions')}</span>
-            <p className="font-mono text-headline-sm text-danger" dir="ltr">
-              {egpDisplay(deductions, lang)}
-            </p>
-          </article>
-          <article className="rounded-md border border-primary bg-primary-container/10 p-4">
-            <span className="font-caption text-caption">{t('التكلفة الجديدة بعد الملحق', 'New contract value')}</span>
-            <p className="font-mono text-headline-sm text-primary" dir="ltr">
-              {egpDisplay(revised, lang)}
-            </p>
-          </article>
+          {flags.selling ? (
+            <>
+              <article className="rounded-md border border-outline-variant bg-surface p-4">
+                <span className="font-caption text-caption">{t('قيمة العقد الأساسي', 'Base contract value')}</span>
+                <p className="font-mono text-headline-sm" dir="ltr">
+                  {egpDisplay(live.before, lang)}
+                </p>
+              </article>
+              <article className="rounded-md border border-outline-variant bg-surface p-4">
+                <span className="font-caption text-caption">{t('مجموع الإضافات', 'Additions')}</span>
+                <p className="font-mono text-headline-sm text-success" dir="ltr">
+                  {egpDisplay(additions, lang)}
+                </p>
+              </article>
+              <article className="rounded-md border border-outline-variant bg-surface p-4">
+                <span className="font-caption text-caption">{t('مجموع التخفيضات', 'Deductions')}</span>
+                <p className="font-mono text-headline-sm text-danger" dir="ltr">
+                  {egpDisplay(deductions, lang)}
+                </p>
+              </article>
+              <article className="rounded-md border border-primary bg-primary-container/10 p-4">
+                <span className="font-caption text-caption">{t('قيمة العقد بعد الملحق', 'Contract value after addendum')}</span>
+                <p className="font-mono text-headline-sm text-primary" dir="ltr">
+                  {egpDisplay(revised, lang)}
+                </p>
+              </article>
+            </>
+          ) : null}
+          {showCost ? (
+            <article className="rounded-md border border-outline-variant bg-surface p-4">
+              <span className="font-caption text-caption">{t('التكلفة الداخلية للملحق', 'Addendum internal cost')}</span>
+              <p className="font-mono text-headline-sm" dir="ltr">
+                {egpDisplay(draft ? live.internal : asMoney(row.cost_amount), lang)}
+              </p>
+            </article>
+          ) : null}
         </section>
       ) : null}
 
@@ -251,8 +268,9 @@ export function AddendumDetail({
                   <th>{t('الوصف', 'Description')}</th>
                   <th>{t('الكمية', 'Qty')}</th>
                   {flags.sellingUpdate ? <th>{t('سعر الوحدة', 'Unit price')}</th> : null}
-                  {flags.costsUpdate ? <th>{t('تكلفة داخلية', 'Internal cost')}</th> : null}
-                  {flags.selling ? <th>{t('إجمالي البند', 'Line total')}</th> : null}
+                  {flags.costsUpdate ? <th>{t('تكلفة داخلية للوحدة', 'Internal unit cost')}</th> : null}
+                  {flags.selling ? <th>{t('إجمالي البيع', 'Selling total')}</th> : null}
+                  {showCost ? <th>{t('إجمالي التكلفة', 'Internal total')}</th> : null}
                   <th>{t('حذف', 'Remove')}</th>
                 </tr>
               </thead>
@@ -304,7 +322,12 @@ export function AddendumDetail({
                     ) : null}
                     {flags.selling ? (
                       <td className="font-mono font-bold" dir="ltr">
-                        {egpDisplay(liveLineSell(line), lang)}
+                        {egpDisplay(liveLineTotals(line).lineSell, lang)}
+                      </td>
+                    ) : null}
+                    {showCost ? (
+                      <td className="font-mono font-bold" dir="ltr">
+                        {egpDisplay(liveLineTotals(line).lineCost, lang)}
                       </td>
                     ) : null}
                     <td className="quotes-sheet-actions">
