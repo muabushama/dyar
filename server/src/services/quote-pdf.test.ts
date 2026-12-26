@@ -17,12 +17,12 @@ async function renderFixture(): Promise<Buffer> {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  doc.registerFont('Naskh', FONT_REG);
-  doc.registerFont('NaskhBold', FONT_BOLD);
-  doc.font('NaskhBold').fontSize(16);
+  doc.registerFont('Cairo', FONT_REG);
+  doc.registerFont('CairoBold', FONT_BOLD);
+  doc.font('CairoBold').fontSize(18);
   const title = shapeArabic('عرض سعر QT-2026-043 — DYAR');
   doc.text(title, { align: 'right' });
-  doc.font('Naskh').fontSize(10);
+  doc.font('Cairo').fontSize(10);
   doc.text(shapeArabic('العميل: أحمد Ali — ضريبة 14% — مبلغ 12500.50 ج.م'), { align: 'right' });
   let y = 120;
   for (let i = 1; i <= 48; i += 1) {
@@ -30,7 +30,7 @@ async function renderFixture(): Promise<Buffer> {
       doc.addPage();
       y = 48;
     }
-    doc.font('Naskh').fontSize(8).text(shapeArabic(`بند تشطيب ${i} / item ${i} — 12.5 م²`), 48, y, {
+    doc.font('Cairo').fontSize(9).text(shapeArabic(`بند تشطيب ${i} / item ${i} — 12.5 م²`), 48, y, {
       width: 500,
       align: 'right',
     });

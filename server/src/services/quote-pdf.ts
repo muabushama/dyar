@@ -36,14 +36,27 @@ function resolveFontFile(name: string): string {
   ];
   const found = candidates.find((file) => existsSync(file));
   if (!found) {
-    throw new Error(`Arabic font missing: ${name}. Noto Naskh Arabic is required.`);
+    throw new Error(`Arabic font missing: ${name}. Cairo (or Tajawal) is required.`);
   }
   return found;
 }
 
-const FONT_REG = resolveFontFile('NotoNaskhArabic-Regular.ttf');
-const FONT_BOLD = resolveFontFile('NotoNaskhArabic-Bold.ttf');
+function pickFonts(): { regular: string; bold: string } {
+  const cairo = ['Cairo-Regular.ttf', 'Cairo-Bold.ttf'] as const;
+  const tajawal = ['Tajawal-Regular.ttf', 'Tajawal-Bold.ttf'] as const;
+  try {
+    return { regular: resolveFontFile(cairo[0]), bold: resolveFontFile(cairo[1]) };
+  } catch {
+    return { regular: resolveFontFile(tajawal[0]), bold: resolveFontFile(tajawal[1]) };
+  }
+}
+
+const picked = pickFonts();
+const FONT_REG = picked.regular;
+const FONT_BOLD = picked.bold;
 const FONT_DIR = 'server/assets/fonts';
+const BODY = 'Cairo';
+const HEADING = 'CairoBold';
 
 export function shapeArabic(text: string): string {
   const raw = String(text ?? '');
@@ -63,7 +76,7 @@ function formatEgp(value: unknown): string {
     const sign = money.startsWith('-') ? '-' : '';
     const [whole, frac = ''] = money.replace(/^-/, '').split('.');
     const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return `${sign}${grouped}.${(frac + '00').slice(0, 2)}`;
+    return `${sign}${grouped}.${(frac + '00').slice(0, 2)} EGP`;
   } catch {
     return String(value ?? '');
   }
@@ -88,9 +101,9 @@ function registerArabicFonts(doc: PdfDoc): void {
   if (!existsSync(FONT_REG) || !existsSync(FONT_BOLD)) {
     throw new Error('Arabic fonts are required and must not fall back to Helvetica.');
   }
-  doc.registerFont('Naskh', FONT_REG);
-  doc.registerFont('NaskhBold', FONT_BOLD);
-  doc.font('Naskh');
+  doc.registerFont(BODY, FONT_REG);
+  doc.registerFont(HEADING, FONT_BOLD);
+  doc.font(BODY);
 }
 
 function drawHouseMark(doc: PdfDoc, x: number, y: number, size: number): void {
@@ -112,15 +125,19 @@ function drawHouseMark(doc: PdfDoc, x: number, y: number, size: number): void {
   doc.restore();
 }
 
+function measureText(doc: PdfDoc, logical: string): number {
+  const payload = ARABIC_RE.test(logical) ? shapeArabic(logical) : logical;
+  return doc.widthOfString(payload);
+}
+
 function wrapLogical(doc: PdfDoc, logical: string, width: number, font: string, size: number): string[] {
   doc.font(font).fontSize(size);
-  const maxChars = Math.max(18, Math.floor(width / 7));
   const words = String(logical || '').split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = '';
   for (const word of words) {
     const trial = current ? `${current} ${word}` : word;
-    if (trial.length > maxChars && current) {
+    if (current && measureText(doc, trial) > width) {
       lines.push(current);
       current = word;
     } else {
@@ -156,7 +173,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   const address = companyField('DYAR_COMPANY_ADDRESS');
 
   const PDFDocument = await loadPdfKit();
-  const doc = new PDFDocument({ size: 'A4', margin: 42 });
+  const doc = new PDFDocument({ size: 'A4', margin: 48 });
   registerArabicFonts(doc);
   const chunks: Buffer[] = [];
   doc.on('data', (c) => chunks.push(c as Buffer));
@@ -165,18 +182,18 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     doc.on('error', reject);
   });
 
-  const pageLeft = 42;
-  const pageRight = doc.page.width - 42;
+  const pageLeft = 48;
+  const pageRight = doc.page.width - 48;
   const contentWidth = pageRight - pageLeft;
-  const pageBottom = () => doc.page.height - 52;
+  const pageBottom = () => doc.page.height - 56;
 
   const fillRtl = (
     logical: string,
     x: number,
     y: number,
-    opts: { width: number; font?: 'Naskh' | 'NaskhBold'; size?: number; color?: string; align?: 'right' | 'left' | 'center' }
+    opts: { width: number; font?: typeof BODY | typeof HEADING; size?: number; color?: string; align?: 'right' | 'left' | 'center' }
   ) => {
-    const font = opts.font || 'Naskh';
+    const font = opts.font || BODY;
     const size = opts.size || 10;
     const savedY = doc.y;
     const savedX = doc.x;
@@ -188,10 +205,10 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     doc.y = savedY;
   };
 
-  const ltr = (value: string, x: number, y: number, opts: { width: number; font?: 'Naskh' | 'NaskhBold'; size?: number; color?: string; align?: 'left' | 'center' | 'right' }) => {
+  const ltr = (value: string, x: number, y: number, opts: { width: number; font?: typeof BODY | typeof HEADING; size?: number; color?: string; align?: 'left' | 'center' | 'right' }) => {
     const savedY = doc.y;
     const savedX = doc.x;
-    doc.font(opts.font || 'Naskh').fontSize(opts.size || 9).fillColor(opts.color || TEXT);
+    doc.font(opts.font || BODY).fontSize(opts.size || 10).fillColor(opts.color || TEXT);
     doc.text(value, x, y, { width: opts.width, align: opts.align || 'left', lineBreak: false });
     doc.x = savedX;
     doc.y = savedY;
@@ -201,13 +218,14 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   const revision = String(quote.revision_no || '1').padStart(2, '0');
   const issued = formatDate(quote.updated_at || quote.created_at) || formatDate(new Date().toISOString());
 
+  const pad = 6;
   const cols = [
-    { key: 'seq', w: 28 },
-    { key: 'desc', w: contentWidth - 88 - 78 - 54 - 42 - 28 },
-    { key: 'uom', w: 42 },
-    { key: 'qty', w: 54 },
-    { key: 'unit', w: 78 },
-    { key: 'total', w: 88 },
+    { key: 'seq', w: 32, align: 'center' as const },
+    { key: 'desc', w: contentWidth - 32 - 52 - 52 - 88 - 96, align: 'right' as const },
+    { key: 'uom', w: 52, align: 'center' as const },
+    { key: 'qty', w: 52, align: 'center' as const },
+    { key: 'unit', w: 88, align: 'right' as const },
+    { key: 'total', w: 96, align: 'right' as const },
   ];
 
   const colBox = (index: number) => {
@@ -217,60 +235,88 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   };
 
   const drawLetterhead = (y: number, compact: boolean) => {
-    drawHouseMark(doc, pageRight - 36, y, compact ? 28 : 36);
-    fillRtl(legalAr, pageLeft, y + 2, { width: contentWidth - 48, font: 'NaskhBold', size: compact ? 11 : 13 });
-    if (!compact && legalEn) ltr(legalEn, pageLeft, y + 20, { width: 220, size: 8, color: MUTED });
-    if (address) fillRtl(address, pageLeft, y + (compact ? 18 : 34), { width: contentWidth - 220, size: 8, color: MUTED });
-    if (taxId) ltr(taxId, pageLeft, y + (compact ? 18 : 34), { width: 160, size: 8, color: MUTED });
+    const mark = compact ? 28 : 36;
+    drawHouseMark(doc, pageRight - mark, y, mark);
+    fillRtl(legalAr, pageLeft, y + 4, { width: contentWidth - mark - 12, font: HEADING, size: compact ? 12 : 14 });
+    if (!compact) ltr(legalEn, pageLeft, y + 24, { width: 200, size: 10, color: MUTED });
+    if (address) fillRtl(address, pageLeft, y + (compact ? 22 : 40), { width: contentWidth - mark - 12, size: 10, color: MUTED });
     doc.save();
-    doc.moveTo(pageLeft, y + (compact ? 36 : 54)).lineTo(pageRight, y + (compact ? 36 : 54)).lineWidth(2).stroke(PRIMARY);
+    doc.moveTo(pageLeft, y + (compact ? 40 : 58)).lineTo(pageRight, y + (compact ? 40 : 58)).lineWidth(2).stroke(PRIMARY);
     doc.restore();
-    return y + (compact ? 44 : 62);
+    return y + (compact ? 50 : 68);
   };
 
+  const status = String(quote.status || '');
+  const isDraft = status === 'draft' || status === 'pending_approval';
+
   const drawDocTitle = (y: number) => {
-    fillRtl('عرض سعر فني ومالي', pageLeft, y, { width: contentWidth, font: 'NaskhBold', size: 14, color: PRIMARY });
-    ltr(`${quoteCode} (V${revision})`, pageLeft, y + 18, { width: contentWidth, size: 10 });
-    fillRtl('التاريخ', pageLeft + 90, y + 34, { width: contentWidth - 90, size: 9, color: MUTED });
-    if (issued) ltr(issued, pageLeft, y + 34, { width: 80, size: 9, color: MUTED });
-    return y + 52;
+    fillRtl('عرض سعر فني ومالي', pageLeft, y, { width: contentWidth, font: HEADING, size: 18, color: PRIMARY });
+    const stamp = isDraft ? 'مسودة' : 'معتمد';
+    fillRtl(stamp, pageLeft, y + 4, { width: 72, font: HEADING, size: 10, color: isDraft ? MUTED : SUCCESS, align: 'left' });
+    ltr(`${quoteCode}  V${revision}`, pageLeft, y + 28, { width: contentWidth, size: 11 });
+    const dateLabelW = 52;
+    const dateValW = 80;
+    fillRtl('التاريخ', pageRight - dateLabelW, y + 46, { width: dateLabelW, size: 10, color: MUTED });
+    if (issued) {
+      ltr(issued, pageRight - dateLabelW - dateValW - 6, y + 46, {
+        width: dateValW,
+        size: 10,
+        color: TEXT,
+        align: 'right',
+      });
+    }
+    if (taxId) ltr(taxId, pageLeft, y + 46, { width: 160, size: 10, color: MUTED });
+    return y + 66;
+  };
+
+  const metaRow = (x: number, y: number, w: number, label: string, value: string, valueLtr: boolean) => {
+    const labelW = 78;
+    fillRtl(label, x + w - labelW, y, { width: labelW, size: 10, color: MUTED });
+    if (valueLtr) ltr(value, x, y, { width: w - labelW - 8, size: 10, align: 'right' });
+    else fillRtl(value, x, y, { width: w - labelW - 8, font: HEADING, size: 11 });
   };
 
   const drawMeta = (y: number) => {
+    const boxH = 64;
     doc.save();
-    doc.roundedRect(pageLeft, y, contentWidth, 72, 4).fillAndStroke(SUBTLE, BORDER);
+    doc.roundedRect(pageLeft, y, contentWidth, boxH, 4).fillAndStroke(SUBTLE, BORDER);
     doc.restore();
-    const half = contentWidth / 2 - 12;
-    const rightX = pageLeft + half + 20;
-    fillRtl('بيانات العميل', rightX, y + 8, { width: half, size: 8, color: MUTED });
-    fillRtl(String(quote.customer_name || '—'), rightX, y + 22, { width: half, font: 'NaskhBold', size: 11 });
-    fillRtl('المشروع', rightX, y + 40, { width: half, size: 8, color: MUTED });
-    ltr(String(quote.project_code || '—'), rightX, y + 54, { width: half, size: 8, color: MUTED });
-    const unit = String(quote.unit_name || '').trim();
-    fillRtl('بيانات الوحدة والنطاق', pageLeft + 12, y + 8, { width: half, size: 8, color: MUTED });
-    fillRtl(unit || String(quote.project_name || '—'), pageLeft + 12, y + 22, { width: half, font: 'NaskhBold', size: 11 });
-    fillRtl('المقايسة', pageLeft + 12, y + 40, { width: half, size: 8, color: MUTED });
-    ltr(`${quote.boq_code || '—'}  v${quote.pricing_version_no || '—'}`, pageLeft + 12, y + 54, { width: half, size: 8, color: MUTED });
-    return y + 84;
+    const gap = 16;
+    const half = (contentWidth - gap) / 2;
+    const rightX = pageLeft + half + gap;
+    const unit = String(quote.unit_name || '').trim() || String(quote.project_name || '—');
+    metaRow(rightX, y + 12, half - 12, 'العميل', String(quote.customer_name || '—'), false);
+    metaRow(rightX, y + 36, half - 12, 'المشروع', String(quote.project_code || '—'), true);
+    metaRow(pageLeft + 12, y + 12, half - 12, 'الوحدة', unit, false);
+    metaRow(pageLeft + 12, y + 36, half - 12, 'المقايسة', `${quote.boq_code || '—'}  v${quote.pricing_version_no || '—'}`, true);
+    return y + boxH + 14;
   };
 
   const drawTableHeader = (y: number) => {
+    const h = 24;
     doc.save();
-    doc.rect(pageLeft, y, contentWidth, 22).fill(PRIMARY);
+    doc.rect(pageLeft, y, contentWidth, h).fill(PRIMARY);
     doc.restore();
     const labels = ['م', 'البند / التخصص', 'الوحدة', 'الكمية', 'سعر الوحدة', 'الإجمالي'];
     labels.forEach((label, i) => {
       const box = colBox(i);
-      fillRtl(label, box.x + 3, y + 6, { width: box.w - 6, font: 'NaskhBold', size: 8, color: '#FFFFFF', align: i === 0 ? 'center' : 'right' });
+      const centered = cols[i].align === 'center';
+      fillRtl(label, box.x + pad, y + 6, {
+        width: box.w - pad * 2,
+        font: HEADING,
+        size: 9,
+        color: '#FFFFFF',
+        align: centered ? 'center' : 'right',
+      });
     });
-    return y + 22;
+    return y + h;
   };
 
-  let y = 42;
+  let y = 48;
   y = drawLetterhead(y, false);
   y = drawDocTitle(y);
   y = drawMeta(y);
-  fillRtl('ملخص بنود الأعمال المشمولة', pageLeft, y, { width: contentWidth, font: 'NaskhBold', size: 11 });
+  fillRtl('ملخص بنود الأعمال المشمولة', pageLeft, y, { width: contentWidth, font: HEADING, size: 13 });
   y += 18;
   y = drawTableHeader(y);
 
@@ -279,7 +325,7 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   const ensureSpace = (need: number, forTable: boolean) => {
     if (y + need <= pageBottom()) return;
     doc.addPage();
-    y = 42;
+    y = 48;
     y = drawLetterhead(y, true);
     if (forTable) y = drawTableHeader(y);
   };
@@ -296,8 +342,8 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
       lineTotal = String(line.unit_price || '0');
     }
     const descBox = colBox(1);
-    const descLines = wrapLogical(doc, description, descBox.w - 8, 'Naskh', 8).slice(0, 4);
-    const rowH = Math.max(22, descLines.length * 13 + 8);
+    const descLines = wrapLogical(doc, description, descBox.w - pad * 2, BODY, 9).slice(0, 4);
+    const rowH = Math.max(26, descLines.length * 14 + 10);
     ensureSpace(rowH, true);
     if (seq % 2 === 0) {
       doc.save();
@@ -306,18 +352,24 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     }
     doc.save();
     doc.rect(pageLeft, y, contentWidth, rowH).stroke(BORDER);
+    let gx = pageRight;
+    cols.forEach((col) => {
+      gx -= col.w;
+      doc.moveTo(gx, y).lineTo(gx, y + rowH).stroke(BORDER);
+    });
     doc.restore();
-    ltr(String(seq), colBox(0).x, y + 5, { width: colBox(0).w, size: 8, align: 'center' });
+    const textY = y + 8;
+    ltr(String(seq), colBox(0).x + pad, textY, { width: colBox(0).w - pad * 2, size: 9, align: 'center' });
     doc.save();
     doc.rect(descBox.x, y, descBox.w, rowH).clip();
     descLines.forEach((part, idx) => {
-      fillRtl(part, descBox.x + 4, y + 5 + idx * 13, { width: descBox.w - 8, size: 8 });
+      fillRtl(part, descBox.x + pad, textY + idx * 14, { width: descBox.w - pad * 2, size: 9, align: 'right' });
     });
     doc.restore();
-    fillRtl(uom, colBox(2).x + 2, y + 5, { width: colBox(2).w - 4, size: 8, align: 'center' });
-    ltr(qty, colBox(3).x + 2, y + 5, { width: colBox(3).w - 4, size: 8, align: 'center' });
-    ltr(unitPrice, colBox(4).x + 4, y + 5, { width: colBox(4).w - 8, size: 8, align: 'left' });
-    ltr(formatEgp(lineTotal), colBox(5).x + 4, y + 5, { width: colBox(5).w - 8, size: 8, align: 'left' });
+    fillRtl(uom, colBox(2).x + pad, textY, { width: colBox(2).w - pad * 2, size: 9, align: 'center' });
+    ltr(qty, colBox(3).x + pad, textY, { width: colBox(3).w - pad * 2, size: 9, align: 'center' });
+    ltr(unitPrice, colBox(4).x + pad, textY, { width: colBox(4).w - pad * 2, size: 9, align: 'right' });
+    ltr(formatEgp(lineTotal), colBox(5).x + pad, textY, { width: colBox(5).w - pad * 2, size: 9, align: 'right' });
     y += rowH;
     seq += 1;
   }
@@ -332,35 +384,41 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     { label: 'إجمالي البنود', value: formatEgp(gross) },
     { label: 'الخصم التجاري الممنوح', value: `- ${formatEgp(discount)}`, color: SUCCESS },
     { label: 'الضريبة', value: formatEgp(tax) },
-    { label: 'إجمالي قيمة العرض المعتمدة', value: formatEgp(payable), strong: true },
+    { label: isDraft ? 'إجمالي قيمة العرض (مسودة)' : 'إجمالي قيمة العرض المعتمدة', value: formatEgp(payable), strong: true },
   ];
-  ensureSpace(summaryRows.length * 22 + 12, false);
+  const moneyBox = colBox(5);
+  ensureSpace(summaryRows.length * 24 + 12, false);
   for (const row of summaryRows) {
     doc.save();
-    doc.rect(pageLeft, y, contentWidth, 22).fill(row.strong ? SUBTLE : '#FFFFFF').stroke(BORDER);
+    doc.rect(pageLeft, y, contentWidth, 24).fill(row.strong ? SUBTLE : '#FFFFFF').stroke(BORDER);
     doc.restore();
-    ltr(row.value, pageLeft + 10, y + 6, {
-      width: 120,
-      font: row.strong ? 'NaskhBold' : 'Naskh',
-      size: row.strong ? 11 : 9,
+    const sumFont = row.strong ? HEADING : BODY;
+    const sumSize = row.strong ? 12 : 10;
+    ltr(row.value, moneyBox.x + pad, y + 6, {
+      width: moneyBox.w - pad * 2,
+      font: row.strong ? HEADING : BODY,
+      size: row.strong ? 11 : 10,
       color: row.strong ? PRIMARY : row.color || TEXT,
-      align: 'left',
+      align: 'right',
     });
-    fillRtl(row.label, pageLeft + 140, y + 6, {
-      width: contentWidth - 150,
-      font: row.strong ? 'NaskhBold' : 'Naskh',
-      size: row.strong ? 11 : 9,
+    doc.font(sumFont).fontSize(sumSize);
+    const labelW = Math.min(240, Math.max(96, measureText(doc, row.label) + 8));
+    fillRtl(row.label, moneyBox.x + moneyBox.w + 10, y + 6, {
+      width: labelW,
+      font: sumFont,
+      size: sumSize,
       color: row.strong ? TEXT : MUTED,
+      align: 'right',
     });
-    y += 22;
+    y += 24;
   }
 
   y += 16;
   ensureSpace(90, false);
   const colW = (contentWidth - 16) / 2;
   const payX = pageLeft + colW + 16;
-  fillRtl('جدول الدفعات', payX, y, { width: colW, font: 'NaskhBold', size: 11 });
-  fillRtl('الشروط والاستثناءات', pageLeft, y, { width: colW, font: 'NaskhBold', size: 11 });
+  fillRtl('جدول الدفعات', payX, y, { width: colW, font: HEADING, size: 13 });
+  fillRtl('الشروط والاستثناءات', pageLeft, y, { width: colW, font: HEADING, size: 13 });
   y += 18;
   const payRows =
     stages.rows.length > 0
@@ -379,15 +437,20 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     String(quote.exclusions_text || '').trim(),
     stages.rows.length ? String(quote.terms_text || '').trim() : '',
   ].filter(Boolean);
-  const termsLines = wrapLogical(doc, termsBits.join(' ') || '—', colW, 'Naskh', 8);
-  const payHeight = Math.max(payRows.length * 16, termsLines.length * 12);
+  const termsLines = wrapLogical(doc, termsBits.join(' ') || '—', colW, BODY, 10);
+  const payHeight = Math.max(payRows.length * 18, termsLines.length * 14);
   ensureSpace(payHeight + 8, false);
   payRows.forEach((row, idx) => {
-    fillRtl(row.name, payX + 72, y + idx * 16, { width: colW - 72, size: 8, color: MUTED });
-    if (row.amount) ltr(row.amount, payX, y + idx * 16, { width: 70, size: 8, color: TEXT });
+    const rowY = y + idx * 18;
+    doc.font(BODY).fontSize(10);
+    const nameW = Math.min(colW - 128, Math.max(72, measureText(doc, row.name) + 8));
+    fillRtl(row.name, pageRight - nameW, rowY, { width: nameW, size: 10, color: MUTED, align: 'right' });
+    if (row.amount) {
+      ltr(row.amount, pageRight - nameW - 126, rowY, { width: 118, size: 10, color: TEXT, align: 'right' });
+    }
   });
   termsLines.forEach((line, idx) => {
-    fillRtl(line, pageLeft, y + idx * 12, { width: colW, size: 8, color: MUTED });
+    fillRtl(line, pageLeft, y + idx * 14, { width: colW, size: 10, color: MUTED, align: 'right' });
   });
   y += payHeight + 24;
 
@@ -396,15 +459,15 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
   doc.moveTo(pageLeft, y).lineTo(pageRight, y).stroke(BORDER);
   doc.restore();
   y += 14;
-  fillRtl('اعتماد شركة ديار', payX, y, { width: colW, font: 'NaskhBold', size: 10 });
-  fillRtl('موافقة وتوقيع العميل', pageLeft, y, { width: colW, font: 'NaskhBold', size: 10 });
+  fillRtl('اعتماد شركة ديار', payX, y, { width: colW, font: HEADING, size: 11 });
+  fillRtl('موافقة وتوقيع العميل', pageLeft, y, { width: colW, font: HEADING, size: 11 });
   y += 16;
-  ltr(legalEn, payX, y, { width: colW, size: 8, color: MUTED });
-  fillRtl(String(quote.customer_name || ''), pageLeft, y, { width: colW, size: 8, color: MUTED });
-  y += 28;
+  ltr(legalEn, payX, y, { width: colW, size: 10, color: MUTED, align: 'right' });
+  fillRtl(String(quote.customer_name || ''), pageLeft, y, { width: colW, size: 10, color: MUTED });
+  y += 36;
   doc.save();
-  doc.moveTo(pageLeft, y).lineTo(pageLeft + 140, y).stroke(BORDER);
-  doc.moveTo(payX, y).lineTo(payX + 140, y).stroke(BORDER);
+  doc.moveTo(pageLeft + 16, y).lineTo(pageLeft + colW - 16, y).stroke(BORDER);
+  doc.moveTo(payX + 16, y).lineTo(payX + colW - 16, y).stroke(BORDER);
   doc.restore();
 
   doc.end();
