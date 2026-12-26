@@ -1,0 +1,61 @@
+# Data schema (engine-local)
+
+This is **not** the ERP Postgres schema. It is the Pydantic contract inside `dyar_ai_engine.schema`. Future mapping to `ai_runs`, `boq_versions`, and `boq_lines` in `docs/DYAR-ERD-v0.2.md` is deferred.
+
+## Observation kinds
+
+| Kind | Meaning |
+| --- | --- |
+| `measured` | Recovered from geometry, a scale-correct drawing, or an explicit source document |
+| `predicted` | Model or heuristic output |
+| `actual` | Authorized site/finance actual, never inferred |
+
+Missing values stay `null`. Zero is only valid when the source recorded zero.
+
+## Core models
+
+### `Provenance`
+
+- `kind`: measured / predicted / actual
+- `source_uri`: required
+- `recorded_at`, `recorder`
+- `confidence`: optional, predicted only in practice (0–1)
+
+### `QuantityRecord` / `MoneyRecord`
+
+- `value` / `amount`: `Decimal | None`
+- Float inputs are rejected
+- Money currency default `EGP`
+
+### `DocumentRef`
+
+- `document_id`, `original_name`, `mime_type`, optional `sha256`, `source_uri`
+
+### `CatalogItem`
+
+- `sku`, `description`, `unit`
+- `match_status`: `matched | unmatched | synthetic`
+- **No price fields**
+
+### `BoqLineDraft`
+
+- `line_id`, `project_code`, `room`, `description`, `unit`
+- `quantity: Decimal | None`
+- `product_sku` optional (null if unmatched)
+- `measurement_basis` required
+- `provenance` required
+
+### `EngineRun`
+
+- `part` must be one of the twelve `ENGINE_PARTS`
+- `status`: planned / blocked / succeeded / failed
+
+## Local SQLite
+
+Table `artifact_index (id, kind, path, created_at)` indexes files under `DYAR_ARTIFACT_ROOT`. Blobs are not stored in SQLite.
+
+## Synthetic fixture columns
+
+`tests/fixtures/synthetic/boq_lines.csv`: `line_id, project_code, room, description, unit, quantity, kind, measurement_basis, product_sku`
+
+Empty `quantity` on `SYN-L03` is intentional.

@@ -1,0 +1,22 @@
+# Engineering rules
+
+Hard constraints for this package. Also see scoped [AGENTS.md](../AGENTS.md).
+
+1. **Python 3.12**, CPU-first. Do not require CUDA.
+2. **Isolation.** No edits to ERP app/server, no Supabase, no Hostinger, no production credentials.
+3. **Diff scope.** Changes live under `dyar-ai-engine/` unless a root ignore is strictly required.
+4. **Money** is `decimal.Decimal`. Reject `float`. Missing money is `None`, not `0`.
+5. **Quantities** use the same missing-vs-zero rule.
+6. **Kinds.** Label every figure `measured`, `predicted`, or `actual`. Do not mix silently.
+7. **Provenance.** `source_uri` is required. No invisible scale assumptions.
+8. **Never fabricate** quantities, prices, or payments.
+9. **Never invent catalog products** or catalog prices.
+10. **AI drafts are not approvals.** No self-approval of commercial decisions.
+11. **Drive.** Documented folder id is not a download argument. CLI ingest is forbidden in 0A.
+12. **Secrets stay out of git.** Empty `.env.example` only.
+13. **PDF.** Default `pypdf`. PyMuPDF only after license acceptance (`pdf-pymupdf` extra + `DYAR_ACCEPT_PYMUPDF_AGPL=1`).
+14. **Parameterized SQL** for SQLite (`?` placeholders).
+15. **No paid APIs.** No Docker requirement.
+16. **Tests** use synthetic fixtures. Assert HTTP status and persisted SQLite rows where relevant.
+17. **Do not train models** until a later phase with an evaluation report.
+18. **3D.** Hooks only. Do not install commercial 3D runtimes.

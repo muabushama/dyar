@@ -1,0 +1,4 @@
+line_id,project_code,room,description,unit,quantity,kind,measurement_basis,product_sku
+SYN-L01,SYNTH-VILLA-001,Living,SYNTHETIC ceramic floor tile 60x60,m2,20,measured,synthetic polygon area,SYN-TILE-6060
+SYN-L02,SYNTH-VILLA-001,Living,SYNTHETIC gypsum ceiling,m2,20,measured,synthetic polygon area,SYN-GYP-01
+SYN-L03,SYNTH-VILLA-001,Kitchen,SYNTHETIC wall paint,m2,,predicted,not measured in fixture,
