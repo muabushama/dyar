@@ -33,15 +33,15 @@ export function LoginScreen({
               void onSubmit(username, password);
             }}
           >
-            <Cluster className="justify-between">
-              <DyarLogo size="lg" />
-              <Cluster>
-                <ThemeSwitcher lang={lang} compact />
-                <Button variant="ghost" size="sm" onClick={onToggleLang}>
-                  {lang === 'ar' ? 'EN' : 'عربي'}
-                </Button>
-              </Cluster>
+            <Cluster className="justify-end">
+              <ThemeSwitcher lang={lang} compact />
+              <Button variant="ghost" size="sm" onClick={onToggleLang}>
+                {lang === 'ar' ? 'EN' : 'عربي'}
+              </Button>
             </Cluster>
+            <div className="flex justify-center py-1">
+              <DyarLogo size="hero" />
+            </div>
             <Stack gap="sm">
               <h1 className="font-headline text-headline-md text-on-surface">
                 {lang === 'ar' ? 'تسجيل الدخول' : 'Sign in'}

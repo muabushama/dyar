@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
     ],
   },
   transpilePackages: ['motion'],
-  serverExternalPackages: ['pg'],
+  serverExternalPackages: ['pg', 'pdfkit', 'fontkit', 'arabic-reshaper', 'bidi-js'],
   async headers() {
     return [
       {

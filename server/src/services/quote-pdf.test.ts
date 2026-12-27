@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import PDFDocument from 'pdfkit';
+import { FONT_BOLD, FONT_REG, shapeArabic, writePdfFixture, writeShapedText } from './quote-pdf.ts';
+
+function pdfHas(buffer: Buffer, needle: string): boolean {
+  return buffer.includes(Buffer.from(needle, 'utf8')) || buffer.toString('latin1').includes(needle);
+}
+
+async function renderFixture(): Promise<Buffer> {
+  assert.equal(existsSync(FONT_REG), true);
+  assert.equal(existsSync(FONT_BOLD), true);
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true });
+  const chunks: Buffer[] = [];
+  const done = new Promise<Buffer>((resolve, reject) => {
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+  });
+  doc.registerFont('Cairo', FONT_REG);
+  doc.registerFont('CairoBold', FONT_BOLD);
+  writeShapedText(doc, 'عرض سعر QT-2026-043 — DYAR', 48, 48, {
+    width: 500,
+    font: 'CairoBold',
+    size: 18,
+  });
+  writeShapedText(doc, 'العميل: أحمد Ali — ضريبة 14% — مبلغ 12500.50 ج.م', 48, 80, {
+    width: 500,
+    font: 'Cairo',
+    size: 10,
+  });
+  let y = 120;
+  for (let i = 1; i <= 48; i += 1) {
+    if (y > 740) {
+      doc.addPage();
+      y = 48;
+    }
+    writeShapedText(doc, `بند تشطيب ${i} / item ${i} — 12.5 م²`, 48, y, {
+      width: 500,
+      font: 'Cairo',
+      size: 9,
+    });
+    y += 16;
+  }
+  doc.end();
+  return done;
+}
+
+assert.match(shapeArabic('شركة ديار'), /شركة/);
+assert.match(shapeArabic('شركة ديار'), /ديار/);
+assert.match(shapeArabic('شركة ديار'), / /);
+assert.doesNotMatch(shapeArabic('شركة ديار'), /شركةديار/);
+assert.doesNotMatch(shapeArabic('عرض سعر'), /عرضسعر/);
+assert.doesNotMatch(shapeArabic('سعر الوحدة'), /سعرالوحدة/);
+assert.doesNotMatch(shapeArabic('إجمالي البنود'), /إجماليالبنود/);
+assert.doesNotMatch(shapeArabic('الشروط والاستثناءات'), /الشروطوالاستثناءات/);
+assert.doesNotMatch(shapeArabic('موافقة وتوقيع العميل'), /موافقةوتوقيع/);
+
+const mixed = 'سعر 12,500.50 EGP للبند Kitchen';
+const shaped = shapeArabic(`عرض سعر ${mixed}`);
+assert.match(shaped, /12,500\.50/);
+assert.match(shaped, /EGP/);
+assert.match(shaped, /Kitchen/);
+assert.doesNotMatch(shaped, /05\.005,21/);
+assert.doesNotMatch(shapeArabic('المبلغ 12500.50 ج.م'), /05\.00521/);
+
+const buffer = await renderFixture();
+assert.ok(buffer.subarray(0, 5).toString() === '%PDF-');
+assert.ok(pdfHas(buffer, '/Type /Page'));
+const pages = buffer.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || [];
+assert.ok(pages.length >= 2, `expected multi-page table, found ${pages.length}`);
+const file = await writePdfFixture(buffer, 'quote-arabic-multipage.pdf');
+assert.equal(existsSync(file), true);
+console.log(`quote-pdf tests passed ${file}`);

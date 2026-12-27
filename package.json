@@ -12,7 +12,8 @@
     "build": "npm run build --prefix server && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:cache": "npx tsx lib/query-cache.test.ts && npx tsx lib/net/safety.test.ts && npx tsx lib/crm-intake-save.test.ts && npx tsx lib/nav/routes.test.ts && npx tsx lib/tech-record.test.ts && npx tsx lib/sync/sse-fetch.test.ts && npx tsx lib/sync/sync.test.ts && npx tsx server/src/sync/families.test.ts && npx tsx server/src/sync/bus.test.ts && npx tsx server/src/sync/isolated-test-database.test.ts && npx tsx server/src/auth/tech-access.test.ts && npx tsx server/src/auth/audit.test.ts && npx tsx server/src/quantity.test.ts && npx tsx server/src/preview-guard.test.ts && npx tsx server/src/sync/events-route.test.ts && npx tsx server/src/db.pool.test.ts",
+    "test:cache": "npx tsx lib/query-cache.test.ts && npx tsx lib/net/safety.test.ts && npx tsx lib/crm-intake-save.test.ts && npx tsx lib/nav/routes.test.ts && npx tsx lib/tech-record.test.ts && npx tsx lib/sync/sse-fetch.test.ts && npx tsx lib/sync/sync.test.ts && npx tsx server/src/sync/families.test.ts && npx tsx server/src/sync/bus.test.ts && npx tsx server/src/sync/isolated-test-database.test.ts && npx tsx server/src/auth/tech-access.test.ts && npx tsx server/src/auth/audit.test.ts && npx tsx server/src/quantity.test.ts && npx tsx server/src/preview-guard.test.ts && npx tsx server/src/sync/events-route.test.ts && npx tsx server/src/db.pool.test.ts && npx tsx server/src/services/quotes-calc.test.ts",
+    "test:quotes": "npx tsx server/src/services/quotes-flow.test.ts && npx tsx server/src/services/quote-pdf.test.ts",
     "test:assignee-dispatch": "npx tsx server/src/sync/assignee-dispatch.test.ts",
     "clean": "next clean"
   },

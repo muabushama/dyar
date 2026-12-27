@@ -5,6 +5,7 @@ export interface PageResult<T> {
   total: number;
   limit: number;
   offset: number;
+  kpis?: Record<string, string | number>;
 }
 
 export function toQuery(params: Record<string, string | number | boolean | null | undefined> = {}): string {

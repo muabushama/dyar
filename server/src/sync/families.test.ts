@@ -106,6 +106,8 @@ async function main() {
   assert.equal(userMayReceiveFamily(finance, '/api/crm/campaigns'), true);
   assert.equal(userMayReceiveFamily(finance, '/api/crm/customers'), false);
 
+  assert.equal(familiesFromPath('/api/quotes/quotations')[0], '/api/quotes/quotations');
+  assert.ok(familiesFromPath('/api/quotes/quotations').includes('/api/quotes/overview'));
   assert.equal(familiesFromPath('/api/tech/surveys')[0], '/api/tech/surveys');
   assert.ok(familiesFromPath('/api/tech/surveys').includes('/api/tech/overview'));
   assert.ok(!familiesFromPath('/api/tech/surveys').includes('/api/tech'));

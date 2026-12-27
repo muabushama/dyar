@@ -31,6 +31,10 @@ export const metadata: Metadata = {
     description:
       'Bilingual Arabic/English enterprise ERP for construction and finishing management.',
   },
+  icons: {
+    icon: '/dyar-logo.png',
+    apple: '/dyar-logo.png',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -50,14 +50,34 @@ export interface CustomerRow {
 
 const CUSTOMER_SORT = ['created_at', 'code', 'full_name', 'status'];
 
+const CODE_TABLES: Record<string, { table: string; column: string }> = {
+  customers: { table: 'customers', column: 'code' },
+  campaigns: { table: 'campaigns', column: 'code' },
+  site_surveys: { table: 'site_surveys', column: 'code' },
+  boq_documents: { table: 'boq_versions', column: 'code' },
+  pricing_requests: { table: 'pricing_requests', column: 'code' },
+  customer_quotes: { table: 'customer_quotes', column: 'quote_code' },
+  contracts: { table: 'contracts', column: 'code' },
+  contract_addenda: { table: 'contract_addenda', column: 'code' },
+};
+
 export async function nextCode(client: Client, entity: string): Promise<string> {
-  const result = await client.query<{ next_display_code: string }>(
-    'select public.next_display_code($1) as next_display_code',
-    [entity]
-  );
-  const code = result.rows[0]?.next_display_code;
-  if (!code) throw badRequest(`Failed to generate code for ${entity}`);
-  return code;
+  const mapping = CODE_TABLES[entity];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const result = await client.query<{ next_display_code: string }>(
+      'select public.next_display_code($1) as next_display_code',
+      [entity]
+    );
+    const code = result.rows[0]?.next_display_code;
+    if (!code) throw badRequest(`Failed to generate code for ${entity}`);
+    if (!mapping) return code;
+    const taken = await client.query(
+      `select 1 from public.${mapping.table} where ${mapping.column} = $1 limit 1`,
+      [code]
+    );
+    if (!taken.rowCount) return code;
+  }
+  throw badRequest(`Failed to generate unique code for ${entity}`);
 }
 
 export async function lockPhones(client: Client, normalized: string[]): Promise<void> {
@@ -96,7 +116,7 @@ export async function listLookups(
      from public.crm_lookup_values where ${where} order by category, sort_order, code`,
     params
   );
-  return rows.rows.map((row) => ({
+  const items = rows.rows.map((row) => ({
     id: row.id,
     category: row.category,
     code: row.code,
@@ -105,6 +125,7 @@ export async function listLookups(
     isActive: row.is_active,
     sortOrder: row.sort_order,
   }));
+  return items;
 }
 
 export async function upsertLookup(

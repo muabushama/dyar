@@ -741,6 +741,19 @@ export async function reviewDrawing(
     );
     const drawing = locked.rows[0];
     if (!drawing) throw notFound('Drawing', id);
+    if (input.action === 'approve') {
+      const files = await client.query<{ n: string }>(
+        `select count(*)::text as n
+           from public.drawing_revisions r
+           join public.document_versions dv on dv.id = r.document_version_id
+           join public.files f on f.id = dv.file_id
+          where r.drawing_request_id = $1::bigint`,
+        [drawing.id]
+      );
+      if (Number(files.rows[0]?.n || 0) < 1) {
+        throw badRequest('Drawing approval requires an uploaded document');
+      }
+    }
     const status = input.action === 'approve' ? 'approved' : 'revision_requested';
     await client.query(
       `update public.drawing_requests set status = $2, reviewed_by_user_id = $3::uuid, reviewed_at = now(), updated_at = now()

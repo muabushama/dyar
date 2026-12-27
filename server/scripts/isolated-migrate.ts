@@ -1,5 +1,5 @@
 /**
- * Apply migrations 000–011 only to dyar_isolated_test on loopback.
+ * Apply migrations 000–012 only to dyar_isolated_test on loopback.
  * Never uses production DATABASE_MIGRATION_URL.
  */
 import { closeDatabase, query } from '../src/db.ts';

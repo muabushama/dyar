@@ -23,17 +23,21 @@
     "test": "tsx scripts/auth-security.test.ts && tsx scripts/client-ip.test.ts && tsx src/quantity.test.ts && tsx src/preview-guard.test.ts && tsx scripts/phase2-runtime.test.ts && tsx scripts/phase3-crm.test.ts && tsx scripts/phase35-crm-apis.test.ts"
   },
   "dependencies": {
+    "arabic-reshaper": "^1.1.0",
+    "bidi-js": "^1.1.0",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
+    "pdfkit": "^0.21.0",
     "pg": "^8.16.3",
-    "zod": "^3.25.76",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
     "@types/node": "^20.19.9",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "^8.15.5",
     "tsx": "^4.20.5"
   }

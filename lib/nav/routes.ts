@@ -5,11 +5,13 @@ export const UUID_RE =
 
 export type CrmTab = 'overview' | 'customers' | 'leads' | 'units' | 'calendar' | 'campaigns' | 'analytics' | 'profile';
 export type TechTab = 'overview' | 'workspaces' | 'surveys' | 'drawings' | 'requirements' | 'boq';
+export type QuotesTab = 'overview' | 'requests' | 'pricing' | 'quotations' | 'contracts' | 'addenda';
 
 export type AppLocation = {
   module: ModuleId;
   crmTab: CrmTab;
   techTab: TechTab;
+  quotesTab: QuotesTab;
   recordId: string | null;
   projectId: string | null;
   view: string | null;
@@ -21,6 +23,7 @@ const MODULE_PATHS: Record<ModuleId, string> = {
   overview: '/overview',
   sales: '/crm',
   tech: '/tech',
+  quotes: '/quotes',
   qc: '/qc',
   projects: '/projects',
   field: '/field',
@@ -80,6 +83,24 @@ const TECH_TAB_TO_SEGMENT: Record<TechTab, string> = {
   boq: 'boq',
 };
 
+const QUOTES_TABS: Record<string, QuotesTab> = {
+  overview: 'overview',
+  requests: 'requests',
+  pricing: 'pricing',
+  quotations: 'quotations',
+  contracts: 'contracts',
+  addenda: 'addenda',
+};
+
+const QUOTES_TAB_TO_SEGMENT: Record<QuotesTab, string> = {
+  overview: 'overview',
+  requests: 'requests',
+  pricing: 'pricing',
+  quotations: 'quotations',
+  contracts: 'contracts',
+  addenda: 'addenda',
+};
+
 export function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID_RE.test(value));
 }
@@ -125,6 +146,23 @@ export function hrefForTechTab(
   return query ? `${path}?${query}` : path;
 }
 
+export function hrefForQuotesTab(
+  tab: QuotesTab,
+  recordId?: string | null,
+  extra?: { project?: string | null; view?: string | null }
+): string {
+  let path = '/quotes';
+  if (tab !== 'overview') {
+    const segment = QUOTES_TAB_TO_SEGMENT[tab];
+    path = isTechRecordId(recordId) ? `/quotes/${segment}/${encodeURIComponent(recordId)}` : `/quotes/${segment}`;
+  }
+  const params = new URLSearchParams();
+  if (extra?.project) params.set('project', extra.project);
+  if (extra?.view && ALLOWED_VIEWS.has(extra.view)) params.set('view', extra.view);
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export function parseAppLocation(pathname: string, search = ''): AppLocation {
   const path = pathname.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
@@ -137,6 +175,7 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
     module,
     crmTab: 'overview',
     techTab: 'overview',
+    quotesTab: 'overview',
     recordId: null,
     projectId,
     view,
@@ -145,7 +184,7 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
     ...extra,
   });
 
-  const base = { recordId: null as string | null, projectId, view };
+  const base = { recordId: null as string | null, projectId, view, quotesTab: 'overview' as QuotesTab };
 
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'overview')) {
     return {
@@ -200,6 +239,24 @@ export function parseAppLocation(pathname: string, search = ''): AppLocation {
       }
     }
     return invalid('tech', { techTab: tab });
+  }
+
+  if (parts[0] === 'quotes') {
+    if (parts.length === 1 || (parts.length === 2 && parts[1] === 'overview')) {
+      return { module: 'quotes', crmTab: 'overview', techTab: 'overview', ...base, href: path, valid: true };
+    }
+    const tab = QUOTES_TABS[parts[1]];
+    if (!tab) return invalid('quotes');
+    if (parts.length === 2) {
+      return { module: 'quotes', crmTab: 'overview', techTab: 'overview', ...base, quotesTab: tab, href: path, valid: true };
+    }
+    if (parts.length === 3) {
+      const recordId = decodeURIComponent(parts[2]);
+      if (isTechRecordId(recordId)) {
+        return { module: 'quotes', crmTab: 'overview', techTab: 'overview', ...base, quotesTab: tab, recordId, href: path, valid: true };
+      }
+    }
+    return invalid('quotes', { quotesTab: tab });
   }
 
   const moduleId = PATH_TO_MODULE.get(parts[0]);

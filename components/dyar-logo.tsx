@@ -2,15 +2,17 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import { DYAR_LOGO_URL } from '@/lib/dyar-data';
 
 interface DyarLogoProps {
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'hero';
 }
 
 const SIZES = {
-  sm: { className: 'w-9 h-9', px: 36 },
-  md: { className: 'w-10 h-10', px: 40 },
-  lg: { className: 'w-12 h-12', px: 48 },
+  sm: { className: 'w-16 h-9', width: 64, height: 36 },
+  md: { className: 'w-[4.5rem] h-10', width: 72, height: 40 },
+  lg: { className: 'w-28 h-16', width: 112, height: 64 },
+  hero: { className: 'w-72 h-40', width: 288, height: 160 },
 };
 
 export function DyarLogo({ size = 'md' }: DyarLogoProps) {
@@ -20,23 +22,24 @@ export function DyarLogo({ size = 'md' }: DyarLogoProps) {
   if (failed) {
     return (
       <div
-        className={`${dim.className} rounded bg-accent text-on-accent flex items-center justify-center font-headline font-bold text-title-md border border-outline/40 shrink-0 select-none`}
+        className={`${dim.className} rounded-sm bg-black text-[#C8102E] flex items-center justify-center font-headline font-bold text-title-md shrink-0 select-none`}
         aria-label="DYAR"
       >
-        D
+        DYAR
       </div>
     );
   }
 
   return (
     <Image
-      src="/dyar-logo.jpg"
-      alt="DYAR"
-      width={dim.px}
-      height={dim.px}
+      src={DYAR_LOGO_URL}
+      alt="DYAR — Designed for Luxury"
+      width={dim.width}
+      height={dim.height}
       priority
+      unoptimized
       onError={() => setFailed(true)}
-      className={`${dim.className} rounded object-cover border border-sidebar-border shrink-0 bg-sidebar`}
+      className={`${dim.className} rounded-sm object-contain bg-black shrink-0`}
     />
   );
 }

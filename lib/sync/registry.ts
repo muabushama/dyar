@@ -18,6 +18,12 @@ export const RESOURCE_FAMILIES = {
   techDrawings: '/api/tech/drawings',
   techRequirements: '/api/tech/requirements',
   techBoq: '/api/tech/boq',
+  quotesOverview: '/api/quotes/overview',
+  quotesRequests: '/api/quotes/requests',
+  quotesPricing: '/api/quotes/pricing',
+  quotesQuotations: '/api/quotes/quotations',
+  quotesContracts: '/api/quotes/contracts',
+  quotesAddenda: '/api/quotes/addenda',
 } as const;
 
 const DEPENDENTS: Record<string, string[]> = {
@@ -85,6 +91,12 @@ const DEPENDENTS: Record<string, string[]> = {
     RESOURCE_FAMILIES.techWorkspaces,
   ],
   [RESOURCE_FAMILIES.techBoq]: [RESOURCE_FAMILIES.techBoq, RESOURCE_FAMILIES.techOverview, RESOURCE_FAMILIES.techWorkspaces],
+  [RESOURCE_FAMILIES.quotesOverview]: [RESOURCE_FAMILIES.quotesOverview],
+  [RESOURCE_FAMILIES.quotesRequests]: [RESOURCE_FAMILIES.quotesRequests, RESOURCE_FAMILIES.quotesOverview, RESOURCE_FAMILIES.quotesPricing],
+  [RESOURCE_FAMILIES.quotesPricing]: [RESOURCE_FAMILIES.quotesPricing, RESOURCE_FAMILIES.quotesOverview, RESOURCE_FAMILIES.quotesRequests],
+  [RESOURCE_FAMILIES.quotesQuotations]: [RESOURCE_FAMILIES.quotesQuotations, RESOURCE_FAMILIES.quotesOverview],
+  [RESOURCE_FAMILIES.quotesContracts]: [RESOURCE_FAMILIES.quotesContracts, RESOURCE_FAMILIES.quotesOverview, RESOURCE_FAMILIES.quotesAddenda],
+  [RESOURCE_FAMILIES.quotesAddenda]: [RESOURCE_FAMILIES.quotesAddenda, RESOURCE_FAMILIES.quotesOverview, RESOURCE_FAMILIES.quotesContracts],
   [RESOURCE_FAMILIES.overview]: [RESOURCE_FAMILIES.overview],
   [RESOURCE_FAMILIES.analytics]: [RESOURCE_FAMILIES.analytics],
 };
@@ -107,6 +119,12 @@ export const FAMILY_READ_PERMISSION: Record<string, string> = {
   [RESOURCE_FAMILIES.techDrawings]: 'technical_office.read',
   [RESOURCE_FAMILIES.techRequirements]: 'technical_office.read',
   [RESOURCE_FAMILIES.techBoq]: 'technical_office.read',
+  [RESOURCE_FAMILIES.quotesOverview]: 'quotations.read',
+  [RESOURCE_FAMILIES.quotesRequests]: 'pricing.read',
+  [RESOURCE_FAMILIES.quotesPricing]: 'pricing.read',
+  [RESOURCE_FAMILIES.quotesQuotations]: 'quotations.read',
+  [RESOURCE_FAMILIES.quotesContracts]: 'contracts.read',
+  [RESOURCE_FAMILIES.quotesAddenda]: 'contracts.read',
 };
 
 export const HEAVY_FAMILIES = new Set<string>([RESOURCE_FAMILIES.analytics]);

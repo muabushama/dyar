@@ -68,6 +68,9 @@ async function main() {
   assert.equal(isRegisteredFamily('/api/tech/boq'), true);
   assert.equal(RESOURCE_FAMILIES.techSurveys, '/api/tech/surveys');
   assert.notEqual(RESOURCE_FAMILIES.techSurveys, RESOURCE_FAMILIES.techBoq);
+  assert.equal(isRegisteredFamily('/api/quotes/overview'), true);
+  assert.equal(isRegisteredFamily('/api/quotes/quotations'), true);
+  assert.equal(RESOURCE_FAMILIES.quotesOverview, '/api/quotes/overview');
 
   const a = syncAudienceFromUserId('user-1');
   const b = syncAudienceFromUserId('user-1');
