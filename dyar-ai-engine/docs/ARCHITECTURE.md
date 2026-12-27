@@ -69,7 +69,7 @@ Match descriptions to SKUs. Unmatched products stay `unmatched`. Do not invent c
 
 ## Part 7 — Predictive estimation
 
-sklearn / CatBoost on CPU via joblib. Outputs are **predicted**. Training is out of Phase 0A. Predictions must not be labelled actual or measured.
+Phase 7 `dyar_ai_engine.train` fits CPU estimators with LOPO on development projects. Outputs are **predicted**. Holdout stays locked. CatBoost is coverage-gated. See [MODEL_TRAINING_REPORT.md](MODEL_TRAINING_REPORT.md). Predictions must not be labelled actual or measured.
 
 ## Part 8 — Actuals reconciliation
 

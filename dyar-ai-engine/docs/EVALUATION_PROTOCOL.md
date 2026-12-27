@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Phase 6 does **not** train or score models. Pricing tests prove fallback kind, cutoff isolation, holdout refusal, and Decimal attach on a SYNTHETIC book. Quantity lines still use exact `Decimal` equality against `quantity/goldens/engineer_reviewed.json`. Drawing quantities and design-vision P/R remain software tests, not substitutes for real-plan review. This document freezes the rules so later phases cannot silently skip them.
+Phase 7 trains CPU estimators on **development** projects only. Official scores are leave-one-project-out. Synthetic software-test metrics are labelled `SYNTHETIC` and are not an evaluation set. Pricing tests still prove fallback kind, cutoff isolation, holdout refusal, and Decimal attach. Quantity lines still use exact `Decimal` equality against `quantity/goldens/engineer_reviewed.json`. Drawing quantities and design-vision P/R remain software tests, not substitutes for real-plan review. This document freezes the rules so later phases cannot silently skip them.
 
 ## Split
 
@@ -41,6 +41,7 @@ A model artifact may be recorded under `DYAR_ARTIFACT_ROOT` only if:
 
 - Reporting accuracy on the training split as the official number
 - Filling missing actuals with predictions before scoring
-- Training in Phase 0A–6
 - Scoring a quote against rates that did not exist at the prediction cutoff
 - Treating a historical comparable as a current market price
+- Using executed quantity, actual payments, final cost, or future prices as model inputs
+- Unlocking holdout for fitting or transform `fit`

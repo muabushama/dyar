@@ -107,6 +107,12 @@ SQLite file `$DYAR_ARTIFACT_ROOT/pricing/price_book.sqlite`. Never committed. Co
 
 Pydantic `PriceEntry` / `QuoteRequest` / `PriceQuote` in `dyar_ai_engine.pricing.types`. Match kinds: `exact_approved`, `approved_equivalent`, `historical_comparable`, `unknown_manual`. See [PRICING_ENGINE_REPORT.md](PRICING_ENGINE_REPORT.md). Seed is SYNTHETIC only.
 
+### Training rows (Phase 7)
+
+Pydantic-free `FeatureRow` in `dyar_ai_engine.train.types`. Allowlisted inference-time columns only. Labels (`present`, `quantity`, `deviation`, `project_value`) are not features. `scoring_unit_rate` is evaluation-only. Filled matrices, joblib dumps, and fingerprints stay under `$DYAR_ARTIFACT_ROOT/train/v1/` and are not committed.
+
+See [MODEL_TRAINING_REPORT.md](MODEL_TRAINING_REPORT.md).
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.

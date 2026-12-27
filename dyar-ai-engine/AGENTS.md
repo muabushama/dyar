@@ -6,10 +6,10 @@ Scoped contract for work **inside `dyar-ai-engine/` only**. Root `AGENTS.md` rem
 
 - Independently executable Python 3.12 app. CPU-first.
 - No ERP integration, no Express `/api` changes, no Next.js, no Supabase, no Hostinger, no production access.
-- No Docker requirement. No paid APIs. No model training in Phase 6.
+- No Docker requirement. No paid APIs. Phase 7 trains only on development LOPO; holdout stays locked.
 - No external vision APIs. Company documents must not be sent to another provider.
 - Never invent waste percentages, hidden service dimensions, or current market prices.
-- Never commit confidential price books or `*.sqlite` rate files.
+- Never commit confidential price books, `*.sqlite` rate files, trained models, or private feature tables.
 - Drive ingest uses the official read-only Google Drive API and env secrets only.
   Folder id `16FMoe27h_M9WoILMcknhP5uMkohBzmqc`. Stop before real access if
   credentials are missing. Never make the original folder public. Never log
@@ -55,6 +55,7 @@ python -m dyar_ai_engine drawings --synthetic
 python -m dyar_ai_engine vision --synthetic
 python -m dyar_ai_engine quantities --synthetic
 python -m dyar_ai_engine pricing --synthetic
+python -m dyar_ai_engine train --synthetic
 python -m pytest
 python -m ruff check src tests
 ```
@@ -62,7 +63,7 @@ python -m ruff check src tests
 ## Do not
 
 - Modify files outside `dyar-ai-engine/` unless a root ignore is strictly required.
-- Train models or wire FastAPI into the ERP.
+- Unlock holdout, commit models, or wire FastAPI into the ERP.
 - Bypass Drive 403 errors or use gdown on the confidential folder.
 - Install commercial 3D software (3ds Max, V-Ray, Autodesk).
 

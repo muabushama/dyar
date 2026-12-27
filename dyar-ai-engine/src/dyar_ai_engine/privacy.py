@@ -34,6 +34,7 @@ EXCLUDED_SUFFIXES = frozenset(
         ".onnx",
         ".sqlite",
         ".db",
+        ".parquet",
     }
 )
 

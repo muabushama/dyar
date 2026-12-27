@@ -1,6 +1,6 @@
 # Dataset readiness (sanitized)
 
-Status: **not ready for training**. Phase 1 ETL ran on **synthetic** fixtures because Drive secrets were missing. No model was trained.
+Status: **not ready for real-project training**. Phase 7 training code exists and ran LOPO on a **synthetic** nine-project corpus. Drive secrets are still missing. Holdout stays locked. Synthetic metrics are not an evaluation set.
 
 ## Real dataset
 
@@ -29,4 +29,4 @@ Owner setup: [DATASET_SETUP.md](DATASET_SETUP.md). Do not make the original fold
 
 ## Training
 
-Forbidden until a later owner-approved phase with an evaluation report. The synthetic set is **not** an evaluation set ([EVALUATION_PROTOCOL.md](EVALUATION_PROTOCOL.md)).
+Synthetic LOPO software tests: yes ([MODEL_TRAINING_REPORT.md](MODEL_TRAINING_REPORT.md)). Real labelled extracts: **no**. The synthetic set is **not** an evaluation set ([EVALUATION_PROTOCOL.md](EVALUATION_PROTOCOL.md)). CatBoost is skipped until project coverage justifies it.

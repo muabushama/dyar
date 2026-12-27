@@ -1,12 +1,12 @@
 # DYAR AI Engine
 
-Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 6 adds an independent private price book.**
+Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 7 adds CPU LOPO training on development projects.**
 
 This directory is not the ERP. It does not talk to Supabase, Hostinger, or the Next.js/Express app. FastAPI exists as a future integration stub.
 
 ## Status
 
-Phase **6** — Drive ingest + audit + ETL + Decimal finance + 2D drawings + local design vision + QS rules + independent pricing (synthetic until secrets exist). No model training. No remote vision APIs. No confidential price books in git.
+Phase **7** — Drive ingest + audit + ETL + Decimal finance + 2D drawings + local design vision + QS rules + independent pricing + CPU training (synthetic until secrets exist). Holdout locked. No remote vision APIs. No models or confidential books in git.
 
 Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 
@@ -55,6 +55,7 @@ python -m dyar_ai_engine drawings --synthetic
 python -m dyar_ai_engine vision --synthetic
 python -m dyar_ai_engine quantities --synthetic
 python -m dyar_ai_engine pricing --synthetic
+python -m dyar_ai_engine train --synthetic
 ```
 
 Streamlit (scaffold, synthetic only):
@@ -84,6 +85,7 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/DESIGN_VISION_REPORT.md](docs/DESIGN_VISION_REPORT.md) | Interior design vision (Phase 4) |
 | [docs/QUANTITY_RULES_REPORT.md](docs/QUANTITY_RULES_REPORT.md) | Quantity surveying rules (Phase 5) |
 | [docs/PRICING_ENGINE_REPORT.md](docs/PRICING_ENGINE_REPORT.md) | Independent pricing engine (Phase 6) |
+| [docs/MODEL_TRAINING_REPORT.md](docs/MODEL_TRAINING_REPORT.md) | CPU LOPO training (Phase 7) |
 | [docs/DATA_PRIVACY.md](docs/DATA_PRIVACY.md) | Exclusion policy |
 | [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) | How models will be judged |
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |

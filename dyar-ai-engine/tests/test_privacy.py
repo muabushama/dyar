@@ -32,4 +32,8 @@ def test_exclusion_helper(package_root: Path) -> None:
         package_root=package_root,
     )
     assert is_excluded_path(package_root / "artifacts" / "pricing" / "price_book.sqlite")
-    assert "*.sqlite" in (package_root / ".gitignore").read_text(encoding="utf-8")
+    text = (package_root / ".gitignore").read_text(encoding="utf-8")
+    assert "*.sqlite" in text
+    assert "*.joblib" in text
+    assert "*.cbm" in text
+    assert "*.parquet" in text

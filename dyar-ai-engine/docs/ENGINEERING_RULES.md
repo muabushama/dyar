@@ -18,7 +18,7 @@ Hard constraints for this package. Also see scoped [AGENTS.md](../AGENTS.md).
 14. **Parameterized SQL** for SQLite (`?` placeholders).
 15. **No paid APIs.** No Docker requirement.
 16. **Tests** use synthetic fixtures. Assert HTTP status and persisted SQLite rows where relevant.
-17. **Do not train models** until a later phase with an evaluation report.
+17. **Training.** Development LOPO only. Never unlock holdout. Never commit models or private feature tables. Never use executed qty, payments, final cost, or future prices as inputs. Official metrics are OOF.
 18. **3D.** Hooks only. Do not install commercial 3D runtimes.
 19. **Drawings.** Never invent dimensions or storey heights. Overlays of real plans stay private (artifact root, not git). Default PDF backend stays BSD (`pypdf`).
 20. **Vision.** Local CPU only. No external vision APIs. Appearance is not a verified spec. Do not assume visible furniture is in contract. Do not train large models from scratch here.

@@ -54,6 +54,8 @@ confidential/
 **/vision/v1/
 **/quantity/v1/
 **/pricing/v1/
+**/train/v1/
+*.parquet
 
 # Private price books (never commit confidential rates; *.sqlite already ignored)
 

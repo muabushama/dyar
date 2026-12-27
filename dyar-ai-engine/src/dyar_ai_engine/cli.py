@@ -157,6 +157,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Quote the SYNTHETIC price book (never a confidential book)",
     )
+
+    train = sub.add_parser(
+        "train",
+        help="Phase 7 CPU training (LOPO on development projects; holdout locked)",
+    )
+    train.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Train on the SYNTHETIC nine-project corpus (not real DYAR jobs)",
+    )
     return parser
 
 
@@ -514,6 +524,26 @@ def cmd_pricing(*, synthetic: bool) -> int:
     return 0 if run.exact >= 1 and run.unknown >= 1 else 1
 
 
+def cmd_train(*, synthetic: bool) -> int:
+    from dyar_ai_engine.train.engine import run_synthetic_training, sanitized_payload, write_counts
+
+    if not synthetic:
+        print(
+            "Real-dataset training is blocked: Drive is not synced, holdout stays locked. "
+            "Pass --synthetic for the software-test corpus.",
+            file=sys.stderr,
+        )
+        return 3
+    settings = load_settings()
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else None
+    run = run_synthetic_training(artifact_root)
+    if artifact_root is not None:
+        write_counts(run, artifact_root)
+    payload = sanitized_payload(run)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if run.holdout_used is False and run.n_development_projects >= 2 else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -576,5 +606,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_quantities(synthetic=args.synthetic)
     if args.command == "pricing":
         return cmd_pricing(synthetic=args.synthetic)
+    if args.command == "train":
+        return cmd_train(synthetic=args.synthetic)
     parser.error(f"unknown command {args.command}")
     return 2

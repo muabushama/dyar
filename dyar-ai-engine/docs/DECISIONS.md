@@ -90,6 +90,12 @@
 
 **Why:** Owner Phase 6: configurable private book, no invented market prices, holdout isolation, Decimal integration.
 
+## ADR-018 — CPU LOPO training; holdout stays locked
+
+**Decision:** Phase 7 trains only on development projects with leave-one-project-out. Transforms and nested Ridge α are fit on the outer training projects. Features are an inference-time allowlist (areas, rooms, geometry, openings, ceilings, design flags, known scope, metadata). Executed qty, payments, final cost, and future prices raise `LeakageError`. CatBoost requires ≥ 20 projects and ≥ 200 rows; item-specific models need a family in ≥ 4 train projects. Physical qty predictions are clipped at 0; deviations are a separate task. Official metrics are OOF; the selected model is the simplest that beats historical median by a fixed margin. Sklearn uses float64 only at the estimator boundary; reported money/qty errors are Decimal. Artifacts go under `DYAR_ARTIFACT_ROOT/train/v1/` with a config fingerprint; missing dest is a blocker, not a git write. Synthetic corpora are software tests, not independent real projects.
+
+**Why:** Owner Phase 7: ~9 projects, CPU-first, no holdout unlock, no committed models, no leakage of actuals into X.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.
