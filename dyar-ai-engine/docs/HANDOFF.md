@@ -1,8 +1,8 @@
-# Handoff — Phase 2
+# Handoff — Phase 3
 
 ## For the next agent
 
-You are taking over **DYAR AI Engine** after Phase **2** (deterministic financial engine).
+You are taking over **DYAR AI Engine** after Phase **3** (2D engineering drawing extraction).
 
 - Package root: `dyar-ai-engine/`
 - Branch: `feature/dyar-ai-engine` only
@@ -10,7 +10,7 @@ You are taking over **DYAR AI Engine** after Phase **2** (deterministic financia
 - Do not open a PR unless the owner asks
 - Do not train models
 - Do not read holdout certificate/BOQ targets
-- Do not commit company financial records
+- Do not commit company financial records or real drawing overlays
 - Do not touch ERP files (`app/`, `server/`, `lib/`, root `AGENTS.md`, etc.)
 
 ## How to run
@@ -19,35 +19,38 @@ You are taking over **DYAR AI Engine** after Phase **2** (deterministic financia
 cd dyar-ai-engine
 source .venv/bin/activate
 python -m dyar_ai_engine doctor
-python -m dyar_ai_engine finance --synthetic
+python -m dyar_ai_engine drawings --synthetic
 python -m pytest
 python -m ruff check src tests
 ```
 
+- Drawing extraction: [DRAWING_EXTRACTION_REPORT.md](DRAWING_EXTRACTION_REPORT.md)
 - Financial engine: [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md)
 - ETL: [ETL.md](ETL.md)
 - Drive setup: [DATASET_SETUP.md](DATASET_SETUP.md)
 
 ## Tests (this checkpoint)
 
-- `python -m pytest` — 116 passed
+- `python -m pytest` — drawing + prior phases
 - `python -m ruff check src tests` — clean
-- `python -m dyar_ai_engine finance --synthetic` — complete + accountant_reviewed goldens verified; incomplete/mismatch not verified
+- `python -m dyar_ai_engine drawings --synthetic` — vector pypdf; verified on SYNTHETIC golden; stdout has counts only
 
 ## What is already true
 
-- Drive ingest, holdout-locked audit, canonical ETL (Phase 0B–1)
-- Decimal financial engine with traces, rounding policy, double-count guards
-- Synthetic goldens only; company books stay out of git
-- Ambiguous company rules listed as pending owner/accountant approval
+- Drive ingest, holdout-locked audit, canonical ETL, Decimal financial engine (Phase 0B–2)
+- Vector-first PDF drawing extraction with scale from written dimensions
+- Duplicate floor/ceiling counting by `space_key`
+- DXF/IFC adapters are interfaces only
+- Overlays under `$DYAR_ARTIFACT_ROOT/drawings/overlays/` (gitignored)
+- Synthetic goldens only; company drawings stay out of git
 
 ## Real dataset
 
-**Not synced.** Do not fabricate real-project findings. Do not commit datasets.
+**Not synced.** Do not fabricate real-project findings. Do not commit datasets or overlay PNGs of real plans.
 
 ## Next
 
-Owner-approved Phase 3 as specified at the time (roadmap 2D geometry may still be pending). Holdout stays locked. No training. Financial defaults in [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md) need accountant sign-off before use on real certificates.
+Owner-approved next phase as specified at the time (roadmap catalog matching / training remain later). Holdout stays locked. No training. PyMuPDF stays off unless legal review accepts AGPL. Financial defaults in [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md) still need accountant sign-off.
 
 ## Deploy risk (read before any push)
 

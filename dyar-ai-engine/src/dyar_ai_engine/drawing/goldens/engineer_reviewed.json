@@ -1,0 +1,15 @@
+{
+  "marker": "SYNTHETIC",
+  "review_status": "engineer_reviewed",
+  "reviewer": "SYNTHETIC fixture reviewer — not a real DYAR drawing",
+  "expected": {
+    "floor_area": "20.00",
+    "perimeter": "18.00",
+    "wall_length_total": "18.00",
+    "door_width": "1.00",
+    "window_width": "1.20",
+    "wall_area_gross": "54.00",
+    "opening_area_total": null,
+    "ceiling_area": "20.00"
+  }
+}

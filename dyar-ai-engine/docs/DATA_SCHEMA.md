@@ -35,7 +35,7 @@ Pydantic models in `dyar_ai_engine.schema.canonical`. JSON Schema: `src/dyar_ai_
 | --- | --- |
 | `projects` | Anonymous project, split, completeness |
 | `documents` | File identity, role, hash |
-| `drawing_pages` | PDF page boxes (no takeoff yet) |
+| `drawing_pages` | PDF page boxes (Phase 3 takeoff is `CanonicalDrawing`, not this table) |
 | `rooms` / `room_dimensions` / `openings` | Schedule geometry |
 | `materials` / `design_features` | Finish notes with original + normalized text |
 | `boq_catalog` | `family\|spec\|unit` keys (60x60 ≠ 30x30) |
@@ -48,6 +48,22 @@ Pydantic models in `dyar_ai_engine.schema.canonical`. JSON Schema: `src/dyar_ai_
 ### Finance certificate JSON (Phase 2)
 
 Structured input for `dyar_ai_engine.finance` (not the ERP ledger). Fields: contracted/executed lines (`supply_only`, `installation_only`, `supply_and_install`, `lump_sum`, `percentage_fee`), adjustments, previous certificates, payments, optional `reference` totals. See [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md). Packaged goldens are SYNTHETIC only.
+
+### Canonical drawing JSON (Phase 3)
+
+Pydantic `CanonicalDrawing` in `dyar_ai_engine.drawing.types`. Filled geometry and overlay PNGs stay under `$DYAR_ARTIFACT_ROOT/drawings/` and are not committed.
+
+| Field | Role |
+| --- | --- |
+| `coordinate_system` | PDF user space (`pt`) then world metres |
+| `scale` | `meters_per_point` or incomplete/conflicting |
+| `page_classes` | floor / ceiling / elevation / section / furniture / lighting / other |
+| `rooms` | `space_key`, `polygon_m`, `wall_thickness_m`, `elevation_m`, walls, openings, evidence |
+| `symbols` | Supported lighting/furniture tokens only |
+| `quantities` | Measured drafts; missing stays `null` |
+| `overlay_path` | Private PNG path; never git |
+
+See [DRAWING_EXTRACTION_REPORT.md](DRAWING_EXTRACTION_REPORT.md). Packaged goldens are SYNTHETIC only.
 
 ### `DatasetManifest` (Phase 0B)
 

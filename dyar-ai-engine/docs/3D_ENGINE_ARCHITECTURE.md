@@ -6,12 +6,14 @@ Phase 0A does **not** install 3ds Max, V-Ray, Autodesk viewers, Blender, or any 
 
 Later phases may attach open, file-based 3D so room volumes and openings can feed **measured** takeoff. Until then, part `three_d_engine_hooks` is an interface namespace.
 
+Phase 3 stores 2D `CanonicalDrawing` (metres after written-dimension scale) as the input contract for later extrusion. DXF/IFC loaders are Protocol stubs in `dyar_ai_engine.drawing.adapters` and raise `DrawingAdapterError`.
+
 ## Planned adapters (unimplemented)
 
 | Adapter | Input | Output kind |
 | --- | --- | --- |
 | `GltfSceneAdapter` | `.gltf` / `.glb` | measured mesh metadata |
-| `IfcStubAdapter` | `.ifc` (future optional dep) | measured spaces |
+| `DxfAdapter` / `IfcAdapter` | `.dxf` / `.ifc` | interface only in Phase 3 |
 | `RasterFallback` | plan images | stays in 2D OpenCV/Shapely |
 
 Each adapter must return provenance with `kind=measured` only when units and scale are known. Otherwise return no quantity.

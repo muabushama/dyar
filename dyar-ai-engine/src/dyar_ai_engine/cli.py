@@ -105,6 +105,22 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to a SYNTHETIC certificate JSON (never company books)",
     )
+
+    drawings = sub.add_parser(
+        "drawings",
+        help="Phase 3 2D vector drawing extraction (no invented dimensions)",
+    )
+    drawings.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Extract the SYNTHETIC vector drawing fixture",
+    )
+    drawings.add_argument(
+        "--pdf",
+        type=Path,
+        default=None,
+        help="Local PDF (overlays stay private)",
+    )
     return parser
 
 
@@ -332,6 +348,45 @@ def cmd_finance(*, synthetic: bool, golden: Path | None) -> int:
         return 1
 
 
+def cmd_drawings(*, synthetic: bool, pdf: Path | None) -> int:
+    from dyar_ai_engine.drawing.engine import extract_drawing, extract_synthetic_drawings
+
+    settings = load_settings()
+    data_root = Path(settings.data_root) if settings.data_root else Path("data")
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    if synthetic:
+        run = extract_synthetic_drawings(artifact_root, data_root)
+        drawing = run.drawing
+    elif pdf is not None:
+        drawing = extract_drawing(
+            pdf,
+            drawing_id=pdf.stem,
+            artifact_root=artifact_root,
+            marker="UNREVIEWED",
+            review_status="unreviewed",
+        )
+    else:
+        print("Pass --synthetic or --pdf PATH", file=sys.stderr)
+        return 2
+    payload = {
+        "synthetic": drawing.marker == "SYNTHETIC",
+        "drawing_id": drawing.drawing_id,
+        "extraction_mode": drawing.extraction_mode,
+        "pdf_backend": drawing.pdf_backend,
+        "pymupdf_default": False,
+        "page_count": len(drawing.page_classes),
+        "room_count": len(drawing.rooms),
+        "symbol_count": len(drawing.symbols),
+        "conflict_count": len(drawing.conflicts),
+        "incomplete_count": len(drawing.incomplete),
+        "verified": drawing.verified,
+        "overlay_written": bool(drawing.overlay_path),
+        "training": False,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if drawing.extraction_mode == "vector" else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -386,5 +441,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_etl(synthetic=args.synthetic, tree=args.tree)
     if args.command == "finance":
         return cmd_finance(synthetic=args.synthetic, golden=args.golden)
+    if args.command == "drawings":
+        return cmd_drawings(synthetic=args.synthetic, pdf=args.pdf)
     parser.error(f"unknown command {args.command}")
     return 2

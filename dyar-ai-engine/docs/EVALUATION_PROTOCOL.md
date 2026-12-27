@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Phase 2 does **not** train or score models. This document freezes the rules so later phases cannot silently skip them.
+Phase 3 does **not** train or score models. Drawing quantities are judged with exact `Decimal` equality against an engineer-reviewed **SYNTHETIC** golden (`drawing/goldens/engineer_reviewed.json`). That is a software test, not a substitute for real-plan review. This document freezes the rules so later phases cannot silently skip them.
 
 ## Split
 

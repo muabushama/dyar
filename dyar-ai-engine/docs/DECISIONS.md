@@ -66,6 +66,12 @@
 
 **Why:** Historical workbooks mix period vs cumulative layouts and untrusted formulas. Exact arithmetic on approved structured inputs is the only result we will call reconciled.
 
+## ADR-014 — Vector PDF first; no invented drawing dimensions
+
+**Decision:** Phase 3 takeoff is measured only when written dimensions calibrate scale. Default backend remains `pypdf` (BSD). Collinear wall fragments (door/window gaps) are merged before pairing dimensions. Ratio spread > 5% is a conflict and yields `null` areas. Wall area requires annotated height. Opening area requires width **and** height. Floor area is counted once per `space_key`; ceiling area only from ceiling pages. Overlay PNGs stay under `DYAR_ARTIFACT_ROOT` and out of git. DXF/IFC are interface stubs.
+
+**Why:** Owner Phase 3: never invent dimensions; prioritize vectors; evaluate AGPL before commercial PyMuPDF; keep real drawing overlays private.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.

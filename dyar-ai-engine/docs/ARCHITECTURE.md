@@ -53,7 +53,7 @@ pandas + openpyxl for CSV/XLSX. Preserve empty quantity/price cells. Do not fill
 
 ## Part 4 — Drawing geometry (2D)
 
-OpenCV for raster cues (lines, scale bars later). Shapely for room polygons and areas. Output is **measured** only when a measurement basis exists.
+Vector PDF first (`pypdf` ContentStream + text visitor). OpenCV Hough only when no vectors exist (and only on a bitmap — default pypdf cannot rasterize pages). Shapely `polygonize` is the irregular-room fallback. Scale comes from written dimensions vs merged wall spans. Output is **measured** only when that basis exists. See [DRAWING_EXTRACTION_REPORT.md](DRAWING_EXTRACTION_REPORT.md).
 
 ## Part 5 — Quantity takeoff
 
@@ -89,7 +89,7 @@ Holdout protocol, metrics, and promotion gates. See [EVALUATION_PROTOCOL.md](EVA
 
 ## Part 12 — 3D engine hooks
 
-Adapter interfaces for later glTF/IFC. No Autodesk/3ds Max install. No paid viewer.
+Adapter interfaces for later glTF/IFC. `CanonicalDrawing` is the 2D input contract. `DxfAdapter` / `IfcAdapter` raise until implemented. No Autodesk/3ds Max install. No paid viewer.
 
 ## Cross-cutting
 

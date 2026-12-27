@@ -1,12 +1,12 @@
 # DYAR AI Engine
 
-Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 2 adds a deterministic financial engine.**
+Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 3 adds vector-first 2D drawing extraction.**
 
 This directory is not the ERP. It does not talk to Supabase, Hostinger, or the Next.js/Express app. FastAPI exists as a future integration stub.
 
 ## Status
 
-Phase **2** — Drive ingest + audit + ETL + Decimal financial engine (synthetic until secrets exist). No model training.
+Phase **3** — Drive ingest + audit + ETL + Decimal financial engine + 2D drawing extraction (synthetic until secrets exist). No model training.
 
 Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 
@@ -51,6 +51,7 @@ python -m dyar_ai_engine ingest --drive   # alias for sync
 python -m dyar_ai_engine audit --synthetic
 python -m dyar_ai_engine etl --synthetic
 python -m dyar_ai_engine finance --synthetic
+python -m dyar_ai_engine drawings --synthetic
 ```
 
 Streamlit (scaffold, synthetic only):
@@ -76,6 +77,7 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | Local models |
 | [docs/ETL.md](docs/ETL.md) | Canonical ETL (Phase 1) |
 | [docs/FINANCIAL_ENGINE_REPORT.md](docs/FINANCIAL_ENGINE_REPORT.md) | Decimal financial engine (Phase 2) |
+| [docs/DRAWING_EXTRACTION_REPORT.md](docs/DRAWING_EXTRACTION_REPORT.md) | 2D vector drawing extraction (Phase 3) |
 | [docs/DATA_PRIVACY.md](docs/DATA_PRIVACY.md) | Exclusion policy |
 | [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) | How models will be judged |
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyar-ai-engine"
-version = "0.2.0"
+version = "0.3.0"
 description = "Isolated DYAR construction AI engine. No ERP integration."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -68,7 +68,12 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-dyar_ai_engine = ["py.typed", "schema/*.json", "finance/goldens/*.json"]
+dyar_ai_engine = [
+    "py.typed",
+    "schema/*.json",
+    "finance/goldens/*.json",
+    "drawing/goldens/*.json",
+]
 
 [tool.ruff]
 target-version = "py312"

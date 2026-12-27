@@ -47,6 +47,9 @@ confidential/
 *.max
 *.blend
 
+# Private drawing overlays (never commit real plans)
+**/drawings/overlays/
+
 # Artifacts, trained models, joblib dumps
 artifacts/
 models/
