@@ -95,6 +95,18 @@ Pydantic `TakeoffModel` / `QuantityResult` in `dyar_ai_engine.quantity.types`. P
 
 See [QUANTITY_RULES_REPORT.md](QUANTITY_RULES_REPORT.md). Packaged goldens are SYNTHETIC only.
 
+### Private price book (Phase 6)
+
+SQLite file `$DYAR_ARTIFACT_ROOT/pricing/price_book.sqlite`. Never committed. Counts-only JSON under `$DYAR_ARTIFACT_ROOT/pricing/v1/`.
+
+| Table | Role |
+| --- | --- |
+| `permitted_projects` | `anon_id`, `split`, `permitted`; holdout always denied |
+| `price_entries` | Item/spec/brand/unit; `material_cost`, `labor_cost`, `selling_rate`, `contractual_rate` as TEXT Decimal; supplier, effective_date, currency, source, approval_status, optional `project_anon_id`, `equivalent_spec`, `stale_after_days` |
+| `price_audit` | Append-only insert/extract/override/supersede with actor, source_uri, before/after JSON |
+
+Pydantic `PriceEntry` / `QuoteRequest` / `PriceQuote` in `dyar_ai_engine.pricing.types`. Match kinds: `exact_approved`, `approved_equivalent`, `historical_comparable`, `unknown_manual`. See [PRICING_ENGINE_REPORT.md](PRICING_ENGINE_REPORT.md). Seed is SYNTHETIC only.
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.
@@ -124,7 +136,7 @@ Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version 
 
 ## Local SQLite
 
-Table `artifact_index (id, kind, path, created_at)` indexes files under `DYAR_ARTIFACT_ROOT`. Blobs are not stored in SQLite.
+Table `artifact_index (id, kind, path, created_at)` indexes files under `DYAR_ARTIFACT_ROOT`. Blobs are not stored in SQLite. The Phase 6 price book is a **separate** file (`pricing/price_book.sqlite`), not the artifact index.
 
 ## Synthetic fixture columns
 

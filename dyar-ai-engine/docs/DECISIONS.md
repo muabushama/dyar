@@ -84,6 +84,12 @@
 
 **Why:** Owner Phase 5: versioned rules, traces, never invent waste % or hidden dimensions.
 
+## ADR-017 — Independent price book; never invent market rates
+
+**Decision:** Phase 6 prices live in a private SQLite book under `DYAR_ARTIFACT_ROOT`. `material_cost`, `labor_cost`, `selling_rate`, and `contractual_rate` are separate Decimal TEXT columns. Lookup is date-aware: `historical_eval` uses `min(as_of, prediction_cutoff)`; new projects use latest approved catalog rows. Fallback is exact approved → approved equivalent spec → historical comparable from permitted non-holdout projects → unknown needing manual input. Historical comparables are labelled not-current-market. Drafts are unused. Stale/missing fields are flagged. Approved overrides supersede prior rows and append audit events. Finance attach fills missing supply/install rates from material/labor only; it never copies selling into contractual or cost. `*.sqlite` stays out of git.
+
+**Why:** Owner Phase 6: configurable private book, no invented market prices, holdout isolation, Decimal integration.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.

@@ -147,6 +147,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run the SYNTHETIC engineer-reviewed takeoff golden",
     )
+
+    pricing = sub.add_parser(
+        "pricing",
+        help="Phase 6 independent pricing engine (no invented market rates)",
+    )
+    pricing.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Quote the SYNTHETIC price book (never a confidential book)",
+    )
     return parser
 
 
@@ -479,6 +489,31 @@ def cmd_quantities(*, synthetic: bool) -> int:
     return 0 if run.result.verified else 1
 
 
+def cmd_pricing(*, synthetic: bool) -> int:
+    from dyar_ai_engine.pricing.engine import run_synthetic_pricing, write_counts
+
+    if not synthetic:
+        print("Pass --synthetic", file=sys.stderr)
+        return 2
+    settings = load_settings()
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    run = run_synthetic_pricing(artifact_root)
+    write_counts(run, artifact_root)
+    payload = {
+        "synthetic": True,
+        "exact": run.exact,
+        "equivalent": run.equivalent,
+        "historical": run.historical,
+        "unknown": run.unknown,
+        "stale": run.stale,
+        "invented_market": False,
+        "training": False,
+        "holdout_prices_used": False,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if run.exact >= 1 and run.unknown >= 1 else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -539,5 +574,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_vision(synthetic=args.synthetic, pdf=args.pdf)
     if args.command == "quantities":
         return cmd_quantities(synthetic=args.synthetic)
+    if args.command == "pricing":
+        return cmd_pricing(synthetic=args.synthetic)
     parser.error(f"unknown command {args.command}")
     return 2

@@ -53,6 +53,9 @@ confidential/
 **/vision/overlays/
 **/vision/v1/
 **/quantity/v1/
+**/pricing/v1/
+
+# Private price books (never commit confidential rates; *.sqlite already ignored)
 
 # Artifacts, trained models, joblib dumps
 artifacts/

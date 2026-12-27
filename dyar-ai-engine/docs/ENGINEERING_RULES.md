@@ -23,3 +23,4 @@ Hard constraints for this package. Also see scoped [AGENTS.md](../AGENTS.md).
 19. **Drawings.** Never invent dimensions or storey heights. Overlays of real plans stay private (artifact root, not git). Default PDF backend stays BSD (`pypdf`).
 20. **Vision.** Local CPU only. No external vision APIs. Appearance is not a verified spec. Do not assume visible furniture is in contract. Do not train large models from scratch here.
 21. **Quantities.** Never invent waste % or hidden service dimensions. Missing height/thickness stays unknown. Installed ≠ purchasing unless waste is explicit.
+22. **Pricing.** Never invent current market rates. Historical comparables are flagged, not current. Holdout projects cannot seed the book. Approved overrides require actor + `source_uri`. Flag stale and missing rates. Do not copy `selling_rate` into `contractual_rate` or costs. Confidential price books stay out of git.

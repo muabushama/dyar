@@ -11,8 +11,8 @@ Authorized branch for this work: `feature/dyar-ai-engine`. Integration with the 
 | **2** | Deterministic financial engine (Decimal traces, goldens) | Complete (synthetic goldens; company rules unsigned) |
 | **3** | 2D engineering drawing extraction (vector PDF, measured drafts) | Complete (synthetic goldens; real drawings not synced) |
 | **4** | Interior design vision analysis (local CPU, no remote APIs) | Complete (synthetic goldens; real renders not synced) |
-| **5** | Engineering quantity surveying (versioned deterministic rules) | **Current** (synthetic goldens; measurement policy unsigned) |
-| **6** | Catalog matching with unmatched review queue | Not started |
+| **5** | Engineering quantity surveying (versioned deterministic rules) | Complete (synthetic goldens; measurement policy unsigned) |
+| **6** | Independent pricing engine (private SQLite price book, Decimal attach) | **Current** (synthetic book; confidential prices not in git) |
 | **7** | CPU model training on approved labelled sets; evaluation gates | Not started |
 | **8** | Streamlit review UI for drafts | Not started |
 | **9** | FastAPI contract for ERP (still no production deploy from this branch) | Not started |
@@ -27,3 +27,5 @@ Authorized branch for this work: `feature/dyar-ai-engine`. Integration with the 
 - Training on confidential data copied into git
 - Making the Drive folder public, or using gdown against the confidential folder
 - AI self-approval of commercial or financial decisions
+- Inventing current market prices or committing confidential price books
+- Catalog matching / SKU unmatched queue (Part 6) remains later; it is not this phase

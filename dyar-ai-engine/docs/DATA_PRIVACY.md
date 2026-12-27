@@ -11,7 +11,7 @@ Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is the dataset so
 | `DYAR_DRIVE_FOLDER_ID` | Empty in `.env.example` |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | Empty; path to a key that must never be committed |
 | `DYAR_DATA_ROOT` | Raw / processed working tree |
-| `DYAR_ARTIFACT_ROOT` | Models, SQLite indexes, ETL tables, finance traces, drawing overlays, quantity traces, evaluation dumps |
+| `DYAR_ARTIFACT_ROOT` | Models, SQLite indexes, ETL tables, finance traces, drawing overlays, quantity traces, private price books, evaluation dumps |
 
 `.env.example` contains **empty** values only.
 
@@ -20,10 +20,10 @@ Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is the dataset so
 - Raw Drive copies, customer drawings, BOQs, photos, contracts
 - Confidential processed extracts (including `etl/v1` JSONL/Parquet, finance traces, drawing overlays, and vision page PNGs)
 - Real engineering drawings, 3D renders, overlay PNGs, DXF/IFC of customer projects
-- Company financial records, payment certificates, and real rates/amounts
+- Company financial records, payment certificates, confidential price books, and real rates/amounts
 - Service-account JSON, `.env`, keys
 - Trained models (`*.cbm`, `*.joblib`, `*.pkl`, `*.pt`, `*.onnx`)
-- SQLite DBs and run artifacts
+- SQLite DBs (including `price_book.sqlite`) and run artifacts
 
 Enforced by `dyar-ai-engine/.gitignore`, `dyar-ai-engine/.cursorignore`, and `dyar_ai_engine.privacy`.
 

@@ -59,9 +59,13 @@ Vector PDF first (`pypdf` ContentStream + text visitor). OpenCV Hough only when 
 
 Phase 5 `dyar_ai_engine.quantity` applies versioned Decimal rules to verified geometry. Installed vs purchasing, traces, and unknown-when-incomplete. See [QUANTITY_RULES_REPORT.md](QUANTITY_RULES_REPORT.md). AI quantities remain drafts until a human workflow approves them.
 
+## Independent pricing (Phase 6)
+
+`dyar_ai_engine.pricing` is a private SQLite price book, not SKU catalog matching. Date-aware lookup, holdout-blocked historical extracts, approved overrides, and opt-in Decimal finance attach. Never invents current market rates. See [PRICING_ENGINE_REPORT.md](PRICING_ENGINE_REPORT.md).
+
 ## Part 6 — Catalog matching
 
-Match descriptions to SKUs. Unmatched products stay `unmatched`. Do not invent catalog items or prices (ERP catalog has no fixed selling/purchase price).
+Match descriptions to SKUs. Unmatched products stay `unmatched`. Do not invent catalog items or prices (ERP catalog has no fixed selling/purchase price). This part is **not** the Phase 6 price book; SKU matching remains later.
 
 ## Part 7 — Predictive estimation
 
