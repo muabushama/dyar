@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { assertIsolatedLiveIdentity } from '../src/sync/isolated-identity.ts';
 
 if (process.env.DYAR_ISOLATED_TEST_DATABASE !== '1') {
   throw new Error('Refusing Playwright uploads outside isolated tests. Set DYAR_ISOLATED_TEST_DATABASE=1.');
@@ -18,6 +19,15 @@ const base = process.env.DYAR_E2E_BASE || 'http://127.0.0.1:3000';
 const api = process.env.DYAR_E2E_API || 'http://127.0.0.1:4000';
 if (!username || !password) throw new Error('Set DYAR_E2E_USERNAME and DYAR_E2E_PASSWORD');
 if (!projectId) throw new Error('Set DYAR_E2E_PROJECT_ID to an isolated test project');
+
+const healthRes = await fetch(`${api}/health`);
+const health = (await healthRes.json()) as {
+  isolated?: { db_name?: string; db_user?: string; server_addr?: string | null };
+};
+if (!health.isolated) {
+  throw new Error('Refusing Playwright uploads: API is not in isolated runtime mode.');
+}
+assertIsolatedLiveIdentity(health.isolated);
 
 const require = createRequire(process.env.PLAYWRIGHT_NODE_PATH || import.meta.url);
 const { chromium } = require('playwright');

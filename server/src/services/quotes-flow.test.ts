@@ -349,6 +349,67 @@ async function main() {
       return true;
     }
   );
+  const linkedQuote = await query<{ source_quote_line_id: string | null }>(
+    `select source_quote_line_id::text as source_quote_line_id from public.contract_lines where id = $1::uuid`,
+    [source.id]
+  );
+  assert.ok(linkedQuote.rows[0]?.source_quote_line_id);
+  const conflictSources = await createAddendum({ contractId: contract.id, reason: 'conflict sources' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        conflictSources.id,
+        {
+          lines: [
+            {
+              description: 'conflict',
+              quantity: '1',
+              unitPrice: '1',
+              kind: 'deduct',
+              sourceLineId: source.id,
+              sourceQuoteLineId: foreignQuoteLine.rows[0].id,
+            },
+          ],
+        },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const mixedSameItem = await createAddendum({ contractId: contract.id, reason: 'qty+replace same' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        mixedSameItem.id,
+        {
+          lines: [
+            {
+              description: 'qty',
+              quantity: '-1',
+              unitPrice: source.unit_price,
+              kind: 'qty_adjust',
+              sourceLineId: source.id,
+            },
+            {
+              description: 'replace',
+              quantity: '1',
+              unitPrice: '10',
+              kind: 'replace',
+              sourceQuoteLineId: linkedQuote.rows[0].source_quote_line_id,
+            },
+          ],
+        },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
   const duplicateDeduct = await createAddendum({ contractId: contract.id, reason: 'dup deduct' }, me);
   await assert.rejects(
     () =>
@@ -447,6 +508,40 @@ async function main() {
     moneyFromInput(String(afterAdjust.revised_contractual_amount)),
     moneyFromInput(sumMoney([effectiveBeforeAdjust, String(adjustDraft.pending_impact)]))
   );
+  const remainingA = moneyFromInput(sumMoney([source.quantity, '-1']));
+  const replaceAfterQty = await createAddendum({ contractId: contract.id, reason: 'replace after qty' }, me);
+  await saveAddendumLines(
+    replaceAfterQty.id,
+    {
+      lines: [
+        {
+          description: 'replace remaining',
+          quantity: '2',
+          unitPrice: '40',
+          kind: 'replace',
+          sourceLineId: source.id,
+        },
+      ],
+    },
+    me
+  );
+  const replaceAfterQtyDraft = await getAddendum(replaceAfterQty.id, me);
+  const replaceAfterQtyImpact = computeAddendumImpact({
+    kind: 'replace',
+    quantity: '2',
+    unitPrice: '40',
+    sourceQuantity: remainingA,
+    sourceUnitPrice: source.unit_price,
+  });
+  const replaceOriginalImpact = computeAddendumImpact({
+    kind: 'replace',
+    quantity: '2',
+    unitPrice: '40',
+    sourceQuantity: source.quantity,
+    sourceUnitPrice: source.unit_price,
+  });
+  assert.equal(moneyFromInput(String(replaceAfterQtyDraft.pending_impact)), replaceAfterQtyImpact.lineSell);
+  assert.notEqual(replaceAfterQtyImpact.lineSell, replaceOriginalImpact.lineSell);
   const repeatReplace = await createAddendum({ contractId: contract.id, reason: 'replace again' }, me);
   await assert.rejects(
     () =>

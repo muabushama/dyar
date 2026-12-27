@@ -19,6 +19,8 @@ import { bindRequestSyncContext } from './sync/context.js';
 import { assertTechMutationsAllowed } from './preview-guard.js';
 import { effectiveUploadBytes } from './files/storage.js';
 import { clearSessionCookie } from './auth/session.js';
+import { query } from './db.js';
+import { isolatedRuntimeEnabled } from './sync/isolated-identity.js';
 
 export function createApp() {
   const app = express();
@@ -66,8 +68,18 @@ export function createApp() {
     next();
   });
 
-  app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'dyar-api' });
+  app.get('/health', async (_req, res) => {
+    const payload: { ok: true; service: string; isolated?: { db_name: string; db_user: string; server_addr: string | null } } = {
+      ok: true,
+      service: 'dyar-api',
+    };
+    if (isolatedRuntimeEnabled()) {
+      const identity = await query<{ db_name: string; db_user: string; server_addr: string | null }>(
+        `select current_database() as db_name, current_user as db_user, inet_server_addr()::text as server_addr`
+      );
+      payload.isolated = identity.rows[0];
+    }
+    res.json(payload);
   });
 
   app.use(requireCsrf);
