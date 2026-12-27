@@ -2,40 +2,37 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **7** CPU machine-learning training |
-| Status | Complete on synthetic LOPO (this checkpoint) |
+| Phase | **7** (real-data recovery **blocked**) |
+| Status | Training **code** complete on synthetic LOPO; **real** sync/train **not started** |
 | Branch | `feature/dyar-ai-engine` |
 | ERP files modified | **No** |
-| Drive download | Implemented; real Google call blocked without secrets |
-| Real sync this run | **No** |
+| Drive API this run | **None** (stopped before Google call) |
+| Real projects downloaded | **0** |
+| Real models trained | **No** |
 | Holdout unlocked | **No** |
-| Trained models in git | **No** |
-| Private feature tables in git | **No** |
-| CatBoost fit | **No** (coverage gate) |
+| Synthetic fallback | **No** |
+| Phase 8 | **NO-GO** |
 | PR | Not opened |
 
-## Acceptance (7)
+## Recovery checklist
 
-- [x] Tasks A–D with inference-time features only
-- [x] Forbidden inputs raise (executed qty, payments, final cost, future prices)
-- [x] LOPO on development projects; transforms fit on train folds; nested group CV for Ridge
-- [x] No random row splits; synthetic rows not claimed as independent real projects
-- [x] Item-specific / CatBoost coverage gates
-- [x] Nonnegative physical quantities; deviations separate
-- [x] Metrics: P/R/F1, MAE, RMSE, WAPE, line financial error, project cost error, worst-project, unresolved
-- [x] Simplest useful OOF improvement vs historical median
-- [x] Fingerprint, config, deps, seed, artifact hashes
-- [x] Persist only to `DYAR_ARTIFACT_ROOT`; missing dest is a blocker
-- [x] `docs/MODEL_TRAINING_REPORT.md` sanitized
-- [ ] Real ~9 DYAR projects (blocked: Drive not synced)
-
-## Prior phases
-
-0B–6 remain complete on synthetic corpora. Real Drive sync still blocked.
+- [x] Verify branch `feature/dyar-ai-engine` at `8a1adddb` then this report commit
+- [x] Inspect CPU/RAM/disk (4 CPU, ~16 GiB, ~245 GiB free)
+- [x] Doctor / discover without printing secrets
+- [ ] `GOOGLE_SERVICE_ACCOUNT_JSON` present in the **running** pod
+- [ ] `DYAR_DRIVE_FOLDER_ID` present
+- [ ] Drive Viewer access verified
+- [ ] Real discover + sync
+- [ ] Real holdout lock
+- [ ] Real audit / ETL / phases 1–6 on development files
+- [ ] Real LOPO training and sanitized metrics
 
 ## Blockers
 
-1. Owner Drive setup in [DATASET_SETUP.md](DATASET_SETUP.md).
-2. Real training needs `DYAR_ARTIFACT_ROOT` and development extracts; holdout stays locked.
-3. Pending ML ids in [MODEL_TRAINING_REPORT.md](MODEL_TRAINING_REPORT.md).
-4. Pending QS and pricing policy ids from earlier phases.
+1. **Auth:** `GOOGLE_SERVICE_ACCOUNT_JSON` missing.
+2. **Auth:** `DYAR_DRIVE_FOLDER_ID` missing.
+3. Viewer share on folder `16FMoe27h_M9WoILMcknhP5uMkohBzmqc` unverified.
+4. `DYAR_DATA_ROOT` / `DYAR_ARTIFACT_ROOT` are `/tmp` and not a durable real dataset.
+5. Pending unsigned QS / pricing / ML policy ids from earlier reports.
+
+See [REAL_MODEL_EVALUATION.md](REAL_MODEL_EVALUATION.md) for the numbered recovery totals (all blocked).

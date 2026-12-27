@@ -85,7 +85,8 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/DESIGN_VISION_REPORT.md](docs/DESIGN_VISION_REPORT.md) | Interior design vision (Phase 4) |
 | [docs/QUANTITY_RULES_REPORT.md](docs/QUANTITY_RULES_REPORT.md) | Quantity surveying rules (Phase 5) |
 | [docs/PRICING_ENGINE_REPORT.md](docs/PRICING_ENGINE_REPORT.md) | Independent pricing engine (Phase 6) |
-| [docs/MODEL_TRAINING_REPORT.md](docs/MODEL_TRAINING_REPORT.md) | CPU LOPO training (Phase 7) |
+| [docs/MODEL_TRAINING_REPORT.md](docs/MODEL_TRAINING_REPORT.md) | CPU LOPO training (Phase 7, synthetic) |
+| [docs/REAL_DATASET_READINESS.md](docs/REAL_DATASET_READINESS.md) | Real Drive recovery status |
 | [docs/DATA_PRIVACY.md](docs/DATA_PRIVACY.md) | Exclusion policy |
 | [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) | How models will be judged |
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |
