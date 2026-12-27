@@ -1,0 +1,107 @@
+{
+  "marker": "SYNTHETIC",
+  "takeoff_id": "SYN-QS-001",
+  "geometry_verified": true,
+  "review_status": "engine_synthetic",
+  "reviewer": null,
+  "policy": {
+    "policy_id": "dyar-qs-v1",
+    "deduct_openings": true,
+    "waste": {
+      "rates": {
+        "floor_finish": "0.05",
+        "painting": "0.08"
+      }
+    },
+    "kg_per_lm": {},
+    "historical_factors": {}
+  },
+  "rooms": [
+    {
+      "room_id": "living",
+      "space_key": "living",
+      "kind": "interior",
+      "demolition": true,
+      "polygon_m": [
+        {"x": "0", "y": "0"},
+        {"x": "5", "y": "0"},
+        {"x": "5", "y": "4"},
+        {"x": "0", "y": "4"}
+      ],
+      "walls": [
+        {"wall_id": "L-S", "length_m": "5.00", "height_m": "3.00", "thickness_m": "0.20", "count_structure": true},
+        {"wall_id": "L-E", "length_m": "4.00", "height_m": "3.00", "thickness_m": "0.20", "count_structure": true},
+        {"wall_id": "L-N", "length_m": "5.00", "height_m": "2.70", "thickness_m": "0.20", "count_structure": true},
+        {"wall_id": "L-W", "length_m": "4.00", "height_m": "3.00", "thickness_m": "0.20", "shared_with": "bath", "count_structure": true}
+      ],
+      "openings": [
+        {"opening_id": "door-L", "kind": "door", "wall_id": "L-S", "width_m": "1.00", "height_m": "2.10"},
+        {"opening_id": "win-L", "kind": "window", "wall_id": "L-N", "width_m": "1.20", "height_m": "1.20"}
+      ],
+      "surfaces": [
+        {"family": "floor_finish", "coverage": "1.00", "target": "floor"},
+        {"family": "plastering", "coverage": "1.00", "target": "walls"},
+        {"family": "painting", "coverage": "1.00", "target": "walls"},
+        {"family": "gypsum_board", "coverage": "1.00", "target": "ceiling"},
+        {"family": "skirting", "coverage": "1.00"},
+        {"family": "wall_cladding", "coverage": "0.40", "wall_id": "L-E", "target": "walls"},
+        {"family": "decorative_molding", "length_m": "5.00", "target": "explicit"},
+        {"family": "carpentry", "lump": true, "target": "explicit"},
+        {"family": "hidden_service", "target": "explicit"}
+      ],
+      "counts": {"electrical_points": 8, "lighting": 4},
+      "scope_exclusions": ["furniture"]
+    },
+    {
+      "room_id": "bath",
+      "space_key": "bath",
+      "kind": "interior",
+      "demolition": false,
+      "polygon_m": [
+        {"x": "0", "y": "0"},
+        {"x": "2", "y": "0"},
+        {"x": "2", "y": "2"},
+        {"x": "0", "y": "2"}
+      ],
+      "walls": [
+        {"wall_id": "B-N", "length_m": "2.00", "height_m": "3.00", "thickness_m": "0.20", "count_structure": true},
+        {"wall_id": "B-E", "length_m": "2.00", "height_m": "3.00", "thickness_m": "0.20", "shared_with": "living", "count_structure": false},
+        {"wall_id": "B-S", "length_m": "2.00", "height_m": "3.00", "thickness_m": "0.20", "count_structure": true},
+        {"wall_id": "B-W", "length_m": "2.00", "height_m": "3.00", "thickness_m": "0.20", "count_structure": true}
+      ],
+      "openings": [
+        {"opening_id": "door-B", "kind": "door", "wall_id": "B-S", "width_m": "0.80", "height_m": "2.10"}
+      ],
+      "surfaces": [
+        {"family": "floor_finish", "coverage": "1.00", "target": "floor"},
+        {"family": "plastering", "coverage": "1.00", "target": "walls"},
+        {"family": "painting", "coverage": "1.00", "target": "walls"},
+        {"family": "gypsum_board", "coverage": "1.00", "target": "ceiling"},
+        {"family": "skirting", "coverage": "1.00"},
+        {"family": "waterproofing", "coverage": "1.00", "target": "floor", "wet_height_m": "1.80"}
+      ],
+      "counts": {"plumbing_fixtures": 3},
+      "scope_exclusions": []
+    },
+    {
+      "room_id": "terrace",
+      "space_key": "terrace",
+      "kind": "roof_outdoor",
+      "demolition": false,
+      "polygon_m": [
+        {"x": "0", "y": "0"},
+        {"x": "3", "y": "0"},
+        {"x": "3", "y": "2"},
+        {"x": "0", "y": "2"}
+      ],
+      "walls": [],
+      "openings": [],
+      "surfaces": [
+        {"family": "floor_finish", "coverage": "1.00", "target": "floor"}
+      ],
+      "counts": {},
+      "scope_exclusions": []
+    }
+  ],
+  "notes": "SYNTHETIC QS fixture — not a DYAR project"
+}

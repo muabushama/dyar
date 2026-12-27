@@ -137,6 +137,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Local render PDF (images stay under artifact root)",
     )
+
+    quantities = sub.add_parser(
+        "quantities",
+        help="Phase 5 engineering quantity surveying (no invented waste)",
+    )
+    quantities.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Run the SYNTHETIC engineer-reviewed takeoff golden",
+    )
     return parser
 
 
@@ -443,6 +453,32 @@ def cmd_vision(*, synthetic: bool, pdf: Path | None) -> int:
     return 0 if not document.remote_api else 1
 
 
+def cmd_quantities(*, synthetic: bool) -> int:
+    from dyar_ai_engine.quantity.engine import run_synthetic_takeoff, write_result
+
+    if not synthetic:
+        print("Pass --synthetic", file=sys.stderr)
+        return 2
+    settings = load_settings()
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    run = run_synthetic_takeoff()
+    write_result(run.result, artifact_root)
+    payload = {
+        "synthetic": run.result.synthetic,
+        "takeoff_id": run.result.takeoff_id,
+        "policy_id": run.result.policy_id,
+        "geometry_verified": run.result.geometry_verified,
+        "line_count": len(run.result.lines),
+        "incomplete_count": len(run.result.incomplete_ids),
+        "mismatch_count": len(run.result.mismatches),
+        "pending_approval_count": len(run.result.pending_approvals),
+        "verified": run.result.verified,
+        "training": False,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if run.result.verified else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -501,5 +537,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_drawings(synthetic=args.synthetic, pdf=args.pdf)
     if args.command == "vision":
         return cmd_vision(synthetic=args.synthetic, pdf=args.pdf)
+    if args.command == "quantities":
+        return cmd_quantities(synthetic=args.synthetic)
     parser.error(f"unknown command {args.command}")
     return 2

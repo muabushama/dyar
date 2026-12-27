@@ -80,6 +80,21 @@ Pydantic `CanonicalDesignVision` in `dyar_ai_engine.vision.types`. Filled JSON a
 
 See [DESIGN_VISION_REPORT.md](DESIGN_VISION_REPORT.md). Packaged goldens are SYNTHETIC only.
 
+### Quantity takeoff JSON (Phase 5)
+
+Pydantic `TakeoffModel` / `QuantityResult` in `dyar_ai_engine.quantity.types`. Policy `dyar-qs-v1`. Filled traces stay under `$DYAR_ARTIFACT_ROOT/quantity/v1/`.
+
+| Field | Role |
+| --- | --- |
+| `rooms[].polygon_m` / `walls` / `openings` | Verified geometry |
+| `surfaces` | Listed finishes, coverage, wet height, lump flags |
+| `policy.waste.rates` | Explicit purchasing waste only |
+| `lines[].installed` / `purchasing` | Net vs buy; purchasing null if waste missing |
+| `lines[].basis` | measured / calculated / historical / unknown |
+| `depends_on` | Recalc graph for approved corrections |
+
+See [QUANTITY_RULES_REPORT.md](QUANTITY_RULES_REPORT.md). Packaged goldens are SYNTHETIC only.
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.

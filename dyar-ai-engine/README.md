@@ -1,12 +1,12 @@
 # DYAR AI Engine
 
-Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 4 adds local interior-design vision on 3D render PDFs.**
+Isolated Python 3.12 application for construction quantity takeoff, drawing understanding, and estimation. **Phase 5 adds a deterministic quantity surveying engine.**
 
 This directory is not the ERP. It does not talk to Supabase, Hostinger, or the Next.js/Express app. FastAPI exists as a future integration stub.
 
 ## Status
 
-Phase **4** — Drive ingest + audit + ETL + Decimal finance + 2D drawings + local design vision (synthetic until secrets exist). No model training. No remote vision APIs.
+Phase **5** — Drive ingest + audit + ETL + Decimal finance + 2D drawings + local design vision + QS rules (synthetic until secrets exist). No model training. No remote vision APIs.
 
 Authorized git branch: `feature/dyar-ai-engine`. Do not push `main`.
 
@@ -53,6 +53,7 @@ python -m dyar_ai_engine etl --synthetic
 python -m dyar_ai_engine finance --synthetic
 python -m dyar_ai_engine drawings --synthetic
 python -m dyar_ai_engine vision --synthetic
+python -m dyar_ai_engine quantities --synthetic
 ```
 
 Streamlit (scaffold, synthetic only):
@@ -80,6 +81,7 @@ python -m streamlit run src/dyar_ai_engine/ui/app.py
 | [docs/FINANCIAL_ENGINE_REPORT.md](docs/FINANCIAL_ENGINE_REPORT.md) | Decimal financial engine (Phase 2) |
 | [docs/DRAWING_EXTRACTION_REPORT.md](docs/DRAWING_EXTRACTION_REPORT.md) | 2D vector drawing extraction (Phase 3) |
 | [docs/DESIGN_VISION_REPORT.md](docs/DESIGN_VISION_REPORT.md) | Interior design vision (Phase 4) |
+| [docs/QUANTITY_RULES_REPORT.md](docs/QUANTITY_RULES_REPORT.md) | Quantity surveying rules (Phase 5) |
 | [docs/DATA_PRIVACY.md](docs/DATA_PRIVACY.md) | Exclusion policy |
 | [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) | How models will be judged |
 | [docs/ENGINEERING_RULES.md](docs/ENGINEERING_RULES.md) | Hard constraints |

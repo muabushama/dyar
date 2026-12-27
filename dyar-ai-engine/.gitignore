@@ -52,6 +52,7 @@ confidential/
 **/vision/pages/
 **/vision/overlays/
 **/vision/v1/
+**/quantity/v1/
 
 # Artifacts, trained models, joblib dumps
 artifacts/

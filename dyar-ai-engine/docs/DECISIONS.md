@@ -78,6 +78,12 @@
 
 **Why:** Owner Phase 4: provider-independent, company documents must not leave the machine, appearance is not a spec.
 
+## ADR-016 — Deterministic QS; no invented waste
+
+**Decision:** Phase 5 takeoff is pure Decimal rules (`dyar-qs-v1`). Installed quantities come from verified geometry and listed surfaces. Purchasing applies waste only when the policy names the family. Hidden services stay `unknown_needs_review`. Opening deducts require both width and height. Shared masonry uses `count_structure`. Outdoor rooms are not interior floor. Approved wall-height corrections recompute dependents.
+
+**Why:** Owner Phase 5: versioned rules, traces, never invent waste % or hidden dimensions.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.

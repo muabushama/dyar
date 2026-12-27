@@ -57,7 +57,7 @@ Vector PDF first (`pypdf` ContentStream + text visitor). OpenCV Hough only when 
 
 ## Part 5 — Quantity takeoff
 
-Draft `BoqLineDraft` rows: unit, optional product SKU, measurement basis, confidence, provenance. AI quantities are drafts, not approved BOQ versions.
+Phase 5 `dyar_ai_engine.quantity` applies versioned Decimal rules to verified geometry. Installed vs purchasing, traces, and unknown-when-incomplete. See [QUANTITY_RULES_REPORT.md](QUANTITY_RULES_REPORT.md). AI quantities remain drafts until a human workflow approves them.
 
 ## Part 6 — Catalog matching
 

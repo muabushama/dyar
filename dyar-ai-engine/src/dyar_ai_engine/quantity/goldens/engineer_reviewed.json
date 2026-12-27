@@ -1,0 +1,32 @@
+{
+  "marker": "SYNTHETIC",
+  "review_status": "engineer_reviewed",
+  "reviewer": "SYNTHETIC fixture reviewer — not a real DYAR measurement",
+  "lines": [
+    {"line_id": "living.demolition", "installed": "20.00", "purchasing": null, "unit": "m2"},
+    {"line_id": "living.floor_finish", "installed": "20.00", "purchasing": "21.00", "unit": "m2"},
+    {"line_id": "living.masonry", "installed": "10.50", "unit": "m3"},
+    {"line_id": "living.plastering", "installed": "48.96", "unit": "m2"},
+    {"line_id": "living.painting", "installed": "48.96", "purchasing": "52.88", "unit": "m2"},
+    {"line_id": "living.gypsum_board", "installed": "20.00", "unit": "m2"},
+    {"line_id": "living.skirting", "installed": "17.00", "unit": "lm"},
+    {"line_id": "living.wall_cladding.wall-L-E", "installed": "4.80", "unit": "m2"},
+    {"line_id": "living.decorative_molding", "installed": "5.00", "unit": "lm", "basis": "directly_measured"},
+    {"line_id": "living.door", "installed": "1.00", "purchasing": "1.00", "unit": "count"},
+    {"line_id": "living.window", "installed": "1.00", "purchasing": "1.00", "unit": "count"},
+    {"line_id": "living.aluminum.lm", "installed": "4.80", "unit": "lm"},
+    {"line_id": "living.electrical_point", "installed": "8.00", "purchasing": "8.00", "unit": "count"},
+    {"line_id": "living.lighting", "installed": "4.00", "purchasing": "4.00", "unit": "count"},
+    {"line_id": "living.carpentry", "installed": "1.00", "purchasing": "1.00", "unit": "lump_sum"},
+    {"line_id": "bath.floor_finish", "installed": "4.00", "purchasing": "4.20", "unit": "m2"},
+    {"line_id": "bath.masonry", "installed": "3.60", "unit": "m3"},
+    {"line_id": "bath.plastering", "installed": "22.32", "unit": "m2"},
+    {"line_id": "bath.painting", "installed": "22.32", "purchasing": "24.11", "unit": "m2"},
+    {"line_id": "bath.gypsum_board", "installed": "4.00", "unit": "m2"},
+    {"line_id": "bath.skirting", "installed": "7.20", "unit": "lm"},
+    {"line_id": "bath.waterproofing", "installed": "16.96", "unit": "m2"},
+    {"line_id": "bath.door", "installed": "1.00", "purchasing": "1.00", "unit": "count"},
+    {"line_id": "bath.plumbing_fixture", "installed": "3.00", "purchasing": "3.00", "unit": "count"},
+    {"line_id": "terrace.floor_finish", "installed": "6.00", "purchasing": "6.30", "unit": "m2"}
+  ]
+}

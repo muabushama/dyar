@@ -8,15 +8,15 @@ It is **not** the DYAR ERP. It does not integrate with Next.js, Express, Supabas
 
 The ERP already holds identity, RBAC, money, and workflow. The engine must not invent commercial numbers or approve its own quotes. Isolation lets the model stack iterate without touching production deploy paths.
 
-## What Phase 4 delivers
+## What Phase 5 delivers
 
 - Installable package `dyar-ai-engine` on Python 3.12
-- CLI including `discover`, `sync`, `audit`, `etl`, `finance`, `drawings`, `vision`
+- CLI including `quantities --synthetic`
+- Deterministic quantity surveying (`dyar-qs-v1`) with traces
 - Local interior-design vision on 3D render PDFs (no remote APIs)
 - Vector-first 2D extraction with canonical geometry JSON
 - Provenance, Decimal money, and ObservedDecimal presence
 - Synthetic fixtures and goldens only
-- Architecture for twelve hybrid parts plus 3D hooks (DXF/IFC interfaces)
 
 ## What it does not do yet
 
