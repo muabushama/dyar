@@ -45,7 +45,7 @@ Fingerprint files (name, MIME, hash). Store blobs under `DYAR_DATA_ROOT`, never 
 
 ## Part 2 — Document intelligence
 
-Classify drawings, BOQ spreadsheets, photos, quotes. Layout-aware PDF via the replaceable backend. No silent assumption of scale.
+Classify drawings, BOQ spreadsheets, photos, quotes, and 3D render PDFs. Layout-aware PDF via the replaceable backend. Phase 4 design vision is local CPU only (no cloud vision). See [DESIGN_VISION_REPORT.md](DESIGN_VISION_REPORT.md). No silent assumption of scale.
 
 ## Part 3 — Tabular extraction
 

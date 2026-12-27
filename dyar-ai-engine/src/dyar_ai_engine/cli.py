@@ -121,6 +121,22 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Local PDF (overlays stay private)",
     )
+
+    vision = sub.add_parser(
+        "vision",
+        help="Phase 4 interior design vision (local CPU, no remote APIs)",
+    )
+    vision.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Analyze the SYNTHETIC 3D render PDF fixture",
+    )
+    vision.add_argument(
+        "--pdf",
+        type=Path,
+        default=None,
+        help="Local render PDF (images stay under artifact root)",
+    )
     return parser
 
 
@@ -387,6 +403,46 @@ def cmd_drawings(*, synthetic: bool, pdf: Path | None) -> int:
     return 0 if drawing.extraction_mode == "vector" else 1
 
 
+def cmd_vision(*, synthetic: bool, pdf: Path | None) -> int:
+    from dyar_ai_engine.vision.engine import analyze_render, analyze_synthetic_renders
+
+    settings = load_settings()
+    data_root = Path(settings.data_root) if settings.data_root else Path("data")
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    if synthetic:
+        run = analyze_synthetic_renders(artifact_root, data_root)
+        document = run.document
+    elif pdf is not None:
+        document = analyze_render(
+            pdf,
+            document_id=pdf.stem,
+            artifact_root=artifact_root,
+            marker="UNREVIEWED",
+            review_status="unreviewed",
+        )
+    else:
+        print("Pass --synthetic or --pdf PATH", file=sys.stderr)
+        return 2
+    metrics = document.metrics
+    payload = {
+        "synthetic": document.marker == "SYNTHETIC",
+        "document_id": document.document_id,
+        "pdf_backend": document.pdf_backend,
+        "renderer": document.renderer,
+        "remote_api": document.remote_api,
+        "training": document.training,
+        "view_count": len(document.views),
+        "room_count": len(document.rooms),
+        "feature_count": len(document.features),
+        "duplicates_merged": document.duplicates_merged,
+        "precision": None if metrics is None else metrics.precision,
+        "recall": None if metrics is None else metrics.recall,
+        "verified": document.verified,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if not document.remote_api else 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -443,5 +499,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_finance(synthetic=args.synthetic, golden=args.golden)
     if args.command == "drawings":
         return cmd_drawings(synthetic=args.synthetic, pdf=args.pdf)
+    if args.command == "vision":
+        return cmd_vision(synthetic=args.synthetic, pdf=args.pdf)
     parser.error(f"unknown command {args.command}")
     return 2

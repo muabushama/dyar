@@ -6,7 +6,7 @@ Phase 0A does **not** install 3ds Max, V-Ray, Autodesk viewers, Blender, or any 
 
 Later phases may attach open, file-based 3D so room volumes and openings can feed **measured** takeoff. Until then, part `three_d_engine_hooks` is an interface namespace.
 
-Phase 3 stores 2D `CanonicalDrawing` (metres after written-dimension scale) as the input contract for later extrusion. DXF/IFC loaders are Protocol stubs in `dyar_ai_engine.drawing.adapters` and raise `DrawingAdapterError`.
+Phase 3 stores 2D `CanonicalDrawing` (metres after written-dimension scale) as the input contract for later extrusion. DXF/IFC loaders are Protocol stubs in `dyar_ai_engine.drawing.adapters` and raise `DrawingAdapterError`. Phase 4 `CanonicalDesignVision` records visible appearance from render PDFs; it is not a 3D mesh and not a verified specification.
 
 ## Planned adapters (unimplemented)
 

@@ -6,7 +6,8 @@ Scoped contract for work **inside `dyar-ai-engine/` only**. Root `AGENTS.md` rem
 
 - Independently executable Python 3.12 app. CPU-first.
 - No ERP integration, no Express `/api` changes, no Next.js, no Supabase, no Hostinger, no production access.
-- No Docker requirement. No paid APIs. No model training in Phase 3.
+- No Docker requirement. No paid APIs. No model training in Phase 4.
+- No external vision APIs. Company documents must not be sent to another provider.
 - Drive ingest uses the official read-only Google Drive API and env secrets only.
   Folder id `16FMoe27h_M9WoILMcknhP5uMkohBzmqc`. Stop before real access if
   credentials are missing. Never make the original folder public. Never log
@@ -49,6 +50,7 @@ python -m dyar_ai_engine audit --synthetic
 python -m dyar_ai_engine etl --synthetic
 python -m dyar_ai_engine finance --synthetic
 python -m dyar_ai_engine drawings --synthetic
+python -m dyar_ai_engine vision --synthetic
 python -m pytest
 python -m ruff check src tests
 ```

@@ -49,6 +49,9 @@ confidential/
 
 # Private drawing overlays (never commit real plans)
 **/drawings/overlays/
+**/vision/pages/
+**/vision/overlays/
+**/vision/v1/
 
 # Artifacts, trained models, joblib dumps
 artifacts/

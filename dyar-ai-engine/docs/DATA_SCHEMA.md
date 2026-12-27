@@ -65,6 +65,21 @@ Pydantic `CanonicalDrawing` in `dyar_ai_engine.drawing.types`. Filled geometry a
 
 See [DRAWING_EXTRACTION_REPORT.md](DRAWING_EXTRACTION_REPORT.md). Packaged goldens are SYNTHETIC only.
 
+### Canonical design vision JSON (Phase 4)
+
+Pydantic `CanonicalDesignVision` in `dyar_ai_engine.vision.types`. Filled JSON and render PNGs stay under `$DYAR_ARTIFACT_ROOT/vision/` and are not committed.
+
+| Field | Role |
+| --- | --- |
+| `rooms` / `views` | Room key, section, aHash, near-duplicate links |
+| `features` | Family, appearance, uncertainty, evidence, review status |
+| `spec_status` | `unverified` until manual verification against a spec URI |
+| `in_contract_scope` | `null` unless a reviewer sets it; furniture stays unknown from vision |
+| `remote_api` / `training` | Always false in this phase |
+| `metrics` | Precision/recall vs golden when provided |
+
+See [DESIGN_VISION_REPORT.md](DESIGN_VISION_REPORT.md). Packaged goldens are SYNTHETIC only.
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.

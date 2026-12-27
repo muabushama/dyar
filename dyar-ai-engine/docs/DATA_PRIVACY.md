@@ -18,8 +18,8 @@ Google Drive folder id **`16FMoe27h_M9WoILMcknhP5uMkohBzmqc`** is the dataset so
 ## Must not enter git or Cursor index
 
 - Raw Drive copies, customer drawings, BOQs, photos, contracts
-- Confidential processed extracts (including `etl/v1` JSONL/Parquet, finance traces, and drawing overlays)
-- Real engineering drawings, overlay PNGs, DXF/IFC of customer projects
+- Confidential processed extracts (including `etl/v1` JSONL/Parquet, finance traces, drawing overlays, and vision page PNGs)
+- Real engineering drawings, 3D renders, overlay PNGs, DXF/IFC of customer projects
 - Company financial records, payment certificates, and real rates/amounts
 - Service-account JSON, `.env`, keys
 - Trained models (`*.cbm`, `*.joblib`, `*.pkl`, `*.pt`, `*.onnx`)

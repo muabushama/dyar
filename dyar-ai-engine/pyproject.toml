@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyar-ai-engine"
-version = "0.3.0"
+version = "0.4.0"
 description = "Isolated DYAR construction AI engine. No ERP integration."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -46,6 +46,10 @@ dev = [
 pdf-pymupdf = [
     "pymupdf>=1.24,<2",
 ]
+# pypdfium2 wraps PDFium (Apache-2.0 / BSD-3-Clause). Optional page raster.
+pdf-pdfium = [
+    "pypdfium2>=4.30,<5",
+]
 serve = [
     "uvicorn[standard]>=0.32,<1",
 ]
@@ -73,6 +77,7 @@ dyar_ai_engine = [
     "schema/*.json",
     "finance/goldens/*.json",
     "drawing/goldens/*.json",
+    "vision/goldens/*.json",
 ]
 
 [tool.ruff]

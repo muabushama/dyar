@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Phase 3 does **not** train or score models. Drawing quantities are judged with exact `Decimal` equality against an engineer-reviewed **SYNTHETIC** golden (`drawing/goldens/engineer_reviewed.json`). That is a software test, not a substitute for real-plan review. This document freezes the rules so later phases cannot silently skip them.
+Phase 4 does **not** train or score models. Drawing quantities use exact `Decimal` equality against a SYNTHETIC golden. Design-vision features use precision/recall on `(room_key, family)` against `vision/goldens/engineer_reviewed.json`. Those are software tests, not substitutes for real-plan or real-render review. This document freezes the rules so later phases cannot silently skip them.
 
 ## Split
 

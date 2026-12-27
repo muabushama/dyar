@@ -1,7 +1,7 @@
 """Package constants. Phase 0B ingests Drive only with explicit credentials."""
 
-__version__ = "0.3.0"
-PHASE = "3"
+__version__ = "0.4.0"
+PHASE = "4"
 DEVICE_DEFAULT = "cpu"
 
 # Documented Drive source of truth. Fetch only via the official read-only API.

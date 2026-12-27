@@ -1,0 +1,21 @@
+{
+  "marker": "SYNTHETIC",
+  "review_status": "engineer_reviewed",
+  "reviewer": "SYNTHETIC fixture reviewer — not a real DYAR render",
+  "features": [
+    {"room_key": "living", "family": "floor_finish", "appearance": "oak", "in_contract_scope": null},
+    {"room_key": "living", "family": "gypsum_board", "appearance": "gypsum board", "in_contract_scope": null},
+    {"room_key": "living", "family": "ceiling_design", "appearance": "ceiling", "in_contract_scope": null},
+    {"room_key": "living", "family": "lighting_type", "appearance": "downlight", "in_contract_scope": null},
+    {"room_key": "living", "family": "decorative_panel", "appearance": "panel", "in_contract_scope": null},
+    {"room_key": "living", "family": "wall_molding", "appearance": "molding", "in_contract_scope": null},
+    {"room_key": "living", "family": "furniture", "appearance": "furniture", "in_contract_scope": null},
+    {"room_key": "living", "family": "door", "appearance": "door", "in_contract_scope": null},
+    {"room_key": "living", "family": "builtin_carpentry", "appearance": "carpentry", "in_contract_scope": null},
+    {"room_key": "bathroom", "family": "wall_finish", "appearance": "marble", "in_contract_scope": null},
+    {"room_key": "bathroom", "family": "mirror", "appearance": "mirror", "in_contract_scope": null},
+    {"room_key": "bathroom", "family": "bathroom_fixture", "appearance": "fixture", "in_contract_scope": null},
+    {"room_key": "kitchen", "family": "kitchen_cabinet", "appearance": "cabinet", "in_contract_scope": null},
+    {"room_key": "kitchen", "family": "glass_partition", "appearance": "glass", "in_contract_scope": null}
+  ]
+}

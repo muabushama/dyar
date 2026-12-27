@@ -21,3 +21,4 @@ Hard constraints for this package. Also see scoped [AGENTS.md](../AGENTS.md).
 17. **Do not train models** until a later phase with an evaluation report.
 18. **3D.** Hooks only. Do not install commercial 3D runtimes.
 19. **Drawings.** Never invent dimensions or storey heights. Overlays of real plans stay private (artifact root, not git). Default PDF backend stays BSD (`pypdf`).
+20. **Vision.** Local CPU only. No external vision APIs. Appearance is not a verified spec. Do not assume visible furniture is in contract. Do not train large models from scratch here.

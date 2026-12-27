@@ -9,12 +9,13 @@ Authorized branch for this work: `feature/dyar-ai-engine`. Integration with the 
 | **0C** | Historical audit, anonymous ids, holdout lock, development-only parsers | Complete (synthetic corpus) |
 | **1** | Document classification + tabular extraction on synthetic then sampled **development** files | Complete (synthetic corpus) |
 | **2** | Deterministic financial engine (Decimal traces, goldens) | Complete (synthetic goldens; company rules unsigned) |
-| **3** | 2D engineering drawing extraction (vector PDF, measured drafts) | **Current** (synthetic goldens; real drawings not synced) |
-| **4** | Catalog matching with unmatched review queue | Not started |
-| **5** | CPU model training on approved labelled sets; evaluation gates | Not started |
-| **6** | Streamlit review UI for drafts | Not started |
-| **7** | FastAPI contract for ERP (still no production deploy from this branch) | Not started |
-| **8** | 3D hooks against open formats only | Not started |
+| **3** | 2D engineering drawing extraction (vector PDF, measured drafts) | Complete (synthetic goldens; real drawings not synced) |
+| **4** | Interior design vision analysis (local CPU, no remote APIs) | **Current** (synthetic goldens; real renders not synced) |
+| **5** | Catalog matching with unmatched review queue | Not started |
+| **6** | CPU model training on approved labelled sets; evaluation gates | Not started |
+| **7** | Streamlit review UI for drafts | Not started |
+| **8** | FastAPI contract for ERP (still no production deploy from this branch) | Not started |
+| **9** | 3D hooks against open formats only | Not started |
 
 ## Explicit non-goals until the owner says otherwise
 

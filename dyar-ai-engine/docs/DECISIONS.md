@@ -72,6 +72,12 @@
 
 **Why:** Owner Phase 3: never invent dimensions; prioritize vectors; evaluate AGPL before commercial PyMuPDF; keep real drawing overlays private.
 
+## ADR-015 — Local design vision; no remote providers
+
+**Decision:** Phase 4 reads 3D render PDFs with pypdf image XObjects, CPU caption rules, and near-duplicate hashes. Features are visible appearance drafts (`spec_status=unverified`). Furniture is never assumed in contractual scope. Brands, hidden installs, and millimetre sizes are stripped or ignored. Manual verification needs `source_uri`. Optional adapters must be local CPU artifacts; external vision APIs raise. No large DL training.
+
+**Why:** Owner Phase 4: provider-independent, company documents must not leave the machine, appearance is not a spec.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.
