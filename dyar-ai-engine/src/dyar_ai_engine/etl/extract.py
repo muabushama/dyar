@@ -28,6 +28,7 @@ from dyar_ai_engine.etl.headers import (
     cell_a1,
     find_column,
     header_map,
+    header_row,
 )
 from dyar_ai_engine.etl.ids import stable_id
 from dyar_ai_engine.etl.tables import CanonicalBundle
@@ -256,7 +257,7 @@ def _extract_boq(
     room_c = find_column(headers, ROOM)
     if desc_c is None:
         return
-    for row in range(2, sheet.max_row + 1):
+    for row in range(header_row(headers) + 1, sheet.max_row + 1):
         original = sheet.cell(row, desc_c).value
         if original is None or str(original).strip() == "":
             continue
@@ -326,7 +327,7 @@ def _extract_certificate(
         return
     cert_id = stable_id(record.anon_id, item.relative_path, prefix="cert")
     totals: list = []
-    for row in range(2, sheet.max_row + 1):
+    for row in range(header_row(headers) + 1, sheet.max_row + 1):
         original = sheet.cell(row, desc_c).value
         if original is None or str(original).strip() == "":
             continue
@@ -434,7 +435,7 @@ def _extract_schedule(
     finish_c = find_column(headers, FINISH)
     title = str(sheet.title).casefold()
     openings_sheet = "open" in title or "فتح" in title
-    for row in range(2, sheet.max_row + 1):
+    for row in range(header_row(headers) + 1, sheet.max_row + 1):
         raw_name = sheet.cell(row, name_c).value
         if raw_name is None or str(raw_name).strip() == "":
             continue

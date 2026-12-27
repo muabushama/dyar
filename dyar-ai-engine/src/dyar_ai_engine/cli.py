@@ -59,6 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write discovery manifest without downloading files",
     )
+    sync.add_argument(
+        "--development-only",
+        action="store_true",
+        help="Lock holdout from metadata, then download development files only",
+    )
 
     ingest = sub.add_parser("ingest", help="Alias for sync (Drive read-only)")
     ingest.add_argument("--drive", action="store_true", help="Run Drive sync")
@@ -229,12 +234,16 @@ def cmd_fixtures(out: Path) -> int:
     return 0
 
 
-def _run_sync(*, folder_id: str, download: bool) -> int:
+def _run_sync(*, folder_id: str, download: bool, development_only: bool = False) -> int:
     settings = load_settings()
     if folder_id:
         settings = settings.model_copy(update={"drive_folder_id": folder_id})
     try:
-        result = sync_dataset(settings, download=download)
+        result = sync_dataset(
+            settings,
+            download=download,
+            development_only=development_only,
+        )
     except DriveCredentialsMissingError as exc:
         print(str(exc), file=sys.stderr)
         return 3
@@ -242,8 +251,9 @@ def _run_sync(*, folder_id: str, download: bool) -> int:
         print(str(exc), file=sys.stderr)
         return 4
     payload = {
-        "folder_id": settings.drive_folder_id,
+        "folder_id_present": bool(settings.drive_folder_id),
         "download": download,
+        "development_only": development_only,
         "failed": result.failed,
         "counts": result.counts,
         "manifest": result.manifest_paths,
@@ -256,8 +266,12 @@ def cmd_discover(*, folder_id: str) -> int:
     return _run_sync(folder_id=folder_id, download=False)
 
 
-def cmd_sync(*, folder_id: str, discover_only: bool) -> int:
-    return _run_sync(folder_id=folder_id, download=not discover_only)
+def cmd_sync(*, folder_id: str, discover_only: bool, development_only: bool) -> int:
+    return _run_sync(
+        folder_id=folder_id,
+        download=not discover_only,
+        development_only=development_only,
+    )
 
 
 def cmd_audit(*, synthetic: bool, tree: Path | None) -> int:
@@ -584,7 +598,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "discover":
         return cmd_discover(folder_id=args.folder_id)
     if args.command == "sync":
-        return cmd_sync(folder_id=args.folder_id, discover_only=args.discover_only)
+        return cmd_sync(
+            folder_id=args.folder_id,
+            discover_only=args.discover_only,
+            development_only=args.development_only,
+        )
     if args.command == "ingest":
         return cmd_ingest(
             drive=args.drive,

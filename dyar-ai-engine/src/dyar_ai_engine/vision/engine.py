@@ -44,7 +44,25 @@ def analyze_render(
     local_adapter = adapter if adapter is not None else load_local_adapter(artifact_root)
     if not local_adapter.local_only:
         raise RuntimeError("remote vision adapters are forbidden")
-    bundles = extract_page_bundles(path)
+    try:
+        bundles = extract_page_bundles(path)
+    except Exception:
+        document = CanonicalDesignVision(
+            document_id=document_id,
+            marker=marker,
+            pdf_backend=backend.name,
+            renderer=renderer.name,
+            remote_api=False,
+            training=False,
+            review_status=review_status,
+            reviewer=reviewer,
+            incomplete=["unreadable-pdf"],
+            notes="Phase 4 design vision. Appearance is not a verified spec. No remote APIs.",
+        )
+        document.verified = False
+        if write_artifacts:
+            _write_json(document, artifact_root)
+        return document
     views: list[RenderView] = []
     incomplete: list[str] = []
     conflicts: list[str] = []

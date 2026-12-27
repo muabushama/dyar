@@ -26,15 +26,37 @@ NAME = ("name", "اسم", "room")
 
 def header_map(sheet: Any) -> dict[str, int]:
     mapping: dict[str, int] = {}
-    for cell in sheet[1]:
+    max_scan = min(int(sheet.max_row or 1), 20)
+    best_row = 1
+    best_hits = -1
+    needles = DESCRIPTION + QTY + UNIT + RATE + TOTAL
+    for row_idx in range(1, max_scan + 1):
+        hits = 0
+        for cell in sheet[row_idx]:
+            if cell.value is None:
+                continue
+            text = str(cell.value).strip().casefold()
+            if any(token in text for token in needles):
+                hits += 1
+        if hits > best_hits:
+            best_hits = hits
+            best_row = row_idx
+    for cell in sheet[best_row]:
         if cell.value is None:
             continue
         mapping[str(cell.value).strip().casefold()] = cell.column
+    mapping["__header_row__"] = best_row
     return mapping
+
+
+def header_row(headers: dict[str, int]) -> int:
+    return int(headers.get("__header_row__", 1))
 
 
 def find_column(headers: dict[str, int], needles: Needles) -> int | None:
     for name, column in headers.items():
+        if name.startswith("__"):
+            continue
         if any(token in name for token in needles):
             return column
     return None

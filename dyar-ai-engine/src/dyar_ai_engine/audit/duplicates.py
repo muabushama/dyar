@@ -6,7 +6,7 @@ import hashlib
 import json
 
 from dyar_ai_engine.audit.identity import ProjectRecord
-from dyar_ai_engine.audit.roles import COMPLETE_ROLES
+from dyar_ai_engine.audit.roles import COMPLETE_ROLES, REAL_COMPLETE_ROLES
 
 
 def structure_fingerprint(record: ProjectRecord) -> str:
@@ -17,7 +17,11 @@ def structure_fingerprint(record: ProjectRecord) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
-def mark_duplicates(records: list[ProjectRecord]) -> list[ProjectRecord]:
+def mark_duplicates(
+    records: list[ProjectRecord],
+    *,
+    require_project_info: bool = True,
+) -> list[ProjectRecord]:
     groups: dict[str, list[ProjectRecord]] = {}
     for record in records:
         groups.setdefault(structure_fingerprint(record), []).append(record)
@@ -28,6 +32,7 @@ def mark_duplicates(records: list[ProjectRecord]) -> list[ProjectRecord]:
         for record in group:
             if record.anon_id != canonical.anon_id:
                 record.duplicate_of = canonical.anon_id
+    required = COMPLETE_ROLES if require_project_info else REAL_COMPLETE_ROLES
     for record in records:
-        record.complete = record.roles >= COMPLETE_ROLES and record.duplicate_of is None
+        record.complete = record.roles >= required and record.duplicate_of is None
     return records

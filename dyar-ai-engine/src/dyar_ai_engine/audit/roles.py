@@ -19,12 +19,29 @@ class FileRole(StrEnum):
     OTHER = "other"
 
 
-_PDF_3D = ("3d", "3-d", "iso", "perspective", "ثلاثي")
+_PDF_3D = (
+    "3d",
+    "3-d",
+    "iso",
+    "perspective",
+    "ثلاثي",
+    "interior design",
+    "3d design",
+)
 _PDF_2D = ("2d", "2-d", "plan", "layout", "مخطط", "floor", "elevation")
-_CERT = ("cert", "certificate", "شهادة", "مستخلص", "payment")
-_BOQ = ("boq", "quantit", "كميات", "كمية")
+_CERT = ("cert", "certificate", "شهادة", "مستخلص", "مستخلصات", "payment")
+_BOQ = ("boq", "quantit", "كميات", "كمية", "فرش", "تجاليد")
 _INFO = ("info", "بيانات", "readme", "project")
 _POST = ("as-built", "asbuilt", "as built", "بعد التنفيذ", "handover")
+_ADMIN_PDF = (
+    "عقد",
+    "شهادة",
+    "شهاده",
+    "جدول",
+    "template",
+    "دفعات",
+    "حساب",
+)
 _SCHEDULE_STEMS = frozenset(
     {"rooms", "room-schedule", "room_schedule", "openings", "materials", "جدول-غرف"}
 )
@@ -32,7 +49,11 @@ _SCHEDULE_STEMS = frozenset(
 COMPLETE_ROLES = frozenset(
     {FileRole.PROJECT_INFO, FileRole.PDF_2D, FileRole.PDF_3D, FileRole.XLSX_CERTIFICATE}
 )
+REAL_COMPLETE_ROLES = frozenset(
+    {FileRole.PDF_2D, FileRole.PDF_3D, FileRole.XLSX_CERTIFICATE}
+)
 TARGET_ROLES = frozenset({FileRole.XLSX_CERTIFICATE, FileRole.BOQ})
+NON_PROJECT_FOLDERS = frozenset({"template"})
 
 
 def _haystack(relative: str) -> str:
@@ -48,6 +69,8 @@ def classify_role(relative: str, mime_type: str | None = None) -> FileRole:
     if suffix in {".txt", ".md"} or (info_named and not spreadsheet):
         return FileRole.PROJECT_INFO
     if suffix == ".pdf" or kind is FileKind.PRIMARY_PDF:
+        if any(token in text for token in _ADMIN_PDF):
+            return FileRole.OTHER
         if any(token in text for token in _PDF_3D):
             return FileRole.PDF_3D
         if any(token in text for token in _PDF_2D):
@@ -57,10 +80,10 @@ def classify_role(relative: str, mime_type: str | None = None) -> FileRole:
     if suffix in {".xlsx", ".xlsm"} or kind is FileKind.PRIMARY_XLSX:
         if stem in _SCHEDULE_STEMS or stem.startswith("room-schedule"):
             return FileRole.SCHEDULE
-        if any(token in text for token in _BOQ):
-            return FileRole.BOQ
         if any(token in text for token in _CERT):
             return FileRole.XLSX_CERTIFICATE
+        if any(token in text for token in _BOQ):
+            return FileRole.BOQ
         return FileRole.XLSX_CERTIFICATE
     return FileRole.OTHER
 

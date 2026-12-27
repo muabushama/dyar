@@ -32,6 +32,10 @@ def test_room_schedule_is_not_boq_or_certificate() -> None:
     assert classify_role("SYNTH-Alpha/room-schedule.xlsx") is FileRole.SCHEDULE
     assert classify_role("SYNTH-Alpha/original-boq.xlsx") is FileRole.BOQ
     assert classify_role("SYNTH-Alpha/final-certificate.xlsx") is FileRole.XLSX_CERTIFICATE
+    assert classify_role("مشروع/مستخلص ختامي.xlsx") is FileRole.XLSX_CERTIFICATE
+    assert classify_role("مشروع/INTERIOR DESIGN.pdf") is FileRole.PDF_3D
+    assert classify_role("مشروع/FINAL 2D.pdf") is FileRole.PDF_2D
+    assert classify_role("مشروع/عقد التنفيذ.pdf") is FileRole.OTHER
 
 
 def test_description_normalize_preserves_arabic() -> None:

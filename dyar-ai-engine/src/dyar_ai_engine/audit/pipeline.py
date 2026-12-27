@@ -12,9 +12,15 @@ from dyar_ai_engine.audit.identity import ProjectRecord, collect_project, list_p
 from dyar_ai_engine.audit.integrity import IntegrityResult, load_latest_manifest, verify_manifest
 from dyar_ai_engine.audit.isolation import HoldoutGuard
 from dyar_ai_engine.audit.issues import Issue, IssueCode, count_codes
+from dyar_ai_engine.audit.pdf_roles import refine_pdf_roles
 from dyar_ai_engine.audit.pdfs import audit_pdf
 from dyar_ai_engine.audit.roles import FileRole
-from dyar_ai_engine.audit.split import choose_holdout, write_holdout_lock
+from dyar_ai_engine.audit.split import (
+    apply_holdout_lock,
+    choose_holdout,
+    load_holdout_lock,
+    write_holdout_lock,
+)
 from dyar_ai_engine.audit.synthetic import DATASET_ID, write_synthetic_audit_corpus
 from dyar_ai_engine.audit.xlsx import audit_xlsx
 
@@ -58,7 +64,7 @@ def run_audit(
                 "DYAR_DATA_ROOT tree is missing. Run sync after owner Drive setup, "
                 "or pass --synthetic."
             )
-        resolved_dataset = dataset_id or "drive-local"
+        resolved_dataset = dataset_id or "drive-real"
 
     before_hashes = _snapshot(resolved_tree)
     integrity = None
@@ -70,8 +76,15 @@ def run_audit(
         collect_project(resolved_tree, folder, dataset_id=resolved_dataset)
         for folder in list_project_folders(resolved_tree)
     ]
-    mark_duplicates(records)
-    chosen = choose_holdout(records)
+    if not synthetic:
+        refine_pdf_roles(records)
+    mark_duplicates(records, require_project_info=synthetic)
+    existing = None if synthetic else load_holdout_lock(artifact_root)
+    chosen = None
+    if existing and isinstance(existing.get("anon_id"), str):
+        chosen = apply_holdout_lock(records, str(existing["anon_id"]))
+    if chosen is None:
+        chosen = choose_holdout(records)
     lock_path = None
     if chosen is not None:
         lock_path = str(write_holdout_lock(artifact_root, records, chosen))

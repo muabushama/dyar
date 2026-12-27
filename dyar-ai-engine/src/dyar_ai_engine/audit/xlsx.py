@@ -56,7 +56,7 @@ def _audit_sheet(
                 detail=f"{filename}:{sheet.title} merged ranges={len(sheet.merged_cells.ranges)}",
             )
         )
-    headers = _headers(sheet)
+    headers, header_idx = _headers(sheet)
     if role is FileRole.XLSX_CERTIFICATE and not _has_any(headers, _DATE):
         issues.append(
             Issue(
@@ -68,7 +68,7 @@ def _audit_sheet(
         )
     units = set()
     formula_count = 0
-    for row in sheet.iter_rows(min_row=2):
+    for row in sheet.iter_rows(min_row=header_idx + 1):
         for cell in row:
             if isinstance(cell.value, str) and cell.value.startswith("="):
                 formula_count += 1
@@ -154,13 +154,28 @@ def _audit_sheet(
     return issues
 
 
-def _headers(sheet: Any) -> dict[int, str]:
+def _headers(sheet: Any) -> tuple[dict[int, str], int]:
+    needles = _QTY + _RATE + _DISC + _PAY + _TOTAL + _UNIT + _DATE
+    max_scan = min(int(sheet.max_row or 1), 20)
+    best_row = 1
+    best_hits = -1
+    for row_idx in range(1, max_scan + 1):
+        hits = 0
+        for cell in sheet[row_idx]:
+            if cell.value is None:
+                continue
+            text = str(cell.value).strip().lower()
+            if any(token in text for token in needles):
+                hits += 1
+        if hits > best_hits:
+            best_hits = hits
+            best_row = row_idx
     mapping: dict[int, str] = {}
-    for cell in sheet[1]:
+    for cell in sheet[best_row]:
         if cell.value is None:
             continue
         mapping[cell.column] = str(cell.value).strip().lower()
-    return mapping
+    return mapping, best_row
 
 
 def _has_any(headers: dict[int, str], needles: tuple[str, ...]) -> bool:

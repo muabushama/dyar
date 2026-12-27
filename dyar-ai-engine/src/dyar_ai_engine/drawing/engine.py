@@ -38,7 +38,6 @@ def extract_drawing(
     write_overlay_image: bool = True,
 ) -> CanonicalDrawing:
     backend = load_pdf_backend()
-    reader = PdfReader(str(path))
     rooms = []
     symbols = []
     page_classes: dict[int, PageClass] = {}
@@ -46,9 +45,30 @@ def extract_drawing(
     incomplete: list[str] = []
     used_vector = False
     last_scale = ScaleResult(meters_per_point=None, source="none", complete=False)
-    for index in range(len(reader.pages)):
-        spans = extract_text_spans(path, index)
-        segments = extract_segments(path, index)
+    try:
+        reader = PdfReader(str(path))
+        page_count = len(reader.pages)
+    except Exception:
+        drawing = CanonicalDrawing(
+            drawing_id=drawing_id,
+            marker=marker,
+            pdf_backend=backend.name,
+            extraction_mode="raster",
+            review_status=review_status,
+            reviewer=reviewer,
+            scale=last_scale,
+            incomplete=["unreadable-pdf"],
+            notes="Phase 3 vector extraction. Missing sizes stay missing.",
+        )
+        drawing.verified = False
+        return drawing
+    for index in range(page_count):
+        try:
+            spans = extract_text_spans(path, index)
+            segments = extract_segments(path, index)
+        except Exception:
+            incomplete.append(f"page-{index}-unreadable")
+            continue
         if segments:
             used_vector = True
         else:

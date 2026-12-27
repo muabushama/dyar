@@ -6,7 +6,13 @@ import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from dyar_ai_engine.audit.roles import FileRole, classify_role, guess_mime, is_post_construction
+from dyar_ai_engine.audit.roles import (
+    NON_PROJECT_FOLDERS,
+    FileRole,
+    classify_role,
+    guess_mime,
+    is_post_construction,
+)
 from dyar_ai_engine.drive.checksums import sha256_file
 
 
@@ -46,7 +52,14 @@ class ProjectRecord:
 def list_project_folders(tree_root: Path) -> list[Path]:
     if not tree_root.is_dir():
         return []
-    return sorted((path for path in tree_root.iterdir() if path.is_dir()), key=lambda p: p.name)
+    return sorted(
+        (
+            path
+            for path in tree_root.iterdir()
+            if path.is_dir() and path.name.strip().lower() not in NON_PROJECT_FOLDERS
+        ),
+        key=lambda p: p.name,
+    )
 
 
 def collect_project(

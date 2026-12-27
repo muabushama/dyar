@@ -74,3 +74,12 @@ def load_holdout_lock(artifact_root: Path) -> dict[str, object] | None:
     if not isinstance(payload, dict):
         return None
     return payload
+
+
+def apply_holdout_lock(records: list[ProjectRecord], anon_id: str) -> ProjectRecord | None:
+    chosen = next((record for record in records if record.anon_id == anon_id), None)
+    if chosen is None:
+        return None
+    for record in records:
+        record.holdout = record.anon_id == anon_id
+    return chosen
