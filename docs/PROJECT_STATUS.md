@@ -23,13 +23,17 @@ Presentation must match Stitch project `9430699551433759440`. Comparison notes: 
 
 Actual history: production already has **`011_technical_office`** (Phase 4). Local/isolated may also have `012`–`015`. Do not re-apply `011`.
 
-### Safe release procedure for `012`–`015` (read-only — do not execute)
+### Safe production cutover (read-only — do not execute)
 
-1. Backup production. Confirm `dyar_schema_migrations` contains `000`–`011` and does **not** yet contain `012`–`015`.
-2. With explicit owner authorization, run administrative `npm run migrate --prefix server` only (never during API startup). Versions apply in order: `012_quotations_contracts` → `013_quotations_addenda` → `014_crm_customer_classification` → `015_crm_unit_types`.
-3. Re-read `dyar_schema_migrations` checksums for 012–015. Do not edit checksums after apply.
-4. Leave `REQUIRED_MIGRATIONS` at `000`–`010` until a later owner-authorized boot-gate change. Missing 012 still 503s the quotes module only.
-5. Isolated history is separate; never point migrate at production to “match” local.
+Hostinger auto-deploys `main` (`npm run build` / `npm start`). Do not push `main` until the database is ready.
+
+1. **Backup** production Postgres. Confirm Hostinger `DYAR_FILE_STORAGE_DIR` is a private directory outside `public_html` and outside each release (see `docs/technical-office/STORAGE.md`).
+2. **Read** `dyar_schema_migrations`: must include `000`–`011`; must **not** include `012`–`015`. Do not re-apply `011`.
+3. **Migrate (admin only, owner-authorized):** `npm run migrate --prefix server` with `DATABASE_MIGRATION_URL` / `DATABASE_URL` as the production postgres pooler user. Never during API startup. Order: `012_quotations_contracts` → `013_quotations_addenda` → `014_crm_customer_classification` → `015_crm_unit_types`. Isolated `dyar_isolated_test` is a different database; never copy that URL into production.
+4. **Verify** checksums for 012–015 in `dyar_schema_migrations`. Runtime remains `DATABASE_RUNTIME_URL` as `dyar_runtime.{jhifebtucmakeugwophu}` with no `CREATE` on `public`.
+5. **Hostinger env** (panel only; see `README.md`): `DATABASE_RUNTIME_URL`, `DATABASE_MIGRATION_URL`, `CORS_ORIGIN=https://<domain>`, leave `NEXT_PUBLIC_API_URL` unset, Node 20. Do not bake isolated test flags.
+6. **Merge PR #12 to `main` only after owner authorization.** GitHub → Hostinger rebuilds automatically. Confirm `/health`, login, and `/quotes` (012 present so the module is not 503).
+7. Leave `REQUIRED_MIGRATIONS` at `000`–`010` until a later owner-authorized boot-gate change.
 
 | Version | File | Notes |
 | --- | --- | --- |
@@ -42,8 +46,9 @@ Actual history: production already has **`011_technical_office`** (Phase 4). Loc
 
 ## Blockers / owner-only
 
-- Do not merge this PR, deploy Hostinger, or apply `012`–`015` to production.
+- Do not merge this PR, deploy Hostinger, or apply `012`–`015` to production until the owner executes the cutover above.
 - Cloudflare R2 remains deferred. Use existing private filesystem storage.
+- Payment stages remain unverified until accounting allocations exist.
 
 ## Later (not this branch)
 

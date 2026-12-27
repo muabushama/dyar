@@ -282,13 +282,14 @@ async function main() {
        from public.contract_lines
       where contract_id = $1::uuid and addendum_id is null
       order by created_at
-      limit 3`,
+      limit 4`,
     [contract.id]
   );
   const source = sourceLines.rows[0];
   const sourceB = sourceLines.rows[1];
   const sourceC = sourceLines.rows[2];
-  assert.ok(source?.id && sourceB?.id && sourceC?.id);
+  const sourceD = sourceLines.rows[3];
+  assert.ok(source?.id && sourceB?.id && sourceC?.id && sourceD?.id);
   const missingSource = await createAddendum({ contractId: contract.id, reason: 'qty no source' }, me);
   await assert.rejects(
     () =>
@@ -410,6 +411,48 @@ async function main() {
       return true;
     }
   );
+  const staleReplace = await createAddendum({ contractId: contract.id, reason: 'stale replace' }, me);
+  await saveAddendumLines(
+    staleReplace.id,
+    {
+      lines: [
+        {
+          description: 'replace before qty change',
+          quantity: '2',
+          unitPrice: '40',
+          kind: 'replace',
+          sourceLineId: sourceD.id,
+        },
+      ],
+    },
+    me
+  );
+  await approveAddendum(staleReplace.id, me);
+  const qtyBeforeAccept = await createAddendum({ contractId: contract.id, reason: 'qty before stale accept' }, me);
+  await saveAddendumLines(
+    qtyBeforeAccept.id,
+    {
+      lines: [
+        {
+          description: 'qty changes source',
+          quantity: '-1',
+          unitPrice: sourceD.unit_price,
+          kind: 'qty_adjust',
+          sourceLineId: sourceD.id,
+        },
+      ],
+    },
+    me
+  );
+  await approveAddendum(qtyBeforeAccept.id, me);
+  await acceptAddendum(qtyBeforeAccept.id, me);
+  await assert.rejects(() => acceptAddendum(staleReplace.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 409);
+    return true;
+  });
+  const reverted = await getAddendum(staleReplace.id, me);
+  assert.equal(reverted.status, 'draft');
   const duplicateDeduct = await createAddendum({ contractId: contract.id, reason: 'dup deduct' }, me);
   await assert.rejects(
     () =>
@@ -480,6 +523,16 @@ async function main() {
     me
   );
   const adjustDraft = await getAddendum(adjust.id, me);
+  const priorQtyB = await query<{ q: string }>(
+    `select coalesce(sum(cl.quantity), 0)::text as q
+       from public.contract_lines cl
+       join public.contract_addenda a on a.id = cl.addendum_id
+      where cl.contract_id = $1::uuid
+        and a.status in ('accepted', 'signed')
+        and cl.adjustment_kind = 'qty_adjust'
+        and cl.source_line_id = $2::uuid`,
+    [contract.id, sourceB.id]
+  );
   const qtyImpact = computeAddendumImpact({
     kind: 'qty_adjust',
     quantity: '-1',
@@ -492,13 +545,13 @@ async function main() {
     quantity: '4',
     unitPrice: '40',
     costUnitPrice: '8',
-    sourceQuantity: sourceB.quantity,
+    sourceQuantity: moneyFromInput(sumMoney([sourceB.quantity, priorQtyB.rows[0]?.q || '0'])),
     sourceUnitPrice: sourceB.unit_price,
   });
   assert.equal(moneyFromInput(String(adjustDraft.pending_impact)), moneyFromInput(sumMoney([qtyImpact.lineSell, replaceImpact.lineSell])));
   assert.equal((adjustDraft.lines as Array<Record<string, unknown>>)[0].uom_id, source.uom_id);
   assert.equal((adjustDraft.lines as Array<Record<string, unknown>>)[1].uom_id, source.uom_id);
-  const effectiveBeforeAdjust = moneyFromInput(String(afterAccept.revised_contractual_amount));
+  const effectiveBeforeAdjust = moneyFromInput(String((await getContract(contract.id, me)).revised_contractual_amount));
   await approveAddendum(adjust.id, me);
   const stillSame = await getContract(contract.id, me);
   assert.equal(moneyFromInput(String(stillSame.revised_contractual_amount)), effectiveBeforeAdjust);

@@ -45,6 +45,12 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ acceptDownloads: true });
 const page = await context.newPage();
+await context.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  const dest = `${api}${url.pathname}${url.search}`;
+  const response = await route.fetch({ url: dest });
+  await route.fulfill({ response });
+});
 let sessionToken = '';
 
 async function login() {
@@ -68,6 +74,17 @@ async function login() {
 await login();
 
 if (!sessionToken) throw new Error('No bearer token observed after login');
+const frontendHealth = (await page.evaluate(async () => {
+  const res = await fetch('/api/health');
+  return res.json();
+})) as { isolated?: { db_name?: string; db_user?: string; server_addr?: string | null } };
+if (!frontendHealth.isolated) {
+  throw new Error('Refusing Playwright uploads: frontend /api is not the isolated backend.');
+}
+assertIsolatedLiveIdentity(frontendHealth.isolated);
+if (frontendHealth.isolated.db_name !== health.isolated.db_name || frontendHealth.isolated.db_user !== health.isolated.db_user) {
+  throw new Error('Refusing Playwright uploads: frontend /api identity does not match the verified isolated API.');
+}
 const seeded = await page.evaluate(
   async ({ token, projectId: pid }) => {
     const auth = { Authorization: `Bearer ${token}`, 'content-type': 'application/json' };

@@ -6,4 +6,4 @@
 - Shared commercial conversion service
 - Customer quotation PDF (selling amounts only)
 
-Production migrate, merge, and Hostinger deploy remain owner-only.
+Production migrate (`012`–`015`), merge of PR #12 to `main`, and Hostinger Git auto-deploy remain owner-only. Cutover order: backup → migrate 012–015 → verify checksums → merge `main` (Hostinger `npm run build` / `npm start`). See `docs/PROJECT_STATUS.md`.
