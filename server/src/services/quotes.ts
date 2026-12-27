@@ -1303,9 +1303,49 @@ function parseAddendumKind(value: unknown): AddendumKind {
   return kind;
 }
 
-async function loadAddendumSource(client: pg.PoolClient, contractId: string, line: SaveAddendumLine) {
+type AddendumSourceRow = {
+  quantity: string;
+  unit_price: string;
+  cost_unit_price: string;
+  uom_id: string | null;
+  addendum_id?: string | null;
+};
+
+function moneyCmp(left: Money, right: Money): number {
+  const delta = moneySub(left, right);
+  if (delta === '0') return 0;
+  return delta.startsWith('-') ? -1 : 1;
+}
+
+function moneyAbs(value: Money): Money {
+  return value.startsWith('-') ? moneyFromInput(value.slice(1) || '0') : value;
+}
+
+function addendumSourceFingerprints(row: {
+  source_line_id?: string | null;
+  source_quote_line_id?: string | null;
+  source_boq_line_id?: string | null;
+  parent_quote?: string | null;
+  parent_boq?: string | null;
+  id?: string | null;
+}): string[] {
+  const keys = new Set<string>();
+  const add = (prefix: string, value?: string | null) => {
+    if (value) keys.add(`${prefix}:${value}`);
+  };
+  add('line', row.source_line_id || row.id || null);
+  add('quote', row.source_quote_line_id || row.parent_quote || null);
+  add('boq', row.source_boq_line_id || row.parent_boq || null);
+  return [...keys];
+}
+
+function sourcesOverlap(left: string[], right: string[]): boolean {
+  return left.some((key) => right.includes(key));
+}
+
+async function loadAddendumSource(client: pg.PoolClient, contractId: string, line: SaveAddendumLine): Promise<AddendumSourceRow | null> {
   if (line.sourceLineId) {
-    const found = await client.query(
+    const found = await client.query<AddendumSourceRow & { addendum_id: string | null }>(
       `select cl.quantity::text as quantity, cl.unit_price::text as unit_price, cl.cost_unit_price::text as cost_unit_price,
               cl.uom_id::text as uom_id, cl.addendum_id::text as addendum_id
          from public.contract_lines cl
@@ -1323,24 +1363,113 @@ async function loadAddendumSource(client: pg.PoolClient, contractId: string, lin
     return src;
   }
   if (line.sourceQuoteLineId) {
-    const found = await client.query(
-      `select quantity::text as quantity, unit_price::text as unit_price, '0' as cost_unit_price, uom_id::text as uom_id
-         from public.customer_quote_lines where id = $1::uuid`,
-      [line.sourceQuoteLineId]
+    const found = await client.query<AddendumSourceRow>(
+      `select ql.quantity::text as quantity, ql.unit_price::text as unit_price, '0' as cost_unit_price, ql.uom_id::text as uom_id
+         from public.customer_quote_lines ql
+         join public.contracts c on c.accepted_quote_id = ql.quote_id
+        where ql.id = $1::uuid and c.id = $2::uuid`,
+      [line.sourceQuoteLineId, contractId]
     );
     if (!found.rows[0]) throw badRequest('Original quotation item was not found');
     return found.rows[0];
   }
   if (line.sourceBoqLineId) {
-    const found = await client.query(
-      `select quantity::text as quantity, '0' as unit_price, '0' as cost_unit_price, uom_id::text as uom_id
-         from public.boq_lines where id = $1::uuid`,
-      [line.sourceBoqLineId]
+    const found = await client.query<AddendumSourceRow>(
+      `select bl.quantity::text as quantity, '0' as unit_price, '0' as cost_unit_price, bl.uom_id::text as uom_id
+         from public.boq_lines bl
+         join public.customer_quotes q on q.boq_version_id = bl.boq_version_id
+         join public.contracts c on c.accepted_quote_id = q.id
+        where bl.id = $1::uuid and c.id = $2::uuid`,
+      [line.sourceBoqLineId, contractId]
     );
     if (!found.rows[0]) throw badRequest('Original BOQ item was not found');
     return found.rows[0];
   }
   return null;
+}
+
+async function assertAddendumSourceMutations(
+  client: pg.PoolClient,
+  contractId: string,
+  addendumId: string,
+  lines: SaveAddendumLine[]
+) {
+  const history = await client.query<{
+    adjustment_kind: string;
+    quantity: string;
+    source_line_id: string | null;
+    source_quote_line_id: string | null;
+    source_boq_line_id: string | null;
+    parent_quote: string | null;
+    parent_boq: string | null;
+  }>(
+    `select cl.adjustment_kind, cl.quantity::text as quantity,
+            cl.source_line_id::text as source_line_id,
+            cl.source_quote_line_id::text as source_quote_line_id,
+            cl.source_boq_line_id::text as source_boq_line_id,
+            src.source_quote_line_id::text as parent_quote,
+            src.source_boq_line_id::text as parent_boq
+       from public.contract_lines cl
+       join public.contract_addenda a on a.id = cl.addendum_id
+       left join public.contract_lines src on src.id = cl.source_line_id
+      where cl.contract_id = $1::uuid
+        and a.id <> $2::uuid
+        and a.status in ('accepted', 'signed')`,
+    [contractId, addendumId]
+  );
+  const incoming: Array<{ kind: AddendumKind; quantity: Money; keys: string[]; sourceQty: Money }> = [];
+  for (const line of lines) {
+    const kind = parseAddendumKind(line.kind);
+    if (kind === 'add') continue;
+    if (!line.sourceLineId && !line.sourceQuoteLineId && !line.sourceBoqLineId) {
+      throw badRequest('Linked original item is required for this adjustment');
+    }
+    const source = await loadAddendumSource(client, contractId, line);
+    const keys = addendumSourceFingerprints({
+      source_line_id: line.sourceLineId,
+      source_quote_line_id: line.sourceQuoteLineId,
+      source_boq_line_id: line.sourceBoqLineId,
+    });
+    incoming.push({
+      kind,
+      quantity: moneyFromInput(line.quantity || '0'),
+      keys,
+      sourceQty: moneyFromInput(String(source?.quantity || '0')),
+    });
+  }
+  for (let i = 0; i < incoming.length; i += 1) {
+    const current = incoming[i];
+    const relatedHistory = history.rows.filter((row) =>
+      sourcesOverlap(current.keys, addendumSourceFingerprints(row))
+    );
+    const relatedIncoming = incoming.filter((row, index) => index !== i && sourcesOverlap(current.keys, row.keys));
+    const historyKinds = relatedHistory.map((row) => String(row.adjustment_kind || 'add'));
+    const incomingKinds = relatedIncoming.map((row) => row.kind);
+    if (current.kind === 'deduct' && (historyKinds.includes('deduct') || incomingKinds.includes('deduct'))) {
+      throw badRequest('This item has already been deducted');
+    }
+    if (current.kind === 'replace' && (historyKinds.includes('replace') || incomingKinds.includes('replace'))) {
+      throw badRequest('This item has already been replaced');
+    }
+    if (historyKinds.includes('deduct') || incomingKinds.includes('deduct')) {
+      throw badRequest('A deducted item cannot be adjusted again');
+    }
+    if (historyKinds.includes('replace') && current.kind !== 'add') {
+      throw badRequest('A replaced item cannot be adjusted again');
+    }
+    const qtyAdjusts = [
+      ...relatedHistory.filter((row) => row.adjustment_kind === 'qty_adjust').map((row) => moneyFromInput(row.quantity || '0')),
+      ...relatedIncoming.filter((row) => row.kind === 'qty_adjust').map((row) => row.quantity),
+      current.kind === 'qty_adjust' ? current.quantity : '0',
+    ];
+    const remaining = qtyAdjusts.reduce((sum, qty) => moneyAdd(sum, qty), current.sourceQty);
+    if (moneyCmp(remaining, '0') < 0) {
+      throw badRequest('Quantity reduction exceeds the remaining item quantity');
+    }
+    if (current.kind === 'deduct' && moneyCmp(moneyAbs(current.quantity), remaining) > 0) {
+      throw badRequest('Quantity reduction exceeds the remaining item quantity');
+    }
+  }
 }
 
 export async function saveAddendumLines(
@@ -1359,6 +1488,7 @@ export async function saveAddendumLines(
   return withTransaction(async (client) => {
     const addendum = await scopedAddendum(user, id, client, true);
     if (addendum.status !== 'draft') throw conflict('Only draft addenda can be edited');
+    await assertAddendumSourceMutations(client, addendum.contract_id, addendum.id, lines);
     await client.query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
     let sell: Money = '0';
     let cost: Money = '0';
@@ -1562,6 +1692,37 @@ export async function approveAddendum(id: string, user: AuthUser = currentUser()
       [found.id]
     );
     if (invalid.rowCount) throw conflict('Cannot approve an addendum with invalid lines');
+    const saved = await client.query<{
+      description: string;
+      quantity: string;
+      unit_price: string;
+      cost_unit_price: string;
+      adjustment_kind: string;
+      source_line_id: string | null;
+      source_quote_line_id: string | null;
+      source_boq_line_id: string | null;
+    }>(
+      `select description, quantity::text as quantity, unit_price::text as unit_price, cost_unit_price::text as cost_unit_price,
+              adjustment_kind, source_line_id::text as source_line_id,
+              source_quote_line_id::text as source_quote_line_id, source_boq_line_id::text as source_boq_line_id
+         from public.contract_lines where addendum_id = $1::uuid`,
+      [found.id]
+    );
+    await assertAddendumSourceMutations(
+      client,
+      found.contract_id,
+      found.id,
+      saved.rows.map((row) => ({
+        description: row.description,
+        quantity: row.quantity,
+        unitPrice: row.unit_price,
+        costUnitPrice: row.cost_unit_price,
+        kind: parseAddendumKind(row.adjustment_kind),
+        sourceLineId: row.source_line_id,
+        sourceQuoteLineId: row.source_quote_line_id,
+        sourceBoqLineId: row.source_boq_line_id,
+      }))
+    );
     await client.query(
       `update public.contract_addenda set status = 'approved', approved_at = now(), approved_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
       [found.id, user.id]
@@ -1577,6 +1738,41 @@ export async function acceptAddendum(id: string, user: AuthUser = currentUser())
   return withTransaction(async (client) => {
     const found = await scopedAddendum(user, id, client, true);
     if (found.status !== 'approved') throw conflict('Customer acceptance requires an approved addendum');
+    await client.query(
+      `select id from public.contract_addenda where contract_id = $1::uuid order by id for update`,
+      [found.contract_id]
+    );
+    const saved = await client.query<{
+      description: string;
+      quantity: string;
+      unit_price: string;
+      cost_unit_price: string;
+      adjustment_kind: string;
+      source_line_id: string | null;
+      source_quote_line_id: string | null;
+      source_boq_line_id: string | null;
+    }>(
+      `select description, quantity::text as quantity, unit_price::text as unit_price, cost_unit_price::text as cost_unit_price,
+              adjustment_kind, source_line_id::text as source_line_id,
+              source_quote_line_id::text as source_quote_line_id, source_boq_line_id::text as source_boq_line_id
+         from public.contract_lines where addendum_id = $1::uuid`,
+      [found.id]
+    );
+    await assertAddendumSourceMutations(
+      client,
+      found.contract_id,
+      found.id,
+      saved.rows.map((row) => ({
+        description: row.description,
+        quantity: row.quantity,
+        unitPrice: row.unit_price,
+        costUnitPrice: row.cost_unit_price,
+        kind: parseAddendumKind(row.adjustment_kind),
+        sourceLineId: row.source_line_id,
+        sourceQuoteLineId: row.source_quote_line_id,
+        sourceBoqLineId: row.source_boq_line_id,
+      }))
+    );
     await client.query(
       `update public.contract_addenda set status = 'accepted', accepted_at = now(), updated_at = now() where id = $1::uuid`,
       [found.id]

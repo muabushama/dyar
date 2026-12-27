@@ -19,22 +19,30 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 Presentation must match Stitch project `9430699551433759440`. Comparison notes: `docs/quotations-contracts/review/COMPARISON.md`.
 
-Additive `012`–`015` are **not** in production `REQUIRED_MIGRATIONS` (`000`–`010`). Isolated migrate may apply them; production must not.
+`REQUIRED_MIGRATIONS` (API boot gate in `server/src/readiness.ts`) is **`000`–`010`**. That list is not a dump of applied history.
 
-### Production release checklist (read-only — do not execute)
+Actual history: production already has **`011_technical_office`** (Phase 4). Local/isolated may also have `012`–`015`. Do not re-apply `011`.
 
-| Version | File | Owner action |
+### Safe release procedure for `012`–`015` (read-only — do not execute)
+
+1. Backup production. Confirm `dyar_schema_migrations` contains `000`–`011` and does **not** yet contain `012`–`015`.
+2. With explicit owner authorization, run administrative `npm run migrate --prefix server` only (never during API startup). Versions apply in order: `012_quotations_contracts` → `013_quotations_addenda` → `014_crm_customer_classification` → `015_crm_unit_types`.
+3. Re-read `dyar_schema_migrations` checksums for 012–015. Do not edit checksums after apply.
+4. Leave `REQUIRED_MIGRATIONS` at `000`–`010` until a later owner-authorized boot-gate change. Missing 012 still 503s the quotes module only.
+5. Isolated history is separate; never point migrate at production to “match” local.
+
+| Version | File | Notes |
 | --- | --- | --- |
-| 012 | `012_quotations_contracts.sql` | Apply only with explicit owner authorization after backup. Startup will not require it until `REQUIRED_MIGRATIONS` is raised. |
-| 013 | `013_quotations_addenda.sql` | Depends on 012. Addendum kinds, source links, schedule/payment impact. |
-| 014 | `014_crm_customer_classification.sql` | CRM classification lookup seed. Do not edit checksum after apply. |
-| 015 | `015_crm_unit_types.sql` | Unit type lookup seed (villa/townhouse/apartment/duplex). |
-| Runtime | `DATABASE_RUNTIME_URL` only | No migrate during API startup. `npm run migrate --prefix server` is administrative. |
-| Verify | `dyar_schema_migrations` | Confirm 000–010 present in production before any 012+ apply. Confirm isolated local history separately. Do not run migrate. |
+| 011 | `011_technical_office.sql` | Already deployed. Skip. |
+| 012 | `012_quotations_contracts.sql` | Quotations/contracts schema. |
+| 013 | `013_quotations_addenda.sql` | Depends on 012. |
+| 014 | `014_crm_customer_classification.sql` | Lookup seed. |
+| 015 | `015_crm_unit_types.sql` | Lookup seed. |
+| Runtime | `DATABASE_RUNTIME_URL` only | No migrate on API start. |
 
 ## Blockers / owner-only
 
-- Do not merge this PR, deploy Hostinger, or apply `011`/`012`–`015` to production.
+- Do not merge this PR, deploy Hostinger, or apply `012`–`015` to production.
 - Cloudflare R2 remains deferred. Use existing private filesystem storage.
 
 ## Later (not this branch)

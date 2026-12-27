@@ -282,17 +282,108 @@ async function main() {
        from public.contract_lines
       where contract_id = $1::uuid and addendum_id is null
       order by created_at
-      limit 1`,
+      limit 3`,
     [contract.id]
   );
   const source = sourceLines.rows[0];
-  assert.ok(source?.id);
+  const sourceB = sourceLines.rows[1];
+  const sourceC = sourceLines.rows[2];
+  assert.ok(source?.id && sourceB?.id && sourceC?.id);
   const missingSource = await createAddendum({ contractId: contract.id, reason: 'qty no source' }, me);
   await assert.rejects(
     () =>
       saveAddendumLines(
         missingSource.id,
         { lines: [{ description: 'qty', quantity: '1', unitPrice: '10', kind: 'qty_adjust' }] },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const otherBoq = await query<{ id: string }>(
+    `insert into public.boq_versions (project_id, version_no, status, code, title)
+     values ($1::bigint,1,'handed_off',$2,'other') returning id::text`,
+    [otherProject.rows[0].id, `BOQ2-${RUN}`]
+  );
+  const foreignBoqLine = await query<{ id: string }>(
+    `insert into public.boq_lines (boq_version_id, description, quantity, uom_id) values ($1::uuid,'foreign',1,$2::uuid) returning id::text`,
+    [otherBoq.rows[0].id, uom.rows[0].id]
+  );
+  const foreignQuote = await query<{ id: string }>(
+    `insert into public.customer_quotes (project_id, quote_code, revision_no, currency, status)
+     values ($1::bigint,$2,1,'EGP','draft') returning id::text`,
+    [otherProject.rows[0].id, `QT2-${RUN}`]
+  );
+  const foreignQuoteLine = await query<{ id: string }>(
+    `insert into public.customer_quote_lines (quote_id, description, quantity, unit_price)
+     values ($1::uuid,'foreign quote',1,10) returning id::text`,
+    [foreignQuote.rows[0].id]
+  );
+  const scopedSources = await createAddendum({ contractId: contract.id, reason: 'foreign sources' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        scopedSources.id,
+        { lines: [{ description: 'boq', quantity: '1', unitPrice: '1', kind: 'deduct', sourceBoqLineId: foreignBoqLine.rows[0].id }] },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        scopedSources.id,
+        { lines: [{ description: 'quote', quantity: '1', unitPrice: '1', kind: 'deduct', sourceQuoteLineId: foreignQuoteLine.rows[0].id }] },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const duplicateDeduct = await createAddendum({ contractId: contract.id, reason: 'dup deduct' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        duplicateDeduct.id,
+        {
+          lines: [
+            { description: 'd1', quantity: '1', unitPrice: sourceC.unit_price, kind: 'deduct', sourceLineId: sourceC.id },
+            { description: 'd2', quantity: '1', unitPrice: sourceC.unit_price, kind: 'deduct', sourceLineId: sourceC.id },
+          ],
+        },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const excessive = await createAddendum({ contractId: contract.id, reason: 'too much qty' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        excessive.id,
+        {
+          lines: [
+            {
+              description: 'over',
+              quantity: `-${moneyFromInput(source.quantity)}0`,
+              unitPrice: source.unit_price,
+              kind: 'qty_adjust',
+              sourceLineId: source.id,
+            },
+          ],
+        },
         me
       ),
     (err: unknown) => {
@@ -320,8 +411,8 @@ async function main() {
           unitPrice: '40',
           costUnitPrice: '8',
           kind: 'replace',
-          uomId: source.uom_id,
-          sourceLineId: source.id,
+          uomId: sourceB.uom_id,
+          sourceLineId: sourceB.id,
         },
       ],
     },
@@ -340,8 +431,8 @@ async function main() {
     quantity: '4',
     unitPrice: '40',
     costUnitPrice: '8',
-    sourceQuantity: source.quantity,
-    sourceUnitPrice: source.unit_price,
+    sourceQuantity: sourceB.quantity,
+    sourceUnitPrice: sourceB.unit_price,
   });
   assert.equal(moneyFromInput(String(adjustDraft.pending_impact)), moneyFromInput(sumMoney([qtyImpact.lineSell, replaceImpact.lineSell])));
   assert.equal((adjustDraft.lines as Array<Record<string, unknown>>)[0].uom_id, source.uom_id);
@@ -356,6 +447,50 @@ async function main() {
     moneyFromInput(String(afterAdjust.revised_contractual_amount)),
     moneyFromInput(sumMoney([effectiveBeforeAdjust, String(adjustDraft.pending_impact)]))
   );
+  const repeatReplace = await createAddendum({ contractId: contract.id, reason: 'replace again' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        repeatReplace.id,
+        {
+          lines: [
+            {
+              description: 'replace again',
+              quantity: '1',
+              unitPrice: '10',
+              kind: 'replace',
+              sourceLineId: sourceB.id,
+            },
+          ],
+        },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const deductOne = await createAddendum({ contractId: contract.id, reason: 'deduct first' }, me);
+  await saveAddendumLines(
+    deductOne.id,
+    { lines: [{ description: 'deduct', quantity: '1', unitPrice: sourceC.unit_price, kind: 'deduct', sourceLineId: sourceC.id }] },
+    me
+  );
+  await approveAddendum(deductOne.id, me);
+  const deductTwo = await createAddendum({ contractId: contract.id, reason: 'deduct second' }, me);
+  await saveAddendumLines(
+    deductTwo.id,
+    { lines: [{ description: 'deduct', quantity: '1', unitPrice: sourceC.unit_price, kind: 'deduct', sourceLineId: sourceC.id }] },
+    me
+  );
+  await approveAddendum(deductTwo.id, me);
+  await acceptAddendum(deductOne.id, me);
+  await assert.rejects(() => acceptAddendum(deductTwo.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
   const pdf = await renderQuotationPdf(quote.id, me);
   assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
   assert.equal(pdf.buffer.includes(Buffer.from('material_cost')), false);
@@ -380,6 +515,10 @@ async function main() {
 
   await query(`delete from public.contract_lines where contract_id = $1::uuid`, [contract.id]);
   await query(`delete from public.contract_addenda where contract_id = $1::uuid`, [contract.id]);
+  await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [foreignQuote.rows[0].id]);
+  await query(`delete from public.customer_quotes where id = $1::uuid`, [foreignQuote.rows[0].id]);
+  await query(`delete from public.boq_lines where boq_version_id = $1::uuid`, [otherBoq.rows[0].id]);
+  await query(`delete from public.boq_versions where id = $1::uuid`, [otherBoq.rows[0].id]);
   await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
   await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);
