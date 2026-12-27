@@ -42,3 +42,11 @@ def _validate(amount: Decimal) -> Decimal:
 
 def money_add(left: Decimal, right: Decimal) -> Decimal:
     return parse_money(left) + parse_money(right)
+
+
+def money_sub(left: Decimal, right: Decimal) -> Decimal:
+    return parse_money(left) - parse_money(right)
+
+
+def money_mul(left: Decimal, right: Decimal) -> Decimal:
+    return parse_money(left) * parse_money(right)

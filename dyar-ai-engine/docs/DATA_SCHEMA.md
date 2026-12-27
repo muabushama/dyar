@@ -45,6 +45,10 @@ Pydantic models in `dyar_ai_engine.schema.canonical`. JSON Schema: `src/dyar_ai_
 
 `ObservedDecimal.presence`: `present | zero | missing | unknown | na`. Empty is missing, never zero. `SourceRef` keeps document, page, worksheet, cell.
 
+### Finance certificate JSON (Phase 2)
+
+Structured input for `dyar_ai_engine.finance` (not the ERP ledger). Fields: contracted/executed lines (`supply_only`, `installation_only`, `supply_and_install`, `lump_sum`, `percentage_fee`), adjustments, previous certificates, payments, optional `reference` totals. See [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md). Packaged goldens are SYNTHETIC only.
+
 ### `DatasetManifest` (Phase 0B)
 
 Private inventory written under `DYAR_ARTIFACT_ROOT/manifests/`. Schema version `1.0.0`. JSON Schema: `src/dyar_ai_engine/schema/dataset_manifest.schema.json`. Do not commit filled manifests.

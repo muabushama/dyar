@@ -60,6 +60,12 @@
 
 **Why:** Interior finishing BOQs mix Arabic/English text, empty cells, explicit zeros, and leftover project quantities. Collapsing those into floats or spreading leftovers across rooms would fabricate training labels.
 
+## ADR-013 — Deterministic financial engine, not Excel
+
+**Decision:** Phase 2 certificate math is pure Python `Decimal` with traces. `openpyxl` is not a formula engine. Cached Excel values are never treated as correct. Incomplete records cannot be verified. Company financial records stay out of git.
+
+**Why:** Historical workbooks mix period vs cumulative layouts and untrusted formulas. Exact arithmetic on approved structured inputs is the only result we will call reconciled.
+
 ## ADR-008 — FastAPI and Streamlit are stubs
 
 **Decision:** FastAPI exposes `/health` with `erp_integration: false`. Streamlit shows a synthetic-only banner.

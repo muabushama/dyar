@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "marker": "SYNTHETIC",
+  "certificate_id": "SYN-CERT-MISMATCH",
+  "currency": "EGP",
+  "quantity_scope": "this_period",
+  "review_status": "accountant_reviewed",
+  "reviewer": "SYNTHETIC fixture reviewer — reference totals are intentionally wrong",
+  "notes": "SYNTHETIC: engine totals will not match the planted reference.",
+  "lines": [
+    {
+      "line_id": "L1",
+      "description": "SYNTHETIC ceramic floor tile 60x60",
+      "category": "finishes",
+      "pricing_mode": "supply_only",
+      "quantity": "10",
+      "unit_rate": "100"
+    }
+  ],
+  "adjustments": [],
+  "previous_certificates": [],
+  "payments": [],
+  "reference": {
+    "executed_this_period": "1000.00",
+    "net_this_certificate": "1.00",
+    "remaining_balance": "1.00"
+  }
+}

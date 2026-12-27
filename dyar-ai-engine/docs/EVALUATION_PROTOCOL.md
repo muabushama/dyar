@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Phase 1 does **not** train or score models. This document freezes the rules so later phases cannot silently skip them.
+Phase 2 does **not** train or score models. This document freezes the rules so later phases cannot silently skip them.
 
 ## Split
 

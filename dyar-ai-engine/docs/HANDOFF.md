@@ -1,8 +1,8 @@
-# Handoff — Phase 1
+# Handoff — Phase 2
 
 ## For the next agent
 
-You are taking over **DYAR AI Engine** after Phase **1** (dataset engineering / canonical ETL).
+You are taking over **DYAR AI Engine** after Phase **2** (deterministic financial engine).
 
 - Package root: `dyar-ai-engine/`
 - Branch: `feature/dyar-ai-engine` only
@@ -10,51 +10,44 @@ You are taking over **DYAR AI Engine** after Phase **1** (dataset engineering / 
 - Do not open a PR unless the owner asks
 - Do not train models
 - Do not read holdout certificate/BOQ targets
+- Do not commit company financial records
 - Do not touch ERP files (`app/`, `server/`, `lib/`, root `AGENTS.md`, etc.)
 
 ## How to run
 
 ```bash
 cd dyar-ai-engine
-source .venv/bin/activate   # or bash scripts/setup.sh
+source .venv/bin/activate
 python -m dyar_ai_engine doctor
-python -m dyar_ai_engine discover   # needs secrets; otherwise prints owner setup
-python -m dyar_ai_engine sync
-python -m dyar_ai_engine audit --synthetic
-python -m dyar_ai_engine etl --synthetic
+python -m dyar_ai_engine finance --synthetic
 python -m pytest
 python -m ruff check src tests
 ```
 
+- Financial engine: [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md)
+- ETL: [ETL.md](ETL.md)
 - Drive setup: [DATASET_SETUP.md](DATASET_SETUP.md)
-- ETL rules: [ETL.md](ETL.md)
-- Canonical tables: [DATA_SCHEMA.md](DATA_SCHEMA.md)
-- Sanitized audit: [DATA_AUDIT_SUMMARY.md](DATA_AUDIT_SUMMARY.md), [DATASET_READINESS.md](DATASET_READINESS.md)
 
 ## Tests (this checkpoint)
 
-- `python -m pytest` — 100 passed
+- `python -m pytest` — 116 passed
 - `python -m ruff check src tests` — clean
-- `python -m dyar_ai_engine doctor` — Phase 1, CPU, pypdf, Drive ingest not ready
-- `python -m dyar_ai_engine etl --synthetic` — holdout targets unused, no training
+- `python -m dyar_ai_engine finance --synthetic` — complete + accountant_reviewed goldens verified; incomplete/mismatch not verified
 
 ## What is already true
 
-- Read-only Drive adapter + mocked API tests
-- Anonymous project ids, duplicate detection, deterministic holdout lock **before** target reads
-- Canonical ETL (pandas / Pydantic / openpyxl) into JSONL + Parquet under `DYAR_ARTIFACT_ROOT/etl/v1/`
-- Presence: present / zero / missing / unknown / na
-- Spec-aware BOQ taxonomy (ceramic 60x60 ≠ 30x30 ≠ porcelain)
-- Project-wide quantities stay `project_scope` (`room_id` null)
-- Fold vocabularies fit development projects only
+- Drive ingest, holdout-locked audit, canonical ETL (Phase 0B–1)
+- Decimal financial engine with traces, rounding policy, double-count guards
+- Synthetic goldens only; company books stay out of git
+- Ambiguous company rules listed as pending owner/accountant approval
 
 ## Real dataset
 
-**Not synced.** `GOOGLE_SERVICE_ACCOUNT_JSON` was absent. Owner must follow DATASET_SETUP, then re-run discover/sync/audit/etl. Do not fabricate real-project findings. Do not commit datasets.
+**Not synced.** Do not fabricate real-project findings. Do not commit datasets.
 
 ## Next
 
-Owner-approved Phase 2 (2D drawing geometry and measured takeoff drafts) on **development** files only. Holdout stays locked. No training.
+Owner-approved Phase 3 as specified at the time (roadmap 2D geometry may still be pending). Holdout stays locked. No training. Financial defaults in [FINANCIAL_ENGINE_REPORT.md](FINANCIAL_ENGINE_REPORT.md) need accountant sign-off before use on real certificates.
 
 ## Deploy risk (read before any push)
 

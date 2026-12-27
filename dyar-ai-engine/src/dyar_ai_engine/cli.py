@@ -89,6 +89,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run audit+ETL on the synthetic corpus",
     )
     etl.add_argument("--tree", type=Path, default=None, help="Local dataset tree")
+
+    finance = sub.add_parser(
+        "finance",
+        help="Phase 2 deterministic financial engine (no Excel formula eval)",
+    )
+    finance.add_argument(
+        "--synthetic",
+        action="store_true",
+        help="Run packaged SYNTHETIC goldens",
+    )
+    finance.add_argument(
+        "--golden",
+        type=Path,
+        default=None,
+        help="Path to a SYNTHETIC certificate JSON (never company books)",
+    )
     return parser
 
 
@@ -251,6 +267,71 @@ def cmd_etl(*, synthetic: bool, tree: Path | None) -> int:
     return 0 if result.holdout_targets_unused else 1
 
 
+def cmd_finance(*, synthetic: bool, golden: Path | None) -> int:
+    from dyar_ai_engine.finance.engine import (
+        load_certificate,
+        run_certificate,
+        run_synthetic_goldens,
+        write_traces,
+    )
+    from dyar_ai_engine.finance.errors import DoubleCountError, FinanceError, IncompleteRecordError
+    from dyar_ai_engine.finance.policy import pending_approval_titles
+
+    settings = load_settings()
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    try:
+        if synthetic:
+            runs = run_synthetic_goldens()
+            summaries = {
+                run.name: {
+                    "certificate_id": run.result.certificate_id,
+                    "verified": run.result.verified,
+                    "incomplete_count": len(run.result.incomplete_ids),
+                    "mismatch_count": len(run.result.mismatches),
+                    "has_traces": all(bool(line.trace.expression) for line in run.result.lines),
+                }
+                for run in runs
+            }
+            for run in runs:
+                write_traces(run.result, artifact_root)
+            payload = {
+                "synthetic": True,
+                "excel_formula_eval": False,
+                "training": False,
+                "goldens": summaries,
+                "pending_approvals": pending_approval_titles(),
+            }
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            expected_verified = {"complete.json", "accountant_reviewed.json"}
+            ok = all(
+                (name in expected_verified) == bool(item["verified"])
+                for name, item in summaries.items()
+            )
+            return 0 if ok else 1
+        if golden is None:
+            print("Pass --synthetic or --golden PATH", file=sys.stderr)
+            return 2
+        cert = load_certificate(golden)
+        result = run_certificate(cert)
+        write_traces(result, artifact_root)
+        payload = {
+            "synthetic": result.synthetic,
+            "certificate_id": result.certificate_id,
+            "verified": result.verified,
+            "incomplete_count": len(result.incomplete_ids),
+            "mismatch_count": len(result.mismatches),
+            "overpayment": result.overpayment,
+            "excel_formula_eval": False,
+            "training": False,
+            "pending_approvals": result.pending_approvals,
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0 if result.internally_consistent or result.incomplete_ids else 1
+    except (IncompleteRecordError, DoubleCountError, FinanceError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
 def cmd_ingest(*, drive: bool, discover_only: bool, gdown_public: bool, folder_id: str) -> int:
     if gdown_public:
         settings = load_settings()
@@ -303,5 +384,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_audit(synthetic=args.synthetic, tree=args.tree)
     if args.command == "etl":
         return cmd_etl(synthetic=args.synthetic, tree=args.tree)
+    if args.command == "finance":
+        return cmd_finance(synthetic=args.synthetic, golden=args.golden)
     parser.error(f"unknown command {args.command}")
     return 2

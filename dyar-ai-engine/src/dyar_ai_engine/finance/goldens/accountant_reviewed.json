@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.0.0",
+  "marker": "SYNTHETIC",
+  "certificate_id": "SYN-CERT-REVIEWED",
+  "currency": "EGP",
+  "quantity_scope": "this_period",
+  "review_status": "accountant_reviewed",
+  "reviewer": "SYNTHETIC fixture reviewer — not a real DYAR certificate",
+  "notes": "Same arithmetic as complete.json. Format for accountant-reviewed goldens. Not company books.",
+  "contracted_lines": [
+    {
+      "line_id": "C1",
+      "description": "SYNTHETIC ceramic floor tile 60x60",
+      "category": "finishes",
+      "pricing_mode": "supply_and_install",
+      "quantity": "20",
+      "unit": "m2",
+      "supply_rate": "80",
+      "install_rate": "20"
+    },
+    {
+      "line_id": "C2",
+      "description": "SYNTHETIC wall paint",
+      "category": "finishes",
+      "pricing_mode": "supply_only",
+      "quantity": "12",
+      "unit": "m2",
+      "unit_rate": "50"
+    },
+    {
+      "line_id": "C3",
+      "description": "SYNTHETIC interior door lump sum",
+      "category": "openings",
+      "pricing_mode": "lump_sum",
+      "quantity": "1",
+      "lump_amount": "1500"
+    }
+  ],
+  "lines": [
+    {
+      "line_id": "L1",
+      "description": "SYNTHETIC ceramic floor tile 60x60",
+      "category": "finishes",
+      "pricing_mode": "supply_and_install",
+      "quantity": "20",
+      "unit": "m2",
+      "supply_rate": "80",
+      "install_rate": "20"
+    },
+    {
+      "line_id": "L2",
+      "description": "SYNTHETIC wall paint",
+      "category": "finishes",
+      "pricing_mode": "supply_only",
+      "quantity": "10",
+      "unit": "m2",
+      "unit_rate": "50",
+      "line_discount": "50",
+      "line_discount_kind": "amount"
+    },
+    {
+      "line_id": "L3",
+      "description": "SYNTHETIC interior door lump sum",
+      "category": "openings",
+      "pricing_mode": "lump_sum",
+      "quantity": "1",
+      "lump_amount": "1500"
+    }
+  ],
+  "adjustments": [
+    {
+      "adjustment_id": "V1",
+      "kind": "approved_variation",
+      "amount": "300",
+      "approved": true,
+      "description": "SYNTHETIC approved variation"
+    },
+    {
+      "adjustment_id": "A1",
+      "kind": "additional_work",
+      "amount": "150",
+      "approved": true,
+      "description": "SYNTHETIC additional work"
+    },
+    {
+      "adjustment_id": "R1",
+      "kind": "return",
+      "amount": "50",
+      "description": "SYNTHETIC material return"
+    },
+    {
+      "adjustment_id": "N1",
+      "kind": "negative_adjustment",
+      "amount": "25",
+      "description": "SYNTHETIC deduction"
+    },
+    {
+      "adjustment_id": "D1",
+      "kind": "discount",
+      "amount": "100",
+      "discount_kind": "amount",
+      "description": "SYNTHETIC commercial discount"
+    },
+    {
+      "adjustment_id": "S1",
+      "kind": "supervision_fee",
+      "percent": "5",
+      "fee_base": "executed_this_period",
+      "description": "SYNTHETIC supervision 5%"
+    }
+  ],
+  "previous_certificates": [
+    {
+      "certificate_id": "SYN-CERT-000",
+      "net": "1000.00"
+    }
+  ],
+  "payments": [
+    {
+      "payment_id": "SYN-PAY-1",
+      "amount": "2000.00"
+    }
+  ],
+  "reference": {
+    "contracted_total": "4100.00",
+    "executed_this_period": "3950.00",
+    "category_totals": {
+      "finishes": "2450.00",
+      "openings": "1500.00"
+    },
+    "deductions": "175.00",
+    "net_this_certificate": "4422.50",
+    "paid": "2000.00",
+    "remaining_balance": "2422.50"
+  }
+}

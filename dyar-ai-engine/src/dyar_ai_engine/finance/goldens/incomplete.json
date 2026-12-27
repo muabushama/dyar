@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "marker": "SYNTHETIC",
+  "certificate_id": "SYN-CERT-INCOMPLETE",
+  "currency": "EGP",
+  "quantity_scope": "this_period",
+  "review_status": "engine_synthetic",
+  "notes": "SYNTHETIC: missing unit rate must stay unverified.",
+  "lines": [
+    {
+      "line_id": "L1",
+      "description": "SYNTHETIC ceramic floor tile 60x60",
+      "category": "finishes",
+      "pricing_mode": "supply_and_install",
+      "quantity": "20",
+      "supply_rate": "80",
+      "install_rate": "20"
+    },
+    {
+      "line_id": "L2",
+      "description": "SYNTHETIC wall paint missing rate",
+      "category": "finishes",
+      "pricing_mode": "supply_only",
+      "quantity": "10"
+    }
+  ],
+  "adjustments": [],
+  "previous_certificates": [],
+  "payments": [],
+  "reference": {}
+}

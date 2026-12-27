@@ -8,10 +8,10 @@ It is **not** the DYAR ERP. It does not integrate with Next.js, Express, Supabas
 
 The ERP already holds identity, RBAC, money, and workflow. The engine must not invent commercial numbers or approve its own quotes. Isolation lets the model stack iterate without touching production deploy paths.
 
-## What Phase 1 delivers
+## What Phase 2 delivers
 
 - Installable package `dyar-ai-engine` on Python 3.12
-- CLI including `discover`, `sync`, `audit`, `etl`
+- CLI including `discover`, `sync`, `audit`, `etl`, `finance`
 - Read-only Drive adapter, holdout-locked audit, canonical ETL
 - Provenance, Decimal money, and ObservedDecimal presence
 - Synthetic fixtures only
