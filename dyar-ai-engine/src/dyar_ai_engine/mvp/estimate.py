@@ -20,12 +20,15 @@ def estimate_line(
     neighbor_ids: list[str] | None = None,
     inclusion: InclusionStatus = "required",
     reason: str = "",
+    qty_mode: str = "v2",
 ) -> PredictedLine:
     missing: list[str] = []
     evidence: list[str] = []
     if reason:
         evidence.append(reason)
-    qty, qty_method = _quantity(item, ctx, evidence, missing, neighbor_ids or [])
+    qty, qty_method = _quantity(
+        item, ctx, evidence, missing, neighbor_ids or [], qty_mode=qty_mode
+    )
     rate, rate_source = _rate(item, evidence, missing)
     material = item.material_median
     labor = item.labor_median
@@ -69,8 +72,25 @@ def _quantity(
     evidence: list[str],
     missing: list[str],
     neighbor_ids: list[str],
+    *,
+    qty_mode: str = "v2",
 ) -> tuple[Decimal | None, QtyMethod]:
     unit = item.unit
+    if qty_mode == "v1":
+        if (
+            ctx.indoor_area_m2 is not None
+            and unit == "m2"
+            and item.family in AREA_FAMILIES
+        ):
+            factor = Decimal("2.4") if item.family in PAINT_FAMILIES else Decimal("1")
+            qty = (ctx.indoor_area_m2 * factor).quantize(Decimal("0.01"))
+            evidence.append("v1 qty_per_area indoor_area_m2")
+            return qty, "qty_per_area"
+        if item.qty_median is not None:
+            evidence.append(f"v1_historical_median projects={item.project_count}")
+            return item.qty_median, "historical_retrieval"
+        missing.append("no_historical_qty")
+        return None, "unknown"
     if unit in COUNT_UNITS and ctx.indoor_area_m2 is not None:
         evidence.append("skip_area_ratio_for_count_unit")
     if (

@@ -6,9 +6,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from dyar_ai_engine.mvp.infer import InferenceContext
-from dyar_ai_engine.mvp.retrieve import HistoricalIndex, HistoricalItem
+from dyar_ai_engine.mvp.retrieve import HistoricalIndex, HistoricalItem, select_items
 from dyar_ai_engine.mvp.types import InclusionStatus
-
 
 AREA_FAMILIES = {
     "paint",
@@ -35,7 +34,8 @@ ROOM_FAMILY = {
 
 COUNT_UNITS = {"pcs", "ls", "item", "no", "each", "lump"}
 
-_UNSUPPORTED_HINTS = ("3d-max", "3dmax", "shop drawing", "shop drawings")
+# Design-service lines in historical BOQs stay selectable. Generation of 3D is deferred;
+# that is not a reason to drop historically contracted shop-drawing items.
 
 
 @dataclass
@@ -54,11 +54,8 @@ def family_compatible(item_family: str, inferred: set[str]) -> bool:
         "gypsum_ceiling" in inferred or "gypsum_board" in inferred
     ):
         return True
-    if item_family in {"ceramic_tile", "porcelain_tile"} and (
-        "ceramic_tile" in inferred or "porcelain_tile" in inferred
-    ):
-        return True
-    return False
+    tiles = {"ceramic_tile", "porcelain_tile"}
+    return item_family in tiles and bool(inferred & tiles)
 
 
 def jaccard(left: set[str], right: set[str]) -> float:
@@ -80,9 +77,57 @@ def _spec(item: HistoricalItem) -> str:
     return parts[1] if len(parts) > 1 else "nospec"
 
 
-def _unsupported(item: HistoricalItem) -> bool:
+def _is_design_service(item: HistoricalItem) -> bool:
     hay = item.description.casefold()
-    return any(hint in hay for hint in _UNSUPPORTED_HINTS)
+    return any(hint in hay for hint in ("3d-max", "3dmax", "shop drawing", "shop drawings"))
+
+
+def select_items_v1(index: HistoricalIndex) -> list[SelectedItem]:
+    items = select_items(index.items, min_projects=2)
+    return [
+        SelectedItem(
+            item=item,
+            inclusion="required",
+            reason="v1-frequent" + ("-design-service" if _is_design_service(item) else ""),
+        )
+        for item in items
+    ]
+
+
+def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[SelectedItem]:
+    """V1 required set plus scoped rare candidates. Does not drop design-service BOQ lines."""
+    inferred = ctx.family_set()
+    for room in ctx.room_types:
+        inferred |= ROOM_FAMILY.get(room, set())
+    if ctx.property_type == "villa":
+        inferred |= {"waterproofing", "plaster", "paint"}
+    nearest = nearest_projects(index, inferred, k=3) if inferred else []
+    nearest_keys: set[str] = set()
+    for anon in nearest:
+        nearest_keys |= index.project_keys.get(anon, set())
+    chosen: dict[str, SelectedItem] = {}
+    for row in select_items_v1(index):
+        chosen[row.item.catalog_key] = row
+    for item in index.items:
+        if item.catalog_key in chosen:
+            continue
+        if item.project_count != 1:
+            continue
+        matches = family_compatible(item.family, inferred) if inferred else False
+        in_nearest = item.catalog_key in nearest_keys
+        if matches and in_nearest:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="required", reason="v3-rare-scope-nearest"
+            )
+        elif matches or in_nearest:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="optional", reason="v3-rare-candidate"
+            )
+        elif _is_design_service(item):
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="optional", reason="v3-design-service-rare"
+            )
+    return list(chosen.values())
 
 
 def select_items_v2(index: HistoricalIndex, ctx: InferenceContext) -> list[SelectedItem]:
@@ -97,8 +142,8 @@ def select_items_v2(index: HistoricalIndex, ctx: InferenceContext) -> list[Selec
     for anon in nearest:
         nearest_keys |= index.project_keys.get(anon, set())
 
-    frequent = [item for item in index.items if item.project_count >= 2 and not _unsupported(item)]
-    rare = [item for item in index.items if item.project_count == 1 and not _unsupported(item)]
+    frequent = [item for item in index.items if item.project_count >= 2]
+    rare = [item for item in index.items if item.project_count == 1]
     groups: dict[tuple[str, str], list[HistoricalItem]] = defaultdict(list)
     for item in frequent:
         groups[(item.family, item.unit)].append(item)
@@ -111,7 +156,7 @@ def select_items_v2(index: HistoricalIndex, ctx: InferenceContext) -> list[Selec
         if prev is None or rank[inclusion] > rank[prev.inclusion]:
             chosen[item.catalog_key] = SelectedItem(item=item, inclusion=inclusion, reason=reason)
 
-    for (family, unit), members in groups.items():
+    for (_family, _unit), members in groups.items():
         nospec = [item for item in members if _spec(item) in {"", "nospec"}]
         sized = [item for item in members if _spec(item) not in {"", "nospec"}]
         for item in nospec:
@@ -149,7 +194,9 @@ def select_items_v2(index: HistoricalIndex, ctx: InferenceContext) -> list[Selec
     if not selected:
         for item in index.items:
             if item.project_count >= 1:
-                selected.append(SelectedItem(item=item, inclusion="confirm", reason="fallback-sparse-index"))
+                selected.append(
+                    SelectedItem(item=item, inclusion="confirm", reason="fallback-sparse-index")
+                )
             if len(selected) >= 40:
                 break
     return selected

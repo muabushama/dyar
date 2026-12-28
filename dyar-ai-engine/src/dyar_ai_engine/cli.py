@@ -182,6 +182,12 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--info", type=Path, default=None)
     predict.add_argument("--price-book", type=Path, default=None)
     predict.add_argument("--out", type=Path, default=None)
+    predict.add_argument(
+        "--pipeline",
+        default="v1sel_v2qty",
+        choices=("v1", "v1sel_v2qty", "v2", "v3", "baseline"),
+        help="Item/quantity strategy (default v1sel_v2qty: V1 items + V2 quantities)",
+    )
 
     sub.add_parser(
         "mvp-experiment",
@@ -189,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_parser(
         "mvp-evaluate",
-        help="Phase 7A LOPO baseline vs v2 on all development projects",
+        help="Phase 7A.1 LOPO strategies A–D; holdout stays sealed",
     )
     return parser
 
@@ -564,6 +570,7 @@ def cmd_predict(
     info: Path | None,
     price_book: Path | None,
     out: Path | None,
+    pipeline: str = "v1sel_v2qty",
 ) -> int:
     from dyar_ai_engine.audit.split import load_holdout_lock
     from dyar_ai_engine.mvp.predict import run_predict
@@ -581,6 +588,7 @@ def cmd_predict(
         info=info,
         price_book=price_book,
         holdout_anon_id=holdout_id,
+        pipeline=pipeline,
     )
     payload = {
         "run_id": run.result.run_id,
@@ -622,6 +630,16 @@ def cmd_mvp_evaluate() -> int:
         drive_folder_id=settings.drive_folder_id,
     )
     payload["sensitivity"] = run_sensitivity(artifact, holdout_anon_id=holdout_id)
+    try:
+        from dyar_ai_engine.mvp.vision_pilot import run_vision_pilot
+
+        payload["vision_pilot"] = run_vision_pilot(
+            data_root=Path(settings.data_root),
+            artifact_root=artifact,
+            drive_folder_id=settings.drive_folder_id,
+        )
+    except Exception as exc:
+        payload["vision_pilot"] = {"error": str(exc), "remote_api_called": False}
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
     return 0
 
@@ -750,6 +768,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             info=args.info,
             price_book=args.price_book,
             out=args.out,
+            pipeline=args.pipeline,
         )
     if args.command == "mvp-experiment":
         return cmd_mvp_experiment()

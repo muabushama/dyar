@@ -32,7 +32,9 @@ HEADERS = (
 
 def write_prediction_workbooks(result: PredictionResult, directory: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
-    suffix = "_V2" if result.pipeline != "baseline" else ""
+    suffix = {"v3": "_V3", "v2": "_V2", "v1sel_v2qty": "_V1selV2qty"}.get(result.pipeline, "")
+    if result.pipeline == "v1":
+        suffix = "_V1"
     paths = {
         "boq": directory / f"DYAR_Predicted_BOQ{suffix}.xlsx",
         "certificate": directory / f"DYAR_Forecast_Final_Certificate{suffix}.xlsx",
@@ -61,7 +63,8 @@ def write_comparison(
     actual_rows: list[dict[str, object]],
     directory: Path,
 ) -> Path:
-    v2 = directory / "DYAR_Prediction_Comparison_V2.xlsx"
+    suffix = {"v3": "_V3", "v2": "_V2"}.get(result.pipeline, "_V2")
+    v2 = directory / f"DYAR_Prediction_Comparison{suffix}.xlsx"
     path = directory / "DYAR_Prediction_Comparison.xlsx"
     book = Workbook()
     sheet = book.active
@@ -144,7 +147,11 @@ def write_baseline_vs_v2(
         keys = {
             line.item_code
             for line in pred.lines
-            if not required_only or line.inclusion == "required" or pred.pipeline == "baseline"
+            if (
+                not required_only
+                or line.inclusion == "required"
+                or pred.pipeline in {"baseline", "v1"}
+            )
         }
         return len(keys), len(keys & actual), len(keys - actual)
 

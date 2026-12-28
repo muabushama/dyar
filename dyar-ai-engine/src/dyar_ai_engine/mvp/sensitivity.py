@@ -71,7 +71,11 @@ def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict
         for name, snap in snapshots.items()
     }
     names = list(keys)
-    pairwise_item_change = any(keys[names[i]] != keys[names[j]] for i in range(len(names)) for j in range(i + 1, len(names)))
+    pairwise_item_change = any(
+        keys[names[i]] != keys[names[j]]
+        for i in range(len(names))
+        for j in range(i + 1, len(names))
+    )
     qty_change = len({snapshots[name]["qty_sum"] for name in names}) > 1
     family_change = len({tuple(snapshots[name]["families"]) for name in names}) > 1
     passed = pairwise_item_change or qty_change or family_change

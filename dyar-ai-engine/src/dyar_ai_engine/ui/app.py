@@ -139,6 +139,15 @@ def _download(artifact: Path) -> None:
     if run is not None:
         st.subheader("تشغيل الجلسة الحالية")
         _download_run(run.files, run.directory)
+    v3 = artifact / "mvp" / "phase7a1"
+    if v3.is_dir():
+        st.subheader("تشغيل الإصدار 3")
+        files_v3 = {
+            "boq": str(v3 / "DYAR_Predicted_BOQ_V3.xlsx"),
+            "certificate": str(v3 / "DYAR_Forecast_Final_Certificate_V3.xlsx"),
+            "audit": str(v3 / "DYAR_Calculation_Audit_V3.xlsx"),
+        }
+        _download_run(files_v3, v3)
     experiment = artifact / "mvp" / "mvp-20261228T070839Z"
     if experiment.is_dir():
         st.subheader("تجربة التطوير المحفوظة")
@@ -157,7 +166,7 @@ def _download(artifact: Path) -> None:
             "audit": str(experiment / "DYAR_Calculation_Audit.xlsx"),
         }
         _download_run(files, experiment)
-    if run is None and not experiment.is_dir():
+    if run is None and not experiment.is_dir() and not v3.is_dir():
         st.info("لا توجد ملفات للتنزيل.")
 
 

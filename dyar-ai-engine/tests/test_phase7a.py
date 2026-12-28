@@ -10,7 +10,7 @@ from dyar_ai_engine.etl.safe_calc import SheetCalc
 from dyar_ai_engine.mvp.infer import extract_inference
 from dyar_ai_engine.mvp.predict import run_predict
 from dyar_ai_engine.mvp.retrieve import load_index
-from dyar_ai_engine.mvp.select import select_items_v2
+from dyar_ai_engine.mvp.select import select_items_v1, select_items_v2, select_items_v3
 from dyar_ai_engine.mvp.sensitivity import run_sensitivity
 from dyar_ai_engine.mvp.vision_providers import (
     DisabledGeminiProvider,
@@ -65,6 +65,14 @@ def _etl(root: Path) -> None:
                 "spec": "",
                 "description_normalized": "بند نادر غير مرتبط",
                 "unit": "m2",
+                "match_status": "unmatched",
+            },
+            {
+                "catalog_key": "design|nospec|ls|d:3d",
+                "family": "other",
+                "spec": "",
+                "description_normalized": "3d-max shop drawings",
+                "unit": "ls",
                 "match_status": "unmatched",
             },
         ]
@@ -124,6 +132,18 @@ def _etl(root: Path) -> None:
                 "catalog_key": "other|nospec|m2|d:zzz",
                 "quantity.presence": "present",
                 "quantity.value": "5",
+            },
+            {
+                "anon_id": "anon-a",
+                "catalog_key": "design|nospec|ls|d:3d",
+                "quantity.presence": "present",
+                "quantity.value": "1",
+            },
+            {
+                "anon_id": "anon-b",
+                "catalog_key": "design|nospec|ls|d:3d",
+                "quantity.presence": "present",
+                "quantity.value": "1",
             },
         ]
     )
@@ -250,6 +270,80 @@ def test_sensitivity_changes_predictions(tmp_path: Path) -> None:
     result = run_sensitivity(tmp_path, holdout_anon_id="anon-hold")
     assert result["passed"] is True
     assert result["quantities_changed"] is True
+
+
+def test_v3_keeps_design_service_and_does_not_require_all_rare(tmp_path: Path) -> None:
+    _etl(tmp_path)
+    index = load_index(tmp_path, exclude_anon_id="anon-target", holdout_anon_id="anon-hold")
+    from dyar_ai_engine.mvp.infer import InferenceContext
+
+    ctx = InferenceContext(scope_families=["paint"], room_types=["living"])
+    v1 = {row.item.catalog_key for row in select_items_v1(index)}
+    v3 = select_items_v3(index, ctx)
+    required = {row.item.catalog_key for row in v3 if row.inclusion == "required"}
+    optional = {row.item.catalog_key for row in v3 if row.inclusion == "optional"}
+    assert "design|nospec|ls|d:3d" in v1
+    assert "design|nospec|ls|d:3d" in required
+    assert "other|nospec|m2|d:zzz" not in required
+    assert "paint|nospec|m2|d:aaa" in required
+    assert "other|nospec|m2|d:zzz" in optional or "other|nospec|m2|d:zzz" not in {
+        row.item.catalog_key for row in v3
+    }
+
+
+def test_predict_v3_writes_v3_workbooks(tmp_path: Path) -> None:
+    _etl(tmp_path)
+    info = tmp_path / "info.txt"
+    info.write_text("apartment living paint plaster\nindoor 80\n", encoding="utf-8")
+    drawing = tmp_path / "plan.pdf"
+    _blank_pdf(drawing)
+    run = run_predict(
+        artifact_root=tmp_path,
+        drawing=drawing,
+        design=None,
+        info=info,
+        exclude_anon_id="anon-target",
+        holdout_anon_id="anon-hold",
+        run_id="v3-run",
+        pipeline="v3",
+    )
+    required = {line.item_code for line in run.result.lines if line.inclusion == "required"}
+    assert "design|nospec|ls|d:3d" in required
+    assert (tmp_path / "mvp" / "v3-run" / "DYAR_Predicted_BOQ_V3.xlsx").is_file()
+    silent = run_predict(
+        artifact_root=tmp_path,
+        drawing=drawing,
+        design=None,
+        info=info,
+        exclude_anon_id="anon-target",
+        holdout_anon_id="anon-hold",
+        run_id="v3-quiet",
+        pipeline="v3",
+        emit_excel=False,
+    )
+    assert silent.files == {}
+
+
+def test_v1_quantity_mode_uses_median_not_knn(tmp_path: Path) -> None:
+    _etl(tmp_path)
+    info = tmp_path / "info.txt"
+    info.write_text("kitchen\n", encoding="utf-8")
+    drawing = tmp_path / "plan.pdf"
+    _blank_pdf(drawing)
+    run = run_predict(
+        artifact_root=tmp_path,
+        drawing=drawing,
+        info=info,
+        design=None,
+        exclude_anon_id="anon-target",
+        holdout_anon_id="anon-hold",
+        run_id="v1-run",
+        pipeline="v1",
+        emit_excel=False,
+    )
+    methods = {line.quantity_method for line in run.result.lines}
+    assert "knn" not in methods
+    assert "historical_retrieval" in methods or "qty_per_area" in methods
 
 
 def test_iferror_and_average() -> None:

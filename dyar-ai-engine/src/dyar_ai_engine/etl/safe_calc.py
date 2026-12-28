@@ -460,7 +460,9 @@ def _call(name: str, args: list[Decimal | list[Decimal]]) -> Decimal:
             raise FormulaError("int-args")
         return Decimal(int(flat[0]))
     if name in {"COUNT", "COUNTA", "N", "VALUE"}:
-        return Decimal(len(flat)) if name in {"COUNT", "COUNTA"} else (flat[0] if flat else Decimal("0"))
+        if name in {"COUNT", "COUNTA"}:
+            return Decimal(len(flat))
+        return flat[0] if flat else Decimal("0")
     if name == "PRODUCT":
         value = Decimal("1")
         for item in flat:

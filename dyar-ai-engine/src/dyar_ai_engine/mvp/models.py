@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from dyar_ai_engine.mvp.retrieve import HistoricalItem
 
-
 MIN_RIDGE_PROJECTS = 4
 MIN_KNN_PROJECTS = 2
 MIN_CATBOOST_PROJECTS = 20
