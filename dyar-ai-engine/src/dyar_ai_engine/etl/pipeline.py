@@ -59,6 +59,16 @@ def run_etl(
     vocab = FoldTokenVocabulary(min_df=1)
     vocab.fit(texts, holdout_id=bundle.holdout_anon_id)
     written = write_bundle(bundle, artifact_root)
+    if not synthetic:
+        from dyar_ai_engine.etl.templates import write_owner_templates
+
+        written.update(
+            write_owner_templates(
+                records=audit.projects,
+                bundle=bundle,
+                artifact_root=artifact_root,
+            )
+        )
     holdout_unused = bundle.holdout_anon_id is not None and not any(
         "holdout target" in item for item in issues
     )

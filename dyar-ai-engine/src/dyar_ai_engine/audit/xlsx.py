@@ -8,6 +8,7 @@ from typing import Any
 
 from dyar_ai_engine.audit.issues import Issue, IssueCode
 from dyar_ai_engine.audit.roles import FileRole
+from dyar_ai_engine.etl.textnorm import normalize_header
 
 _QTY = ("qty", "quantity", "كميه", "كمية")
 _RATE = ("rate", "price", "سعر", "فئة")
@@ -164,8 +165,8 @@ def _headers(sheet: Any) -> tuple[dict[int, str], int]:
         for cell in sheet[row_idx]:
             if cell.value is None:
                 continue
-            text = str(cell.value).strip().lower()
-            if any(token in text for token in needles):
+            text = normalize_header(str(cell.value))
+            if any(normalize_header(token) in text for token in needles):
                 hits += 1
         if hits > best_hits:
             best_hits = hits
@@ -174,7 +175,7 @@ def _headers(sheet: Any) -> tuple[dict[int, str], int]:
     for cell in sheet[best_row]:
         if cell.value is None:
             continue
-        mapping[cell.column] = str(cell.value).strip().lower()
+        mapping[cell.column] = normalize_header(str(cell.value))
     return mapping, best_row
 
 

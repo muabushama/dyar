@@ -2,42 +2,46 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **7** (real-data recovery **complete**, training **NO-GO**) |
-| Status | Real Drive sync, holdout lock, audit, ETL, and phases 1–6 ran; **real training not started** |
+| Phase | **6.5** (real extraction recovery **complete**; Phase 7 training **not started**) |
+| Status | Parsers and ETL rerun on development files; **real training not started** |
 | Branch | `feature/dyar-ai-engine` |
 | ERP files modified | **No** |
-| Drive API this run | **Yes** (read-only) |
+| Drive API this run | Existing authorized connection; development files already on disk |
 | Real projects discovered | **9** |
 | Development projects downloaded | **8** |
 | Real models trained | **No** |
 | Holdout unlocked | **No** |
 | Synthetic fallback | **No** |
-| Phase 7 training | **NO-GO** pending owner review |
+| Item detection training | **NO-GO** |
+| Quantity prediction training | **NO-GO** |
+| Cost forecasting | **NO-GO** |
+| Financial reconciliation | **NO-GO** |
+| Phase 7 training | **NO-GO** |
 | Phase 8 | **NO-GO** |
 | PR | Not opened |
 
-## Recovery checklist
+## Phase 6.5 checklist
 
-- [x] Verify branch `feature/dyar-ai-engine` at `49cd734` then this report commit
-- [x] Restore Python 3.12 environment
-- [x] Doctor without printing secrets (`drive_ingest_ready=true`)
-- [x] `GOOGLE_SERVICE_ACCOUNT_JSON` present
-- [x] `DYAR_DRIVE_FOLDER_ID` present
-- [x] Drive Viewer access verified
-- [x] Real discover + development-only sync
-- [x] Real holdout lock
-- [x] Real audit / ETL / phases 1–6 on development files
-- [ ] Owner approval of the real-dataset readiness gate
-- [ ] Real LOPO training and sanitized metrics
+- [x] Root-cause matrix (A–G) without treating parser misses as source-absent
+- [x] Preserve holdout lock; no target access
+- [x] Secure ZIP inspection (31 JPEG; no extra BOQ/TXT)
+- [x] Excel layout adapters, taxonomy, independent totals
+- [x] Geometry: printed scale unverified; invalid rooms rejected
+- [x] Design features: empty captions; no remote API
+- [x] Owner templates written privately
+- [x] Sanitized reports
+- [ ] Owner supplies missing labels
+- [ ] Owner approval of readiness v2
+- [ ] Real LOPO training
 
-## Blockers
+## Blockers (unchanged class of work)
 
 1. Owner has not approved Phase 7 training.
-2. Project-info TXT and indoor/outdoor area labels are missing.
-3. Drawing scale and measured room geometry were not recovered.
+2. Project metadata and indoor/outdoor area labels are still missing.
+3. Drawing scale and measured room geometry were not verified.
 4. Design features from 3D renders: **0**.
 5. Price dates missing; pricing ingest blocked without inventing dates.
-6. Contracted quantities / original BOQ coverage is insufficient.
-7. Certificate totals, payments, variations, discounts, and material/labor splits remain unresolved.
+6. Independent certificate totals: 1/23; payments/variations/discounts absent.
+7. Catalog keys unmatched (543); 336 family `other`.
 
-See [REAL_DATASET_READINESS.md](REAL_DATASET_READINESS.md).
+See [REAL_DATASET_READINESS_V2.md](REAL_DATASET_READINESS_V2.md).

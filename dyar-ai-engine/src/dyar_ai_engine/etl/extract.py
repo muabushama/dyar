@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+from math import isfinite
 from typing import Any
 
 from openpyxl import load_workbook
@@ -10,20 +12,15 @@ from dyar_ai_engine.audit.identity import ProjectFile, ProjectRecord
 from dyar_ai_engine.audit.isolation import HoldoutGuard
 from dyar_ai_engine.audit.roles import FileRole
 from dyar_ai_engine.etl.headers import (
-    DATE,
     DESCRIPTION,
     FINISH,
     HEIGHT,
     KIND,
     LENGTH,
     NAME,
-    PAID,
     QTY,
-    RATE,
     ROOM,
-    TOTAL,
     UNIT,
-    VARIATION,
     WIDTH,
     cell_a1,
     find_column,
@@ -31,6 +28,7 @@ from dyar_ai_engine.etl.headers import (
     header_row,
 )
 from dyar_ai_engine.etl.ids import stable_id
+from dyar_ai_engine.etl.layout import SheetLayout, classify_row, detect_layout
 from dyar_ai_engine.etl.tables import CanonicalBundle
 from dyar_ai_engine.etl.taxonomy import (
     catalog_key,
@@ -189,6 +187,7 @@ def extract_workbooks(
                         _extract_certificate(*args)
             finally:
                 workbook.close()
+    _collapse_certificate_observations(bundle)
     bundle.boq_catalog.extend(sorted(catalog.values(), key=lambda row: row.catalog_key))
 
 
@@ -210,8 +209,9 @@ def _ensure_catalog(
     spec: str,
     unit: str,
     description_normalized: str,
+    synthetic: bool,
 ) -> str:
-    key = catalog_key(family, spec, unit)
+    key = catalog_key(family, spec, unit, description_normalized)
     catalog.setdefault(
         key,
         BoqCatalogRow(
@@ -220,7 +220,7 @@ def _ensure_catalog(
             spec=spec,
             description_normalized=description_normalized,
             unit=unit,
-            match_status="synthetic",
+            match_status="synthetic" if synthetic else "unmatched",
         ),
     )
     return key
@@ -250,28 +250,49 @@ def _extract_boq(
     rooms_index: dict[tuple[str, str], str],
     catalog: dict[str, BoqCatalogRow],
 ) -> None:
-    headers = header_map(sheet)
-    desc_c = find_column(headers, DESCRIPTION)
-    qty_c = find_column(headers, QTY)
-    unit_c = find_column(headers, UNIT)
-    room_c = find_column(headers, ROOM)
+    layout = detect_layout(sheet)
+    desc_c = layout.description_col()
     if desc_c is None:
-        return
-    for row in range(header_row(headers) + 1, sheet.max_row + 1):
-        original = sheet.cell(row, desc_c).value
-        if original is None or str(original).strip() == "":
+        headers = header_map(sheet)
+        desc_c = find_column(headers, DESCRIPTION)
+        qty_c = find_column(headers, QTY)
+        unit_c = find_column(headers, UNIT)
+        room_c = find_column(headers, ROOM)
+        start = header_row(headers) + 1
+        columns: dict[str, int] = {}
+        if desc_c:
+            columns["description"] = desc_c
+        if qty_c:
+            columns["qty"] = qty_c
+        if unit_c:
+            columns["unit"] = unit_c
+        if room_c:
+            columns["room"] = room_c
+        layout = SheetLayout(header_idx=start - 1, columns=columns)
+        if desc_c is None:
+            return
+    for row in range(layout.header_idx + 1, sheet.max_row + 1):
+        parsed = _parse_item_row(sheet, layout, row)
+        if parsed is None:
             continue
-        text = str(original).strip()
-        unit_original = str(sheet.cell(row, unit_c).value or "").strip() if unit_c else ""
-        unit = normalize_unit(unit_original)
+        text, unit_original, unit, kind = parsed
+        if kind != "item":
+            continue
         family = classify_family(text)
         spec = extract_spec(text)
         normalized = normalize_description(text)
         key = _ensure_catalog(
-            catalog, family=family, spec=spec, unit=unit, description_normalized=normalized
+            catalog,
+            family=family,
+            spec=spec,
+            unit=unit,
+            description_normalized=normalized,
+            synthetic=bundle.synthetic,
         )
+        room_c = layout.col("room")
         room_name = str(sheet.cell(row, room_c).value or "") if room_c else ""
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
+        qty_c = layout.contracted_col() or layout.col("qty")
         qty = _cell_observed(sheet, qty_c, row)
         source = _source(item, doc_id, sheet, cell_a1(qty_c or desc_c, row))
         bundle.contracted_quantities.append(
@@ -313,56 +334,81 @@ def _extract_certificate(
     rooms_index: dict[tuple[str, str], str],
     catalog: dict[str, BoqCatalogRow],
 ) -> None:
-    headers = header_map(sheet)
-    desc_c = find_column(headers, DESCRIPTION)
-    qty_c = find_column(headers, QTY)
-    unit_c = find_column(headers, UNIT)
-    rate_c = find_column(headers, RATE)
-    total_c = find_column(headers, TOTAL)
-    date_c = find_column(headers, DATE)
-    paid_c = find_column(headers, PAID)
-    room_c = find_column(headers, ROOM)
-    var_c = find_column(headers, VARIATION)
+    layout = detect_layout(sheet)
+    desc_c = layout.description_col()
     if desc_c is None:
         return
     cert_id = stable_id(record.anon_id, item.relative_path, prefix="cert")
-    totals: list = []
-    for row in range(header_row(headers) + 1, sheet.max_row + 1):
-        original = sheet.cell(row, desc_c).value
-        if original is None or str(original).strip() == "":
+    calculated_total = None
+    calculated_ok = True
+    item_count = 0
+    for row in range(layout.header_idx + 1, sheet.max_row + 1):
+        parsed = _parse_item_row(sheet, layout, row)
+        if parsed is None:
             continue
-        text = str(original).strip()
-        unit_original = str(sheet.cell(row, unit_c).value or "").strip() if unit_c else ""
-        unit = normalize_unit(unit_original)
+        text, unit_original, unit, kind = parsed
+        if kind != "item":
+            continue
+        item_count += 1
         family = classify_family(text)
         spec = extract_spec(text)
         normalized = normalize_description(text)
         key = _ensure_catalog(
-            catalog, family=family, spec=spec, unit=unit, description_normalized=normalized
+            catalog,
+            family=family,
+            spec=spec,
+            unit=unit,
+            description_normalized=normalized,
+            synthetic=bundle.synthetic,
         )
+        room_c = layout.col("room")
         room_name = str(sheet.cell(row, room_c).value or "") if room_c else ""
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
-        qty = _cell_observed(sheet, qty_c, row)
-        source = _source(item, doc_id, sheet, cell_a1(qty_c or desc_c, row))
-        bundle.executed_quantities.append(
-            ExecutedQuantityRow(
-                line_id=stable_id(record.anon_id, key, str(row), prefix="eq"),
-                anon_id=record.anon_id,
-                catalog_key=key,
-                room_id=room_id,
-                quantity=qty,
-                allocation=allocation,
-                split=split,
-                source=source,
+        contract_c = layout.contracted_col()
+        executed_c = layout.executed_col()
+        qty = _cell_observed(sheet, executed_c, row)
+        source = _source(item, doc_id, sheet, cell_a1(executed_c or desc_c, row))
+        if contract_c:
+            bundle.contracted_quantities.append(
+                ContractedQuantityRow(
+                    line_id=stable_id(
+                        record.anon_id, key, str(row), item.relative_path, prefix="cq"
+                    ),
+                    anon_id=record.anon_id,
+                    catalog_key=key,
+                    room_id=room_id,
+                    quantity=_cell_observed(sheet, contract_c, row),
+                    allocation=allocation,
+                    split=split,
+                    source=_source(item, doc_id, sheet, cell_a1(contract_c, row)),
+                )
             )
-        )
+        if executed_c:
+            bundle.executed_quantities.append(
+                ExecutedQuantityRow(
+                    line_id=stable_id(
+                        record.anon_id, key, str(row), item.relative_path, prefix="eq"
+                    ),
+                    anon_id=record.anon_id,
+                    catalog_key=key,
+                    room_id=room_id,
+                    quantity=qty,
+                    allocation=allocation,
+                    split=split,
+                    source=source,
+                )
+            )
+        rate_c = layout.rate_col()
         amount = _cell_observed(sheet, rate_c, row)
+        date_c = layout.col("date")
         date_raw = sheet.cell(row, date_c).value if date_c else None
         date_text = None if date_raw is None else str(date_raw).strip() or None
         if amount.presence in {Presence.PRESENT, Presence.ZERO, Presence.MISSING}:
             bundle.price_history.append(
                 PriceHistoryRow(
-                    price_id=stable_id(record.anon_id, key, str(row), prefix="px"),
+                    price_id=stable_id(
+                        record.anon_id, key, str(row), item.relative_path, prefix="px"
+                    ),
                     anon_id=record.anon_id,
                     catalog_key=key,
                     amount=amount,
@@ -371,10 +417,43 @@ def _extract_certificate(
                     source=_source(item, doc_id, sheet, cell_a1(rate_c or desc_c, row)),
                 )
             )
+        material_c = layout.col("material_cost")
+        labor_c = layout.col("labor_cost")
+        if material_c:
+            material = _cell_observed(sheet, material_c, row)
+            if material.presence is not Presence.MISSING:
+                bundle.price_history.append(
+                    PriceHistoryRow(
+                        price_id=stable_id(record.anon_id, key, str(row), "material", prefix="pxm"),
+                        anon_id=record.anon_id,
+                        catalog_key=f"{key}|material",
+                        amount=material,
+                        price_date_original=date_text,
+                        split=split,
+                        source=_source(item, doc_id, sheet, cell_a1(material_c, row)),
+                    )
+                )
+        if labor_c:
+            labor = _cell_observed(sheet, labor_c, row)
+            if labor.presence is not Presence.MISSING:
+                bundle.price_history.append(
+                    PriceHistoryRow(
+                        price_id=stable_id(record.anon_id, key, str(row), "labor", prefix="pxl"),
+                        anon_id=record.anon_id,
+                        catalog_key=f"{key}|labor",
+                        amount=labor,
+                        price_date_original=date_text,
+                        split=split,
+                        source=_source(item, doc_id, sheet, cell_a1(labor_c, row)),
+                    )
+                )
+        var_c = layout.col("variation")
         if var_c and sheet.cell(row, var_c).value not in (None, "", 0, "0"):
             bundle.variations.append(
                 VariationRow(
-                    variation_id=stable_id(record.anon_id, str(row), prefix="var"),
+                    variation_id=stable_id(
+                        record.anon_id, str(row), item.relative_path, prefix="var"
+                    ),
                     anon_id=record.anon_id,
                     description_original=text,
                     quantity=qty,
@@ -383,14 +462,15 @@ def _extract_certificate(
                     source=_source(item, doc_id, sheet, cell_a1(var_c, row)),
                 )
             )
-        if total_c:
-            totals.append(_cell_observed(sheet, total_c, row))
+        paid_c = layout.col("paid")
         if paid_c:
             paid = _cell_observed(sheet, paid_c, row)
             if paid.presence is not Presence.MISSING:
                 bundle.payments.append(
                     PaymentRow(
-                        payment_id=stable_id(record.anon_id, str(row), prefix="pay"),
+                        payment_id=stable_id(
+                            record.anon_id, str(row), item.relative_path, prefix="pay"
+                        ),
                         certificate_id=cert_id,
                         anon_id=record.anon_id,
                         amount=paid,
@@ -398,9 +478,17 @@ def _extract_certificate(
                         source=_source(item, doc_id, sheet, cell_a1(paid_c, row)),
                     )
                 )
-    cert_total = totals[0] if len(totals) == 1 else parse_observed(None)
-    if len(totals) > 1:
-        cert_total = parse_observed(None)
+        line_amount = _independent_line_amount(qty, amount)
+        if line_amount is None:
+            calculated_ok = False
+        elif calculated_ok:
+            if calculated_total is None:
+                calculated_total = line_amount
+            else:
+                calculated_total = calculated_total + line_amount
+    cert_total = parse_observed(None)
+    if calculated_ok and calculated_total is not None and item_count:
+        cert_total = parse_observed(calculated_total)
     bundle.payment_certificates.append(
         PaymentCertificateRow(
             certificate_id=cert_id,
@@ -408,7 +496,9 @@ def _extract_certificate(
             document_id=doc_id,
             total=cert_total,
             split=split,
-            source=_source(item, doc_id, sheet, cell_a1(total_c, 1) if total_c else "A1"),
+            source=_source(
+                item, doc_id, sheet, cell_a1(layout.line_total_col(), layout.header_idx)
+            ),
         )
     )
 
@@ -500,6 +590,7 @@ def _extract_schedule(
                 spec=spec,
                 unit=unit,
                 description_normalized=normalize_description(finish),
+                synthetic=bundle.synthetic,
             )
             bundle.design_features.append(
                 DesignFeatureRow(
@@ -529,8 +620,73 @@ def _extract_schedule(
             )
 
 
+def _parse_item_row(
+    sheet: Any, layout: SheetLayout, row: int
+) -> tuple[str, str, str, str] | None:
+    desc_c = layout.description_col()
+    if desc_c is None:
+        return None
+    original = sheet.cell(row, desc_c).value
+    if original is None or str(original).strip() == "":
+        return None
+    text = str(original).strip()
+    if text.startswith("="):
+        return None
+    unit_c = layout.unit_col()
+    unit_original = str(sheet.cell(row, unit_c).value or "").strip() if unit_c else ""
+    unit = normalize_unit(unit_original)
+    qty_c = layout.executed_col() or layout.contracted_col() or layout.col("qty")
+    qty = _cell_observed(sheet, qty_c, row)
+    has_quantity = qty.presence in {Presence.PRESENT, Presence.ZERO}
+    kind = classify_row(description=text, unit=unit_original, has_quantity=has_quantity)
+    if kind == "skip":
+        return None
+    return text, unit_original, unit, kind
+
+
+def _independent_line_amount(qty: ObservedDecimal, rate: ObservedDecimal):
+    if qty.presence is Presence.ZERO or rate.presence is Presence.ZERO:
+        return Decimal("0")
+    if qty.presence is Presence.PRESENT and rate.presence is Presence.PRESENT:
+        if qty.value is None or rate.value is None:
+            return None
+        return qty.value * rate.value
+    return None
+
+
+def _collapse_certificate_observations(bundle: CanonicalBundle) -> None:
+    """Keep one executed observation per project item; prefer final certificates."""
+    ranked: dict[tuple[str, str], ExecutedQuantityRow] = {}
+    scores: dict[tuple[str, str], int] = {}
+    order: list[tuple[str, str]] = []
+    for row in bundle.executed_quantities:
+        key = (row.anon_id, row.catalog_key)
+        uri = (row.source.source_uri or "").casefold()
+        score = 2 if any(token in uri for token in ("ختامي", "final", "ختام")) else 1
+        if key not in ranked:
+            ranked[key] = row
+            scores[key] = score
+            order.append(key)
+            continue
+        if score >= scores[key]:
+            ranked[key] = row
+            scores[key] = score
+    bundle.executed_quantities = [ranked[key] for key in order]
+
+
 def _cell_observed(sheet: Any, column: int | None, row: int) -> ObservedDecimal:
-    return parse_observed(sheet.cell(row, column).value if column else None)
+    if not column:
+        return parse_observed(None)
+    cell = sheet.cell(row, column)
+    value = cell.value
+    if isinstance(value, str) and value.startswith("="):
+        return ObservedDecimal(presence=Presence.UNKNOWN, original="excel-formula")
+    if isinstance(value, float):
+        if not isfinite(value):
+            return ObservedDecimal(presence=Presence.UNKNOWN, original="excel-nonfinite")
+        # Stored numeric cells (data_only=False). Formulas stay strings above.
+        return parse_observed(Decimal(str(value)))
+    return parse_observed(value)
 
 
 def allocate_project_scope_to_rooms(_bundle: CanonicalBundle) -> None:

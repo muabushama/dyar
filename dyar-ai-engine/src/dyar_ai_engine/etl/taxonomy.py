@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
+
+from dyar_ai_engine.etl.textnorm import normalize_visible, strip_tatweel
 
 # Longer phrases first. Ceramic and porcelain stay distinct. Spec size is separate.
 _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
@@ -45,6 +48,17 @@ _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("شباك", "window"),
     ("opening", "opening"),
     ("فتحة", "opening"),
+    ("electrical", "electrical"),
+    ("كهرباء", "electrical"),
+    ("lighting", "lighting"),
+    ("اضاءة", "lighting"),
+    ("إضاءة", "lighting"),
+    ("plumbing", "plumbing"),
+    ("سباكة", "plumbing"),
+    ("cladding", "cladding"),
+    ("تجاليد", "cladding"),
+    ("gypsum board", "gypsum_board"),
+    ("جبس بورد", "gypsum_board"),
 )
 
 _SPEC_RE = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.IGNORECASE)
@@ -76,13 +90,7 @@ def fold_alef(text: str) -> str:
 
 
 def normalize_description(text: str) -> str:
-    value = unicodedata.normalize("NFC", text or "")
-    value = fold_alef(value)
-    value = re.sub(r"\s+", " ", value).strip()
-    latin = []
-    for char in value:
-        latin.append(char.lower() if char.isascii() else char)
-    return "".join(latin)
+    return normalize_visible(strip_tatweel(text or ""))
 
 
 def normalize_unit(unit: str) -> str:
@@ -107,5 +115,14 @@ def classify_family(description: str) -> str:
     return "other"
 
 
-def catalog_key(family: str, spec: str, unit: str) -> str:
-    return f"{family}|{spec or 'nospec'}|{unit}"
+def catalog_key(
+    family: str,
+    spec: str,
+    unit: str,
+    description_normalized: str | None = None,
+) -> str:
+    base = f"{family}|{spec or 'nospec'}|{unit}"
+    if not description_normalized:
+        return base
+    digest = hashlib.sha256(description_normalized.encode("utf-8")).hexdigest()[:12]
+    return f"{base}|d:{digest}"

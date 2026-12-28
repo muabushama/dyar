@@ -1,14 +1,14 @@
-# Handoff — Phase 7 (real-data recovery complete, training NO-GO)
+# Handoff — Phase 6.5 (extraction recovery complete, training NO-GO)
 
 ## For the next agent
 
-You are taking over **DYAR AI Engine** after a **real-dataset recovery**. Drive sync, holdout lock, audit, ETL, and phases 1–6 ran on actual company files. Phase 7 training **did not run**.
+You are taking over **DYAR AI Engine** after **Phase 6.5 real-data extraction repair**. Parsers, taxonomy, ZIP safety, and geometry gates were updated and rerun on authorized development files. Phase 7 training **did not run**. Phase 8 **did not start**.
 
 - Package root: `dyar-ai-engine/`
 - Branch: `feature/dyar-ai-engine` only
 - Do not push, merge, or edit `main`
 - Do not open a PR unless the owner asks
-- Do not start Phase 8
+- Do not start Phase 7 training or Phase 8
 - Do not fall back to synthetic training when the owner asked for real data
 - Do not unlock holdout
 - Do not commit datasets, models, or secrets
@@ -24,11 +24,18 @@ You are taking over **DYAR AI Engine** after a **real-dataset recovery**. Drive 
 | `DYAR_ARTIFACT_ROOT` | present; Windows VM used a dedicated absolute directory outside git |
 
 `doctor`: `drive_ingest_ready=true`.  
-Drive folder `[REDACTED]` was listed read-only.  
 Holdout targets stayed sealed.  
 Real training was **not** started.
 
-## How to run (do not train until the owner approves)
+Readiness (all **NO-GO**):
+
+- Item detection training
+- Quantity prediction training
+- Cost forecasting
+- Financial reconciliation
+- Complete Phase 7 training
+
+## How to run (do not train)
 
 ```bash
 cd dyar-ai-engine
@@ -41,13 +48,14 @@ python -m pytest
 python -m ruff check src tests
 ```
 
-Do **not** pass `--synthetic` on the real-data recovery path.  
-Do **not** run `train` until the owner reviews [REAL_DATASET_READINESS.md](REAL_DATASET_READINESS.md).
+Do **not** pass `--synthetic` on the real-data path.  
+Do **not** run `train` until the owner reviews [REAL_DATASET_READINESS_V2.md](REAL_DATASET_READINESS_V2.md).
 
-- Real recovery: [REAL_DATASET_READINESS.md](REAL_DATASET_READINESS.md)
-- Audit: [REAL_DATASET_AUDIT.md](REAL_DATASET_AUDIT.md)
-- Pipeline: [REAL_PIPELINE_VALIDATION.md](REAL_PIPELINE_VALIDATION.md)
-- Setup: [DATASET_SETUP.md](DATASET_SETUP.md)
+- Root cause: [REAL_DATA_ROOT_CAUSE_ANALYSIS.md](REAL_DATA_ROOT_CAUSE_ANALYSIS.md)
+- Extraction: [REAL_EXTRACTION_IMPROVEMENT_REPORT.md](REAL_EXTRACTION_IMPROVEMENT_REPORT.md)
+- Before/after: [REAL_DATASET_BEFORE_AFTER.md](REAL_DATASET_BEFORE_AFTER.md)
+- Readiness v2: [REAL_DATASET_READINESS_V2.md](REAL_DATASET_READINESS_V2.md)
+- Owner gaps: [OWNER_DATA_REQUIREMENTS.md](OWNER_DATA_REQUIREMENTS.md)
 
 ## Deploy risk
 

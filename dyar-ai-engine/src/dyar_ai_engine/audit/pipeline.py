@@ -89,6 +89,8 @@ def run_audit(
     if chosen is not None:
         lock_path = str(write_holdout_lock(artifact_root, records, chosen))
     guard = HoldoutGuard(records)
+    if not synthetic:
+        _extract_development_archives(records, artifact_root, guard)
     issues = _structure_issues(records)
     if integrity is not None and (integrity.missing or integrity.mismatched):
         issues.append(
@@ -237,3 +239,43 @@ def _write_private_report(artifact_root: Path, result: AuditResult, guard: Holdo
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+def _extract_development_archives(
+    records: list[ProjectRecord],
+    artifact_root: Path,
+    guard: HoldoutGuard,
+) -> None:
+    from dyar_ai_engine.audit.identity import ProjectFile
+    from dyar_ai_engine.audit.roles import classify_role, guess_mime
+    from dyar_ai_engine.drive.checksums import sha256_file
+    from dyar_ai_engine.etl.archives import ArchiveSafetyError, safe_extract_zip
+
+    for record in records:
+        if record.holdout:
+            continue
+        for item in list(record.files):
+            if not item.relative_path.lower().endswith(".zip"):
+                continue
+            if guard.is_holdout_target(item.path):
+                continue
+            dest = artifact_root / "archives" / record.anon_id / (item.sha256[:12] or "zip")
+            try:
+                members = safe_extract_zip(item.path, dest)
+            except ArchiveSafetyError:
+                continue
+            for member in members:
+                if member.skipped or not member.dest.is_file():
+                    continue
+                rel = f"{record.relative_path}/extracted/{member.inner_name}"
+                mime = guess_mime(member.inner_name)
+                record.files.append(
+                    ProjectFile(
+                        relative_path=rel,
+                        path=member.dest,
+                        role=classify_role(rel, mime),
+                        mime_type=mime,
+                        size=member.size,
+                        sha256=sha256_file(member.dest),
+                    )
+                )

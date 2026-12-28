@@ -8,7 +8,12 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from dyar_ai_engine.drawing.classify import classify_page
-from dyar_ai_engine.drawing.dimensions import parse_dimensions, parse_height_m, parse_opening_labels
+from dyar_ai_engine.drawing.dimensions import (
+    parse_dimensions,
+    parse_height_m,
+    parse_opening_labels,
+    parse_printed_scale,
+)
 from dyar_ai_engine.drawing.duplicates import assign_area_roles
 from dyar_ai_engine.drawing.overlays import write_overlay
 from dyar_ai_engine.drawing.pdf_vectors import extract_segments, extract_text_spans
@@ -76,7 +81,8 @@ def extract_drawing(
         page_class = classify_page(spans)
         page_classes[index] = page_class
         dimensions = parse_dimensions(spans)
-        scale = calibrate_scale(dimensions, segments)
+        printed = parse_printed_scale(spans)
+        scale = calibrate_scale(dimensions, segments, printed_denominator=printed)
         last_scale = scale
         if scale.conflicts:
             conflicts.extend(f"page {index}: {item}" for item in scale.conflicts)

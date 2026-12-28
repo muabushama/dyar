@@ -80,7 +80,10 @@ def _clean_caption(text: str) -> str:
 
 
 def _contains(blob: str, token: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(token)}(?!\w)", blob) is not None
+    needle = token.casefold()
+    if any(ord(char) > 127 for char in needle):
+        return needle in blob
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", blob) is not None
 
 
 def caption_mentions_hidden_install(text: str) -> bool:

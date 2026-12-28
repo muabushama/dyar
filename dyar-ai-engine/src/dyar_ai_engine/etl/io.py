@@ -33,7 +33,20 @@ def _jsonable(value: Any) -> Any:
 
 
 def write_bundle(bundle: CanonicalBundle, artifact_root: Path) -> dict[str, str]:
-    directory = artifact_root / "etl" / "v1"
+    written: dict[str, str] = {}
+    previous = artifact_root / "etl" / "v1" / "etl-summary.json"
+    preserved = artifact_root / "etl" / "v1-preserved"
+    if previous.is_file() and not preserved.exists():
+        preserved.mkdir(parents=True, exist_ok=True)
+        (preserved / "etl-summary.json").write_text(
+            previous.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    for version in ("v1", "v2"):
+        written.update(_write_version(bundle, artifact_root / "etl" / version))
+    return written
+
+
+def _write_version(bundle: CanonicalBundle, directory: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
     written: dict[str, str] = {}
     for name in (*CANONICAL_TABLES, "reconciliation"):
@@ -42,11 +55,11 @@ def write_bundle(bundle: CanonicalBundle, artifact_root: Path) -> dict[str, str]
         with jsonl.open("w", encoding="utf-8") as handle:
             for row in rows:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-        written[f"{name}.jsonl"] = str(jsonl)
+        written[f"{directory.name}/{name}.jsonl"] = str(jsonl)
         frame = pd.json_normalize(rows, sep=".") if rows else pd.DataFrame()
         parquet = directory / f"{name}.parquet"
         frame.to_parquet(parquet, index=False, engine="pyarrow")
-        written[f"{name}.parquet"] = str(parquet)
+        written[f"{directory.name}/{name}.parquet"] = str(parquet)
     summary = {
         "synthetic": bundle.synthetic,
         "holdout_anon_id": bundle.holdout_anon_id,
@@ -54,8 +67,9 @@ def write_bundle(bundle: CanonicalBundle, artifact_root: Path) -> dict[str, str]
         "holdout_targets_extracted": False,
         "skipped_holdout_targets": bundle.skipped_holdout_targets,
         "training": False,
+        "version": directory.name,
     }
     summary_path = directory / "etl-summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    written["etl-summary.json"] = str(summary_path)
+    written[f"{directory.name}/etl-summary.json"] = str(summary_path)
     return written

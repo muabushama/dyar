@@ -100,4 +100,11 @@ def guess_mime(relative: str) -> str:
         ".md": "text/plain",
         ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         ".xlsm": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".zip": "application/zip",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".dwg": "application/acad",
+        ".dxf": "image/vnd.dxf",
     }.get(suffix, "application/octet-stream")

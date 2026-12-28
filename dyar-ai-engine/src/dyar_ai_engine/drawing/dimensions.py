@@ -8,7 +8,11 @@ from decimal import Decimal, InvalidOperation
 from dyar_ai_engine.drawing.types import DimensionAnnotation, TextSpan
 
 _DIM = re.compile(
-    r"(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>mm|cm|m2|m²|متر|م|m)\b",
+    r"(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>mm|cm|m2|m²|متر|م|m)(?:\b|$)",
+    re.IGNORECASE,
+)
+_PRINTED_SCALE = re.compile(
+    r"(?:scale|مقياس)?\s*1\s*[:/]\s*(?P<den>\d{1,4})",
     re.IGNORECASE,
 )
 _HEIGHT = re.compile(
@@ -54,6 +58,24 @@ def parse_dimensions(spans: list[TextSpan]) -> list[DimensionAnnotation]:
                 )
             )
     return found
+
+
+def parse_printed_scale(spans: list[TextSpan]) -> Decimal | None:
+    """Return the scale denominator (50 for 1:50). Not a verified PDF scale."""
+    for span in spans:
+        match = _PRINTED_SCALE.search(span.text.replace(" ", ""))
+        if not match:
+            match = _PRINTED_SCALE.search(span.text)
+        if not match:
+            continue
+        try:
+            denom = Decimal(match.group("den"))
+        except InvalidOperation:
+            continue
+        if denom <= 0:
+            continue
+        return denom
+    return None
 
 
 def parse_height_m(spans: list[TextSpan]) -> Decimal | None:

@@ -12,6 +12,45 @@ _RATIO_TOLERANCE = Decimal("0.05")
 def calibrate_scale(
     dimensions: list[DimensionAnnotation],
     segments: list[VectorSegment],
+    printed_denominator: Decimal | None = None,
+) -> ScaleResult:
+    paired = _from_dimensions(dimensions, segments)
+    if paired.complete:
+        if printed_denominator is not None:
+            candidate = _from_printed(printed_denominator)
+            if (
+                candidate.meters_per_point is not None
+                and paired.meters_per_point is not None
+            ):
+                spread = abs(
+                    candidate.meters_per_point - paired.meters_per_point
+                ) / paired.meters_per_point
+                if spread > _RATIO_TOLERANCE:
+                    paired.conflicts.append("printed scale disagrees with written dimensions")
+                    paired.complete = False
+                    paired.source = "conflicting_printed_and_written"
+        return paired
+    if printed_denominator is not None:
+        printed = _from_printed(printed_denominator)
+        printed.complete = False
+        printed.conflicts.append("printed scale is a candidate until written dimensions confirm it")
+        return printed
+    return paired
+
+
+def _from_printed(denominator: Decimal) -> ScaleResult:
+    metres_per_point = (denominator * Decimal("0.0254")) / Decimal("72")
+    return ScaleResult(
+        meters_per_point=metres_per_point,
+        source="printed_ratio_unverified",
+        conflicts=[],
+        complete=False,
+    )
+
+
+def _from_dimensions(
+    dimensions: list[DimensionAnnotation],
+    segments: list[VectorSegment],
 ) -> ScaleResult:
     if not dimensions or not segments:
         return ScaleResult(

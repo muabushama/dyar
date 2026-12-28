@@ -34,6 +34,25 @@ def reconstruct_rooms(
     opening_labels: list[tuple[str, Decimal, Decimal | None, TextSpan]],
 ) -> list[RoomGeom]:
     snapped = [_snap_seg(seg) for seg in segments]
+    interior = _has_interior_lines(snapped)
+    if not scale.complete:
+        scale = ScaleResult(
+            meters_per_point=None,
+            source=scale.source,
+            conflicts=list(scale.conflicts),
+            complete=False,
+        )
+    poly = _polygonize_rooms(
+        page_index=page_index,
+        page_class=page_class,
+        segments=snapped,
+        spans=spans,
+        scale=scale,
+        height_m=height_m,
+    )
+    poly = _reject_page_frames(poly, snapped)
+    if interior and poly:
+        return poly
     rooms = _axis_aligned_rooms(
         page_index=page_index,
         page_class=page_class,
@@ -43,16 +62,46 @@ def reconstruct_rooms(
         height_m=height_m,
         opening_labels=opening_labels,
     )
-    if rooms:
+    if rooms and not interior:
         return rooms
-    return _polygonize_rooms(
-        page_index=page_index,
-        page_class=page_class,
-        segments=snapped,
-        spans=spans,
-        scale=scale,
-        height_m=height_m,
-    )
+    return poly
+
+
+def _has_interior_lines(segments: list[VectorSegment]) -> bool:
+    xs = {round(min(seg.x1_pt, seg.x2_pt), 1) for seg in segments} | {
+        round(max(seg.x1_pt, seg.x2_pt), 1) for seg in segments
+    }
+    ys = {round(min(seg.y1_pt, seg.y2_pt), 1) for seg in segments} | {
+        round(max(seg.y1_pt, seg.y2_pt), 1) for seg in segments
+    }
+    return len(xs) > 2 and len(ys) > 2
+
+
+def _reject_page_frames(rooms: list[RoomGeom], segments: list[VectorSegment]) -> list[RoomGeom]:
+    if not rooms or not segments:
+        return rooms
+    min_x = min(min(seg.x1_pt, seg.x2_pt) for seg in segments)
+    max_x = max(max(seg.x1_pt, seg.x2_pt) for seg in segments)
+    min_y = min(min(seg.y1_pt, seg.y2_pt) for seg in segments)
+    max_y = max(max(seg.y1_pt, seg.y2_pt) for seg in segments)
+    page_area = max((max_x - min_x) * (max_y - min_y), 1.0)
+    kept: list[RoomGeom] = []
+    for room in rooms:
+        evidence = " ".join(room.source_evidence)
+        if "bbox_pt=" in evidence:
+            kept.append(room)
+            continue
+        if not room.polygon_m:
+            if "shapely" in evidence:
+                kept.append(room)
+            continue
+        xs = [float(pt.x) for pt in room.polygon_m]
+        ys = [float(pt.y) for pt in room.polygon_m]
+        area = max((max(xs) - min(xs)) * (max(ys) - min(ys)), 0.0)
+        if area / page_area > 0.9:
+            continue
+        kept.append(room)
+    return kept
 
 
 def _snap_seg(seg: VectorSegment) -> VectorSegment:
@@ -293,7 +342,7 @@ def _polygonize_rooms(
     rooms: list[RoomGeom] = []
     mpp = scale.meters_per_point
     for index, poly in enumerate(polygons):
-        if poly.area < 16:
+        if poly.area < 200:
             continue
         cx, cy = poly.centroid.x, poly.centroid.y
         name = _room_name(spans, cx, cy)
@@ -318,6 +367,8 @@ def _polygonize_rooms(
             )
         )
         _ = height_m
+    if len(rooms) > 40:
+        return []
     return rooms
 
 
