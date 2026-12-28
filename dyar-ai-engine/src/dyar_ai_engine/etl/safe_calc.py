@@ -25,7 +25,26 @@ _UNSUPPORTED = re.compile(
     r"[!\[]|INDIRECT|OFFSET|HYPERLINK|WEBSERVICE|MACRO|CALL|REGISTER",
     re.IGNORECASE,
 )
-_FUNCS = frozenset({"SUM", "ROUND", "IF", "ABS", "MIN", "MAX"})
+_FUNCS = frozenset(
+    {
+        "SUM",
+        "ROUND",
+        "IF",
+        "ABS",
+        "MIN",
+        "MAX",
+        "AVERAGE",
+        "INT",
+        "COUNT",
+        "COUNTA",
+        "PRODUCT",
+        "AND",
+        "OR",
+        "N",
+        "VALUE",
+        "IFERROR",
+    }
+)
 
 
 class FormulaError(ValueError):
@@ -292,6 +311,8 @@ class Parser:
         name = self.text[start : self.pos]
         if self._peek() == "(":
             self._get()
+            if name.upper() == "IFERROR":
+                return self._iferror()
             args = self._args()
             if self._get() != ")":
                 raise FormulaError("unclosed-fn")
@@ -307,6 +328,32 @@ class Parser:
             values = self.sheet.resolve_range(token)
             return sum(values, Decimal("0"))
         return self.sheet.resolve_ref(name)
+
+    def _iferror(self) -> Decimal:
+        start = self.pos
+        depth = 1
+        comma = None
+        while self.pos < len(self.text) and depth:
+            char = self.text[self.pos]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif char in {",", ";"} and depth == 1 and comma is None:
+                comma = self.pos
+            self.pos += 1
+        if depth != 0:
+            raise FormulaError("unclosed-iferror")
+        end = self.pos
+        self.pos += 1
+        if comma is None:
+            raise FormulaError("iferror-args")
+        try:
+            return Parser(self.text[start:comma], self.sheet).parse()
+        except (FormulaError, InvalidOperation, ZeroDivisionError, RecursionError):
+            return Parser(self.text[comma + 1 : end], self.sheet).parse()
 
     def _args(self) -> list[Decimal | list[Decimal]]:
         args: list[Decimal | list[Decimal]] = []
@@ -406,4 +453,21 @@ def _call(name: str, args: list[Decimal | list[Decimal]]) -> Decimal:
             raise FormulaError("if-args")
         cond, yes, no = args  # type: ignore[misc]
         return yes if cond != 0 else no
+    if name == "AVERAGE":
+        return (sum(flat, Decimal("0")) / Decimal(len(flat))) if flat else Decimal("0")
+    if name == "INT":
+        if len(flat) != 1:
+            raise FormulaError("int-args")
+        return Decimal(int(flat[0]))
+    if name in {"COUNT", "COUNTA", "N", "VALUE"}:
+        return Decimal(len(flat)) if name in {"COUNT", "COUNTA"} else (flat[0] if flat else Decimal("0"))
+    if name == "PRODUCT":
+        value = Decimal("1")
+        for item in flat:
+            value *= item
+        return value
+    if name == "AND":
+        return Decimal("1") if all(item != 0 for item in flat) else Decimal("0")
+    if name == "OR":
+        return Decimal("1") if any(item != 0 for item in flat) else Decimal("0")
     raise FormulaError(f"fn:{name}")

@@ -1,17 +1,18 @@
-# Real model training report (sanitized)
+# Real-data model training eligibility (Phase 7A)
 
-**No real models were trained.**
+Development set: eight projects. Holdout sealed. Synthetic rows were not used.
 
-Instruction: no synthetic fallback. Drive credentials were missing, so Step 7 did not run.
+| Task | Independent projects (typical) | Decision |
+| --- | --- | --- |
+| Item presence / catalog selection | 8 projects, 543 hashed keys | **Not trained.** Keys are too sparse (many appear in one project). Retrieval + rules only. |
+| Quantity, area-type m² families | Often 2–7 projects per key | **k-NN** on similar training projects when neighbors have the item. Ridge intercept-only is eligible at n≥4 but is equivalent to a shrink toward the mean and is labeled `trained_model` only if used. |
+| Quantity, count / lump units | Same | **Not area-normalized.** Per-room rule only when room_count is extracted. |
+| CatBoost | Need ≥20 independent projects | **Ineligible.** |
+| Regularized random forest | n≥4 per key, no useful covariates | **Not fitted.** Indoor area is missing for historical peers. |
+| Unit rates | Undated historical medians | **Not a market model.** |
 
-| Item | Value |
-| --- | --- |
-| Real development projects fit | 0 |
-| Holdout used | No (never unlocked; never created on real data) |
-| Historical median / qty-per-area / engineering / NN / Ridge / RF | Not fit on real rows |
-| CatBoost | Not fit (and coverage cannot be judged without real projects) |
-| Learned transforms | Not fit |
-| Dataset fingerprint (real) | None |
-| Artifact location | None |
+Every mapping is fit inside the leave-one-project training fold (the left-out certificate is excluded from the index). No row-level random split.
 
-Synthetic Phase 7 OOF numbers in [MODEL_TRAINING_REPORT.md](MODEL_TRAINING_REPORT.md) stay labelled synthetic and are **not** mixed into this report.
+`train` without `--synthetic` remains blocked. This phase did not run Phase 7 CatBoost LOPO.
+
+Trained vs retrieval: k-NN and ridge (when used) are small-data estimators on training-fold quantities. Item choice is retrieval/rules, not a classifier.

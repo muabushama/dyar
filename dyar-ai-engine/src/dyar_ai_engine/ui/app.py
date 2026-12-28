@@ -113,6 +113,7 @@ def _results() -> None:
             "السعر": str(line.unit_rate) if line.unit_rate is not None else "غير معروف",
             "الإجمالي": str(line.line_total) if line.line_total is not None else "جزئي",
             "المراجعة": line.review_status,
+            "التصنيف": line.inclusion,
         }
         for line in result.lines
     ]
@@ -141,6 +142,15 @@ def _download(artifact: Path) -> None:
     experiment = artifact / "mvp" / "mvp-20261228T070839Z"
     if experiment.is_dir():
         st.subheader("تجربة التطوير المحفوظة")
+        v2 = artifact / "mvp" / "phase7a"
+        if v2.is_dir():
+            st.subheader("تشغيل الإصدار 2")
+            files_v2 = {
+                "boq": str(v2 / "DYAR_Predicted_BOQ_V2.xlsx"),
+                "certificate": str(v2 / "DYAR_Forecast_Final_Certificate_V2.xlsx"),
+                "audit": str(v2 / "DYAR_Calculation_Audit_V2.xlsx"),
+            }
+            _download_run(files_v2, v2)
         files = {
             "boq": str(experiment / "DYAR_Predicted_BOQ.xlsx"),
             "certificate": str(experiment / "DYAR_Forecast_Final_Certificate.xlsx"),
@@ -167,14 +177,19 @@ def _download_run(files: dict[str, str], directory: Path) -> None:
                 file_name=path.name,
                 key=f"dl-{directory.name}-{key}",
             )
-    comparison = directory / "DYAR_Prediction_Comparison.xlsx"
-    if comparison.is_file():
-        st.download_button(
-            "تقرير المقارنة",
-            data=comparison.read_bytes(),
-            file_name=comparison.name,
-            key=f"dl-{directory.name}-comparison",
-        )
+    for label, name in (
+        ("تقرير المقارنة", "DYAR_Prediction_Comparison.xlsx"),
+        ("مقارنة الإصدار 2", "DYAR_Prediction_Comparison_V2.xlsx"),
+        ("خط الأساس مقابل الإصدار 2", "DYAR_Baseline_vs_V2.xlsx"),
+    ):
+        comparison = directory / name
+        if comparison.is_file():
+            st.download_button(
+                label,
+                data=comparison.read_bytes(),
+                file_name=comparison.name,
+                key=f"dl-{directory.name}-{name}",
+            )
 
 
 def _eval() -> None:
@@ -194,7 +209,7 @@ def _eval() -> None:
     metrics = experiment.get("metrics", {})
     st.write("المتوقع مقابل الفعلي")
     st.json(metrics)
-    st.caption("نماذج مدرّبة: لا. الاعتماد: وسيط تاريخي / استرجاع.")
+    st.caption("نماذج مدرّبة: k-NN عند التغطية. CatBoost غير مؤهل. الاعتماد: استرجاع + قواعد مشروع.")
     st.caption(f"إصدار التشغيل: {experiment.get('prediction_sha256', '')[:12]}")
 
 

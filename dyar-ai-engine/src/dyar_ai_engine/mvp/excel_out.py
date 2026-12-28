@@ -26,19 +26,31 @@ HEADERS = (
     "الإجمالي",
     "حالة المراجعة",
     "نواقص",
+    "التصنيف",
 )
 
 
 def write_prediction_workbooks(result: PredictionResult, directory: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
+    suffix = "_V2" if result.pipeline != "baseline" else ""
     paths = {
-        "boq": directory / "DYAR_Predicted_BOQ.xlsx",
-        "certificate": directory / "DYAR_Forecast_Final_Certificate.xlsx",
-        "audit": directory / "DYAR_Calculation_Audit.xlsx",
+        "boq": directory / f"DYAR_Predicted_BOQ{suffix}.xlsx",
+        "certificate": directory / f"DYAR_Forecast_Final_Certificate{suffix}.xlsx",
+        "audit": directory / f"DYAR_Calculation_Audit{suffix}.xlsx",
     }
     _write_boq(result, paths["boq"], banner="تقدير بنود الكميات — مسودة غير معتمدة")
     _write_boq(result, paths["certificate"], banner=BANNER)
     _write_audit(result, paths["audit"])
+    if suffix:
+        aliases = {
+            "boq_legacy": directory / "DYAR_Predicted_BOQ.xlsx",
+            "certificate_legacy": directory / "DYAR_Forecast_Final_Certificate.xlsx",
+            "audit_legacy": directory / "DYAR_Calculation_Audit.xlsx",
+        }
+        _write_boq(result, aliases["boq_legacy"], banner="تقدير بنود الكميات — مسودة غير معتمدة")
+        _write_boq(result, aliases["certificate_legacy"], banner=BANNER)
+        _write_audit(result, aliases["audit_legacy"])
+        paths.update(aliases)
     for path in paths.values():
         _verify(path)
     return {key: str(value) for key, value in paths.items()}
@@ -49,6 +61,7 @@ def write_comparison(
     actual_rows: list[dict[str, object]],
     directory: Path,
 ) -> Path:
+    v2 = directory / "DYAR_Prediction_Comparison_V2.xlsx"
     path = directory / "DYAR_Prediction_Comparison.xlsx"
     book = Workbook()
     sheet = book.active
@@ -110,6 +123,38 @@ def write_comparison(
         )
     _style(sheet, 7)
     book.save(path)
+    book.save(v2)
+    return path
+
+
+def write_baseline_vs_v2(
+    baseline: PredictionResult,
+    v2: PredictionResult,
+    actual_rows: list[dict[str, object]],
+    directory: Path,
+) -> Path:
+    path = directory / "DYAR_Baseline_vs_V2.xlsx"
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "مقارنة خط الأساس"
+    sheet.sheet_view.rightToLeft = True
+    sheet.append(["المقياس", "خط الأساس", "الإصدار 2"])
+    actual = {str(row["catalog_key"]) for row in actual_rows}
+    def _row(name: str, pred: PredictionResult, required_only: bool) -> tuple[int, int, int]:
+        keys = {
+            line.item_code
+            for line in pred.lines
+            if not required_only or line.inclusion == "required" or pred.pipeline == "baseline"
+        }
+        return len(keys), len(keys & actual), len(keys - actual)
+
+    b_n, b_m, b_fp = _row("b", baseline, False)
+    v_n, v_m, v_fp = _row("v", v2, True)
+    sheet.append(["عدد البنود المتوقعة", b_n, v_n])
+    sheet.append(["المتطابق", b_m, v_m])
+    sheet.append(["إضافي", b_fp, v_fp])
+    _style(sheet, 3)
+    book.save(path)
     return path
 
 
@@ -143,6 +188,7 @@ def _write_boq(result: PredictionResult, path: Path, banner: str | None) -> None
         sheet.cell(row, 11, formula)
         sheet.cell(row, 12, line.review_status)
         sheet.cell(row, 13, ", ".join(line.missing))
+        sheet.cell(row, 14, line.inclusion)
     last = data_start + len(result.lines) - 1 if result.lines else data_start
     total_row = last + 2
     sheet.cell(total_row, 2, "إجمالي جزئي" if not result.project_total_complete else "الإجمالي")

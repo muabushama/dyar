@@ -2,26 +2,27 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **6.6** estimation MVP |
-| Status | **PARTIALLY WORKING MVP** |
+| Phase | **7A** project-aware prediction |
+| Status | **WORKING MVP + MEASURED v2** (item F1 not improved; quantity WAPE improved) |
 | Branch | `feature/dyar-ai-engine` |
-| Real prediction generated | **Yes** (historical retrieval; no trained model) |
-| Excel outputs | **Yes** (private artifact root) |
-| Models trained | **No** |
+| Real prediction generated | **Yes** (v2 workbooks private) |
+| Excel outputs | **Yes** (`*_V2.xlsx` under artifact root) |
+| Models trained | **k-NN / optional ridge only**; CatBoost ineligible (n=8) |
 | Holdout unlocked | **No** |
 | Synthetic fallback | **No** |
-| Remote vision | **Disabled** |
+| Remote vision | **Disabled** (see VISION_PILOT_REQUIREMENTS.md) |
 | 3D generation | **Deferred** |
 | Phase 7 LOPO train | **Not started** (`train` still synthetic-only) |
 | ERP / main | **Unchanged** |
 
 ## Checklist
 
-- [x] Safe formula evaluation (3/23 independent certificate totals)
-- [x] Predict CLI without certificate input
-- [x] Four Excel workbooks + comparison after save
-- [x] Leave-one-development-project experiment
-- [x] Local vision adapter; remote disabled
-- [x] Arabic Streamlit four screens
-- [ ] Owner-approved price book / areas for stronger estimates
-- [ ] Responsible ML if feature coverage allows
+- [x] Project features from PDFs/info used in quantities
+- [x] Provider-independent vision interface; remote disabled
+- [x] Spec-collapse + rare-item confirm vs frequent retrieval
+- [x] LOPO baseline vs v2 on eight development projects
+- [x] Sensitivity: quantities/costs change with area
+- [x] Safe formula extras (IFERROR, AVERAGE, AND/OR, …); ETL parquet not re-run
+- [ ] Item F1 above historical-median baseline
+- [ ] Owner-approved price book / Gemini vision pilot
+- [ ] Responsible CatBoost if ≥20 independent projects

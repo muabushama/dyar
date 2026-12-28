@@ -187,6 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
         "mvp-experiment",
         help="Leave-one-development-project prediction; holdout stays sealed",
     )
+    sub.add_parser(
+        "mvp-evaluate",
+        help="Phase 7A LOPO baseline vs v2 on all development projects",
+    )
     return parser
 
 
@@ -595,6 +599,33 @@ def cmd_predict(
     return 0 if run.result.lines else 1
 
 
+def cmd_mvp_evaluate() -> int:
+    from dyar_ai_engine.mvp.evaluate import run_lopo
+    from dyar_ai_engine.mvp.sensitivity import run_sensitivity
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    artifact = Path(settings.artifact_root)
+    lock = None
+    try:
+        from dyar_ai_engine.audit.split import load_holdout_lock
+
+        lock = load_holdout_lock(artifact)
+    except Exception:
+        lock = None
+    holdout_id = str(lock["anon_id"]) if lock else None
+    payload = run_lopo(
+        data_root=Path(settings.data_root),
+        artifact_root=artifact,
+        drive_folder_id=settings.drive_folder_id,
+    )
+    payload["sensitivity"] = run_sensitivity(artifact, holdout_anon_id=holdout_id)
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def cmd_mvp_experiment() -> int:
     from dyar_ai_engine.mvp.experiment import run_experiment
 
@@ -722,5 +753,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "mvp-experiment":
         return cmd_mvp_experiment()
+    if args.command == "mvp-evaluate":
+        return cmd_mvp_evaluate()
     parser.error(f"unknown command {args.command}")
     return 2

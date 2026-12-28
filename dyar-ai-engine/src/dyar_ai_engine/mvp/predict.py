@@ -12,7 +12,8 @@ from pathlib import Path
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
 from dyar_ai_engine.mvp.infer import extract_inference
-from dyar_ai_engine.mvp.retrieve import load_historical_index, select_items
+from dyar_ai_engine.mvp.retrieve import load_index, select_items
+from dyar_ai_engine.mvp.select import nearest_projects, select_items_v2
 from dyar_ai_engine.mvp.types import PredictionResult
 
 
@@ -33,17 +34,37 @@ def run_predict(
     exclude_anon_id: str | None = None,
     holdout_anon_id: str | None = None,
     run_id: str | None = None,
+    pipeline: str = "v2",
 ) -> PredictRun:
     if drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
     ctx = extract_inference(info=info, drawing=drawing, design=design)
-    items = load_historical_index(
+    index = load_index(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
         holdout_anon_id=holdout_anon_id,
     )
-    chosen = select_items(items)
-    lines = [estimate_line(item, ctx) for item in chosen]
+    neighbors = nearest_projects(index, ctx.family_set(), k=3)
+    models_trained: list[str] = []
+    baselines = ["historical_median", "historical_retrieval"]
+    if pipeline == "baseline":
+        chosen_items = select_items(index.items)
+        lines = [estimate_line(item, ctx) for item in chosen_items]
+    else:
+        selected = select_items_v2(index, ctx)
+        lines = [
+            estimate_line(
+                row.item,
+                ctx,
+                neighbor_ids=neighbors,
+                inclusion=row.inclusion,
+                reason=row.reason,
+            )
+            for row in selected
+        ]
+        baselines.extend(["similar_project", "knn", "scope_aware_selection"])
+        if any(line.quantity_method == "trained_model" for line in lines):
+            models_trained.append("ridge_intercept")
     if ctx.design_families:
         families = set(ctx.design_families)
         for line in lines:
@@ -51,7 +72,12 @@ def run_predict(
                 line.evidence.append("design_candidate_family")
     category_totals: dict[str, Decimal | None] = {}
     incomplete_cat: set[str] = set()
-    for line in lines:
+    scored = [
+        line
+        for line in lines
+        if pipeline == "baseline" or line.inclusion == "required"
+    ]
+    for line in scored:
         bucket = category_totals.get(line.category)
         if not line.total_complete or line.line_total is None:
             incomplete_cat.add(line.category)
@@ -59,17 +85,14 @@ def run_predict(
         category_totals[line.category] = (bucket or Decimal("0")) + line.line_total
     for name in incomplete_cat:
         category_totals[name] = None
-    complete_lines = [line for line in lines if line.total_complete and line.line_total is not None]
+    complete_lines = [line for line in scored if line.total_complete and line.line_total is not None]
     project_total = None
-    project_complete = bool(complete_lines) and len(complete_lines) == len(lines)
+    project_complete = bool(complete_lines) and len(complete_lines) == len(scored)
     if complete_lines:
         project_total = sum(
             (line.line_total or Decimal("0") for line in complete_lines),
             Decimal("0"),
         )
-        if not project_complete:
-            # Partial total is reported but flagged incomplete.
-            pass
     stamp = run_id or datetime.now(UTC).strftime("mvp-%Y%m%dT%H%M%SZ")
     result = PredictionResult(
         run_id=stamp,
@@ -84,10 +107,11 @@ def run_predict(
             if price_book is not None
             else "historical_reference_undated_not_current_market"
         ),
-        models_trained=[],
-        baselines_used=["historical_median", "historical_retrieval"],
+        models_trained=models_trained,
+        baselines_used=baselines,
         sources_checked=ctx.sources_checked,
         training=False,
+        pipeline=pipeline,
     )
     if ctx.indoor_area_m2 is not None:
         result.baselines_used.append("qty_per_area")
@@ -104,7 +128,11 @@ def run_predict(
         "exclude_anon_id": exclude_anon_id,
         "holdout_anon_id": holdout_anon_id,
         "training": False,
+        "pipeline": pipeline,
         "files": files,
+        "inferred_families": sorted(ctx.family_set()),
+        "room_types": ctx.room_types,
+        "neighbors": neighbors,
     }
     (directory / "run-meta.json").write_text(
         json.dumps(meta, indent=2) + "\n", encoding="utf-8"
