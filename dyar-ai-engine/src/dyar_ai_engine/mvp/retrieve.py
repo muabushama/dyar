@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
@@ -25,6 +25,16 @@ class HistoricalItem:
     rate_median: Decimal | None
     material_median: Decimal | None
     labor_median: Decimal | None
+    qty_by_project: dict[str, Decimal] = field(default_factory=dict)
+    rate_by_project: dict[str, Decimal] = field(default_factory=dict)
+
+
+@dataclass
+class HistoricalIndex:
+    items: list[HistoricalItem]
+    project_families: dict[str, set[str]]
+    project_keys: dict[str, set[str]]
+    n_projects: int
 
 
 def load_historical_index(
@@ -33,6 +43,19 @@ def load_historical_index(
     exclude_anon_id: str | None,
     holdout_anon_id: str | None,
 ) -> list[HistoricalItem]:
+    return load_index(
+        artifact_root,
+        exclude_anon_id=exclude_anon_id,
+        holdout_anon_id=holdout_anon_id,
+    ).items
+
+
+def load_index(
+    artifact_root: Path,
+    *,
+    exclude_anon_id: str | None,
+    holdout_anon_id: str | None,
+) -> HistoricalIndex:
     root = artifact_root / "etl" / "v2"
     parquet = root / "contracted_quantities.parquet"
     if not parquet.is_file():
@@ -44,19 +67,22 @@ def load_historical_index(
     if "anon_id" in contracted.columns and blocked:
         contracted = contracted[~contracted["anon_id"].isin(blocked)]
         prices = prices[~prices["anon_id"].isin(blocked)]
-    def _bucket() -> dict[str, list]:
+
+    def _bucket() -> dict[str, object]:
         return {
             "qty": [],
             "rate": [],
             "mat": [],
             "lab": [],
             "projects": set(),
+            "qty_by": {},
+            "rate_by": {},
             "desc": "",
             "unit": "",
             "family": "",
         }
 
-    by_key: dict[str, dict[str, list]] = defaultdict(_bucket)
+    by_key: dict[str, dict[str, object]] = defaultdict(_bucket)
     desc_map = {}
     if len(catalog):
         desc_map = {
@@ -67,50 +93,101 @@ def load_historical_index(
             )
             for row in catalog.to_dict("records")
         }
+    project_families: dict[str, set[str]] = defaultdict(set)
+    project_keys: dict[str, set[str]] = defaultdict(set)
     for row in contracted.to_dict("records"):
         key = str(row["catalog_key"])
+        anon = str(row["anon_id"])
         presence = str(row.get("quantity.presence") or Presence.MISSING)
         value = row.get("quantity.value")
         desc, family, unit = desc_map.get(key, (key, classify_family(key), "unknown"))
+        if family == "other":
+            family = classify_family(desc or key)
         bucket = by_key[key]
         bucket["desc"] = desc
         bucket["family"] = family
         bucket["unit"] = unit
-        bucket["projects"].add(row["anon_id"])
+        projects = bucket["projects"]
+        assert isinstance(projects, set)
+        projects.add(anon)
+        project_keys[anon].add(key)
+        project_families[anon].add(str(family))
         if presence == str(Presence.PRESENT) and value not in (None, ""):
-            bucket["qty"].append(Decimal(str(value)))
+            qty = Decimal(str(value))
+            qty_list = bucket["qty"]
+            assert isinstance(qty_list, list)
+            qty_list.append(qty)
+            qty_by = bucket["qty_by"]
+            assert isinstance(qty_by, dict)
+            qty_by[anon] = qty
     for row in prices.to_dict("records"):
         key = str(row["catalog_key"])
+        anon = str(row.get("anon_id") or "")
         presence = str(row.get("amount.presence") or Presence.MISSING)
         value = row.get("amount.value")
         if presence != str(Presence.PRESENT) or value in (None, ""):
             continue
         amount = Decimal(str(value))
         if key.endswith("|material"):
-            by_key[key[: -len("|material")]]["mat"].append(amount)
+            base = key[: -len("|material")]
+            mat = by_key[base]["mat"]
+            assert isinstance(mat, list)
+            mat.append(amount)
         elif key.endswith("|labor"):
-            by_key[key[: -len("|labor")]]["lab"].append(amount)
+            base = key[: -len("|labor")]
+            lab = by_key[base]["lab"]
+            assert isinstance(lab, list)
+            lab.append(amount)
         else:
-            by_key[key]["rate"].append(amount)
+            rate_list = by_key[key]["rate"]
+            assert isinstance(rate_list, list)
+            rate_list.append(amount)
+            if anon:
+                rate_by = by_key[key]["rate_by"]
+                assert isinstance(rate_by, dict)
+                rate_by[anon] = amount
     items: list[HistoricalItem] = []
     for key, bucket in by_key.items():
+        projects = bucket["projects"]
+        assert isinstance(projects, set)
+        qty_by = bucket["qty_by"]
+        rate_by = bucket["rate_by"]
+        assert isinstance(qty_by, dict)
+        assert isinstance(rate_by, dict)
+        qty_list = bucket["qty"]
+        rate_list = bucket["rate"]
+        mat = bucket["mat"]
+        lab = bucket["lab"]
+        assert isinstance(qty_list, list)
+        assert isinstance(rate_list, list)
+        assert isinstance(mat, list)
+        assert isinstance(lab, list)
         items.append(
             HistoricalItem(
                 catalog_key=key,
                 description=str(bucket["desc"] or key),
                 family=str(bucket["family"] or "other"),
                 unit=normalize_unit(str(bucket["unit"] or "")),
-                project_count=len(bucket["projects"]),
-                qty_median=_median(bucket["qty"]),
-                rate_median=_median(bucket["rate"]),
-                material_median=_median(bucket["mat"]),
-                labor_median=_median(bucket["lab"]),
+                project_count=len(projects),
+                qty_median=_median(qty_list),
+                rate_median=_median(rate_list),
+                material_median=_median(mat),
+                labor_median=_median(lab),
+                qty_by_project={str(k): Decimal(str(v)) for k, v in qty_by.items()},
+                rate_by_project={str(k): Decimal(str(v)) for k, v in rate_by.items()},
             )
         )
-    return sorted(items, key=lambda item: (-item.project_count, item.catalog_key))
+    items = sorted(items, key=lambda item: (-item.project_count, item.catalog_key))
+    return HistoricalIndex(
+        items=items,
+        project_families={k: set(v) for k, v in project_families.items()},
+        project_keys={k: set(v) for k, v in project_keys.items()},
+        n_projects=len(project_families),
+    )
 
 
 def select_items(items: list[HistoricalItem], *, min_projects: int = 2) -> list[HistoricalItem]:
+    """Baseline frequent-item retrieval (Phase 6.6)."""
     selected = [item for item in items if item.project_count >= min_projects]
     if selected:
         return selected

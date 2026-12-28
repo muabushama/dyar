@@ -59,6 +59,9 @@ def run_etl(
     vocab = FoldTokenVocabulary(min_df=1)
     vocab.fit(texts, holdout_id=bundle.holdout_anon_id)
     written = write_bundle(bundle, artifact_root)
+    from dyar_ai_engine.etl.finance_stats import write_certificate_independence
+
+    written.update(write_certificate_independence(bundle, artifact_root))
     if not synthetic:
         from dyar_ai_engine.etl.templates import write_owner_templates
 

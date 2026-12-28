@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,10 @@ def write_bundle(bundle: CanonicalBundle, artifact_root: Path) -> dict[str, str]
         (preserved / "etl-summary.json").write_text(
             previous.read_text(encoding="utf-8"), encoding="utf-8"
         )
+    v2 = artifact_root / "etl" / "v2"
+    v2_keep = artifact_root / "etl" / "v2-before-7a1"
+    if v2.is_dir() and not v2_keep.exists():
+        shutil.copytree(v2, v2_keep)
     for version in ("v1", "v2"):
         written.update(_write_version(bundle, artifact_root / "etl" / version))
     return written
