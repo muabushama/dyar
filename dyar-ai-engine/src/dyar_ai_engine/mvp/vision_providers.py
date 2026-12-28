@@ -27,6 +27,12 @@ class VisionObservation:
     uncertainty: str = "high"
     review: bool = True
     provider: str = "none"
+    source_document: str | None = None
+    wall_panels: bool | None = None
+    kitchen_cabinetry: bool | None = None
+    doors_windows: list[str] = field(default_factory=list)
+    written_dimensions: list[str] = field(default_factory=list)
+    visible_material_specs: list[str] = field(default_factory=list)
 
 
 class VisionProvider(Protocol):
@@ -48,6 +54,8 @@ class LocalHeuristicProvider:
         from dyar_ai_engine.mvp.vision_local import _families
 
         families = _families(image)
+        floor = "ceramic_tile" if "ceramic_tile" in families else None
+        wall = "paint" if "paint" in families else ("cladding" if "cladding" in families else None)
         return VisionObservation(
             families=families,
             page_index=page_index,
@@ -55,8 +63,11 @@ class LocalHeuristicProvider:
             uncertainty="high",
             review=True,
             provider=self.name,
+            floor_finish=floor,
+            wall_finish=wall,
             gypsum_board="gypsum_ceiling" in families or "gypsum_board" in families,
             wood_elements="cladding" in families,
+            wall_panels="cladding" in families,
         )
 
 
@@ -64,13 +75,13 @@ class DisabledGeminiProvider:
     name = "gemini"
     local_only = False
     enabled = False
-    model_id = os.environ.get("DYAR_GEMINI_VISION_MODEL", "gemini-2.0-flash")
+    model_id = os.environ.get("DYAR_GEMINI_VISION_MODEL", "gemini-3.5-flash-lite")
     secret_name = "DYAR_GEMINI_API_KEY"
 
     def analyze_image(self, image, *, page_index: int) -> VisionObservation:
-        raise RemoteVisionForbiddenError(
-            "Gemini vision disabled until owner sets and authorizes DYAR_GEMINI_API_KEY"
-        )
+        from dyar_ai_engine.mvp.vision_gemini import PreparedGeminiProvider
+
+        return PreparedGeminiProvider().analyze_image(image, page_index=page_index)
 
 
 class DisabledOpenAIProvider:

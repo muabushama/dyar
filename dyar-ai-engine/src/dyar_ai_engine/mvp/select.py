@@ -97,11 +97,12 @@ def select_items_v1(index: HistoricalIndex) -> list[SelectedItem]:
 def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[SelectedItem]:
     """V1 required set plus scoped rare candidates. Does not drop design-service BOQ lines."""
     inferred = ctx.family_set()
+    vision = ctx.vision_families()
     for room in ctx.room_types:
         inferred |= ROOM_FAMILY.get(room, set())
     if ctx.property_type == "villa":
         inferred |= {"waterproofing", "plaster", "paint"}
-    nearest = nearest_projects(index, inferred, k=3) if inferred else []
+    nearest = nearest_projects(index, inferred | vision, k=3) if (inferred or vision) else []
     nearest_keys: set[str] = set()
     for anon in nearest:
         nearest_keys |= index.project_keys.get(anon, set())
@@ -114,12 +115,21 @@ def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[Selec
         if item.project_count != 1:
             continue
         matches = family_compatible(item.family, inferred) if inferred else False
+        vision_hit = family_compatible(item.family, vision) if vision else False
         in_nearest = item.catalog_key in nearest_keys
         if matches and in_nearest:
             chosen[item.catalog_key] = SelectedItem(
                 item=item, inclusion="required", reason="v3-rare-scope-nearest"
             )
-        elif matches or in_nearest:
+        elif vision_hit and matches:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="required", reason="v3-rare-text-and-vision"
+            )
+        elif vision_hit:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="optional", reason="v3-vision-candidate"
+            )
+        elif matches:
             chosen[item.catalog_key] = SelectedItem(
                 item=item, inclusion="optional", reason="v3-rare-candidate"
             )

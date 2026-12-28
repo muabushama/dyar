@@ -18,7 +18,9 @@ def test_ingest_maps_catalog_not_projects(tmp_path: Path) -> None:
     src = Path("tests/fixtures/synthetic/cwicr_mini.csv")
     if not src.is_file():
         src = Path(__file__).parent / "fixtures" / "synthetic" / "cwicr_mini.csv"
-    (root / "DDC_CWICR_AR_DUBAI_Catalog.csv").write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    (root / "DDC_CWICR_AR_DUBAI_Catalog.csv").write_text(
+        src.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     artifacts = tmp_path / "art"
     payload = ingest_external(external_root=tmp_path / "ext", artifact_root=artifacts)
     assert payload["independent_projects"] == 0

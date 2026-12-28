@@ -25,8 +25,13 @@ REGISTRY: list[dict[str, Any]] = [
         "url": "https://huggingface.co/datasets/DataDrivenConstruction/cwicr-construction-rates",
         "publisher": "DataDrivenConstruction / Artem Boiko",
         "version": "HF dataset snapshot downloaded 2026-12-28",
-        "license": "Apache-2.0 for dataset structure and derived metadata; underlying national catalogues keep their own terms for raw prices",
-        "commercial_use": "structure/metadata yes; raw foreign prices not used as Egyptian selling rates",
+        "license": (
+            "Apache-2.0 for dataset structure and derived metadata; "
+            "underlying national catalogues keep their own terms for raw prices"
+        ),
+        "commercial_use": (
+            "structure/metadata yes; raw foreign prices not used as Egyptian selling rates"
+        ),
         "download": "catalogs-only",
         "files": [
             "AR/DDC_CWICR_AR_DUBAI_Catalog.csv (3.2 MiB, 6671 rows)",
@@ -36,7 +41,10 @@ REGISTRY: list[dict[str, Any]] = [
         "tasks": ["taxonomy", "units", "semantic_retrieval"],
         "independent_projects": 0,
         "note": "Rate rows are catalog items, not construction projects",
-        "relevance": "Arabic finishing vocabulary (Dubai locale). Egypt mentioned as international project locale in README, not an Egyptian price book.",
+        "relevance": (
+            "Arabic finishing vocabulary (Dubai locale). Egypt mentioned as international "
+            "project locale in README, not an Egyptian price book."
+        ),
     },
     {
         "id": "turkey-residential-boq",
@@ -54,7 +62,9 @@ REGISTRY: list[dict[str, Any]] = [
         "title": "Apple Hypersim",
         "url": "https://github.com/apple/ml-hypersim",
         "publisher": "Apple AIML",
-        "license": "not verified this run (LICENSE 404 on /main); historically research/non-commercial",
+        "license": (
+            "not verified this run (LICENSE 404 on /main); historically research/non-commercial"
+        ),
         "commercial_use": "excluded",
         "download": "skipped",
         "reason": "Commercial-use permission not established. Archive is enormous. No GPU.",
@@ -68,7 +78,10 @@ REGISTRY: list[dict[str, Any]] = [
         "license": "CC BY-NC 4.0",
         "commercial_use": "no",
         "download": "excluded",
-        "reason": "Non-commercial license. DYAR commercial estimation cannot train on it without permission.",
+        "reason": (
+            "Non-commercial license. DYAR commercial estimation cannot train on it "
+            "without permission."
+        ),
         "tasks": ["floorplan_geometry"],
     },
     {
@@ -90,7 +103,10 @@ REGISTRY: list[dict[str, Any]] = [
         "license": "government publication; all rights reserved notice on site",
         "commercial_use": "reference-listing-only",
         "download": "html-index-only",
-        "reason": "Page lists bulletin dates (2020–2026) without machine-readable rate tables. No PDF rates ingested.",
+        "reason": (
+            "Page lists bulletin dates (2020–2026) without machine-readable rate tables. "
+            "No PDF rates ingested."
+        ),
         "tasks": ["local_price_reference"],
         "price_date": "bulletins named through Dec 2026; values not extracted",
     },
@@ -102,7 +118,9 @@ REGISTRY: list[dict[str, Any]] = [
         "license": "official statistics; redistribution terms not captured this run",
         "commercial_use": "unknown-unverified",
         "download": "not-ingested",
-        "reason": "Metadata catalog page; no verified bulk extract. Do not invent current EGP rates.",
+        "reason": (
+            "Metadata catalog page; no verified bulk extract. Do not invent current EGP rates."
+        ),
         "tasks": ["local_price_reference"],
     },
 ]

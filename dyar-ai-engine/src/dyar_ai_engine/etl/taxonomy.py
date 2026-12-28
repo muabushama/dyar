@@ -151,15 +151,19 @@ def set_extra_synonyms(pairs: list[tuple[str, str]]) -> None:
 
 
 def load_extra_synonyms(path) -> int:
-    from pathlib import Path
     import json
+    from pathlib import Path
 
     file = Path(path)
     if not file.is_file():
         set_extra_synonyms([])
         return 0
     payload = json.loads(file.read_text(encoding="utf-8"))
-    pairs = [(row["phrase"], row["family"]) for row in payload if row.get("phrase") and row.get("family")]
+    pairs = [
+        (row["phrase"], row["family"])
+        for row in payload
+        if row.get("phrase") and row.get("family")
+    ]
     set_extra_synonyms(pairs)
     return len(pairs)
 

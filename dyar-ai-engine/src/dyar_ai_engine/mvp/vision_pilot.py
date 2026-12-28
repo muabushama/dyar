@@ -102,7 +102,10 @@ def run_vision_pilot(
         ),
         "observations": observations,
     }
-    directory = artifact_root / "mvp" / "phase7a1"
+    from dyar_ai_engine.mvp.vision_gemini import prepare_pilot
+
+    payload["gemini_pilot"] = prepare_pilot(image_count=image_count, artifact_root=artifact_root)
+    directory = artifact_root / "mvp" / "phase7c"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "vision-pilot.json"
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

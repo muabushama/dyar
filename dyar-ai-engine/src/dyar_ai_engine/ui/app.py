@@ -139,7 +139,9 @@ def _download(artifact: Path) -> None:
     if run is not None:
         st.subheader("تشغيل الجلسة الحالية")
         _download_run(run.files, run.directory)
-    v3 = artifact / "mvp" / "phase7a1"
+    v3 = artifact / "mvp" / "phase7c"
+    if not v3.is_dir():
+        v3 = artifact / "mvp" / "phase7a1"
     if v3.is_dir():
         st.subheader("تشغيل الإصدار 3")
         files_v3 = {
