@@ -172,6 +172,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Train on the SYNTHETIC nine-project corpus (not real DYAR jobs)",
     )
+
+    predict = sub.add_parser(
+        "predict",
+        help="MVP estimation from inference documents (no certificate input)",
+    )
+    predict.add_argument("--drawing", type=Path, default=None)
+    predict.add_argument("--design", type=Path, default=None)
+    predict.add_argument("--info", type=Path, default=None)
+    predict.add_argument("--price-book", type=Path, default=None)
+    predict.add_argument("--out", type=Path, default=None)
+
+    sub.add_parser(
+        "mvp-experiment",
+        help="Leave-one-development-project prediction; holdout stays sealed",
+    )
     return parser
 
 
@@ -538,6 +553,77 @@ def cmd_pricing(*, synthetic: bool) -> int:
     return 0 if run.exact >= 1 and run.unknown >= 1 else 1
 
 
+def cmd_predict(
+    *,
+    drawing: Path | None,
+    design: Path | None,
+    info: Path | None,
+    price_book: Path | None,
+    out: Path | None,
+) -> int:
+    from dyar_ai_engine.audit.split import load_holdout_lock
+    from dyar_ai_engine.mvp.predict import run_predict
+
+    settings = load_settings()
+    artifact_root = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    if out is not None:
+        artifact_root = out
+    lock = load_holdout_lock(artifact_root)
+    holdout_id = str(lock["anon_id"]) if lock else None
+    run = run_predict(
+        artifact_root=artifact_root,
+        drawing=drawing,
+        design=design,
+        info=info,
+        price_book=price_book,
+        holdout_anon_id=holdout_id,
+    )
+    payload = {
+        "run_id": run.result.run_id,
+        "training": False,
+        "synthetic": False,
+        "line_count": len(run.result.lines),
+        "project_total_complete": run.result.project_total_complete,
+        "baselines_used": run.result.baselines_used,
+        "models_trained": run.result.models_trained,
+        "files": run.files,
+        "directory": str(run.directory),
+        "holdout_excluded": True,
+        "banner": run.result.banner,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if run.result.lines else 1
+
+
+def cmd_mvp_experiment() -> int:
+    from dyar_ai_engine.mvp.experiment import run_experiment
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    run, metrics, comparison = run_experiment(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+    )
+    payload = {
+        "training": False,
+        "synthetic": False,
+        "run_id": run.result.run_id,
+        "target_anon_id": run.result.target_anon_id,
+        "metrics": metrics.__dict__,
+        "files": run.files,
+        "comparison": str(comparison),
+        "directory": str(run.directory),
+        "models_trained": run.result.models_trained,
+        "baselines_used": run.result.baselines_used,
+        "layout_knowledge_leak": True,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def cmd_train(*, synthetic: bool) -> int:
     from dyar_ai_engine.train.engine import run_synthetic_training, sanitized_payload, write_counts
 
@@ -626,5 +712,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_pricing(synthetic=args.synthetic)
     if args.command == "train":
         return cmd_train(synthetic=args.synthetic)
+    if args.command == "predict":
+        return cmd_predict(
+            drawing=args.drawing,
+            design=args.design,
+            info=args.info,
+            price_book=args.price_book,
+            out=args.out,
+        )
+    if args.command == "mvp-experiment":
+        return cmd_mvp_experiment()
     parser.error(f"unknown command {args.command}")
     return 2

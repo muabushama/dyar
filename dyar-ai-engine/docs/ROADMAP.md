@@ -13,10 +13,11 @@ Authorized branch for this work: `feature/dyar-ai-engine`. Integration with the 
 | **4** | Interior design vision analysis (local CPU, no remote APIs) | Complete (synthetic goldens; real renders not synced) |
 | **5** | Engineering quantity surveying (versioned deterministic rules) | Complete (synthetic goldens; measurement policy unsigned) |
 | **6** | Independent pricing engine (private SQLite price book, Decimal attach) | Complete (synthetic book; confidential prices not in git) |
-| **7** | CPU model training on approved labelled sets; evaluation gates | **Current** (synthetic LOPO; models not in git; real jobs unsynced) |
-| **8** | Streamlit review UI for drafts | Not started |
+| **6.6** | End-to-end estimation MVP (predict CLI, Excel, Streamlit, real experiment) | **Current** (partially working; historical baselines; holdout sealed) |
+| **7** | CPU model training on approved labelled sets; evaluation gates | Synthetic LOPO only; real `train` still blocked |
+| **8** | Streamlit review UI for drafts | **MVP four screens exist**; not a data-prep platform |
 | **9** | FastAPI contract for ERP (still no production deploy from this branch) | Not started |
-| **10** | 3D hooks against open formats only | Not started |
+| **10** | 3D generation / 2D-to-3D / 3ds Max / Blender | **Deferred** until the owner requests it. Reading existing 3D *images* remains in 6.6 |
 
 ## Explicit non-goals until the owner says otherwise
 

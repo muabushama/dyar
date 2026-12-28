@@ -1,5 +1,7 @@
 # 3D engine architecture (hooks only)
 
+**Deferred:** 2D-to-3D conversion, 3ds Max, Blender, furniture generation, photorealistic rendering, and native MAX files are postponed until the owner requests them. Existing 3D *render images* may still be read for estimation.
+
 Phase 0A does **not** install 3ds Max, V-Ray, Autodesk viewers, Blender, or any commercial 3D runtime. ERP docs list 3ds Max integration depth as an open decision; this package does not resolve it.
 
 ## Goal

@@ -29,6 +29,7 @@ from dyar_ai_engine.etl.headers import (
 )
 from dyar_ai_engine.etl.ids import stable_id
 from dyar_ai_engine.etl.layout import SheetLayout, classify_row, detect_layout
+from dyar_ai_engine.etl.safe_calc import SheetCalc
 from dyar_ai_engine.etl.tables import CanonicalBundle
 from dyar_ai_engine.etl.taxonomy import (
     catalog_key,
@@ -176,9 +177,31 @@ def extract_workbooks(
             workbook = guard.open_workbook(
                 item.path, lambda path: load_workbook(path, data_only=False)
             )
+            cached = None
+            try:
+                cached = guard.open_workbook(
+                    item.path,
+                    lambda path: load_workbook(path, data_only=True, read_only=True),
+                )
+            except Exception:
+                cached = None
             try:
                 for sheet in workbook.worksheets:
-                    args = (bundle, record, item, doc_id, sheet, split, rooms_index, catalog)
+                    cache_sheet = None
+                    if cached is not None and sheet.title in cached.sheetnames:
+                        cache_sheet = cached[sheet.title]
+                    calc = SheetCalc(sheet, cache_sheet)
+                    args = (
+                        bundle,
+                        record,
+                        item,
+                        doc_id,
+                        sheet,
+                        split,
+                        rooms_index,
+                        catalog,
+                        calc,
+                    )
                     if item.role is FileRole.SCHEDULE:
                         _extract_schedule(*args)
                     elif item.role is FileRole.BOQ:
@@ -187,6 +210,8 @@ def extract_workbooks(
                         _extract_certificate(*args)
             finally:
                 workbook.close()
+                if cached is not None:
+                    cached.close()
     _collapse_certificate_observations(bundle)
     bundle.boq_catalog.extend(sorted(catalog.values(), key=lambda row: row.catalog_key))
 
@@ -249,7 +274,9 @@ def _extract_boq(
     split: SplitLabel,
     rooms_index: dict[tuple[str, str], str],
     catalog: dict[str, BoqCatalogRow],
+    calc: SheetCalc | None = None,
 ) -> None:
+    calc = calc or SheetCalc(sheet)
     layout = detect_layout(sheet)
     desc_c = layout.description_col()
     if desc_c is None:
@@ -272,7 +299,7 @@ def _extract_boq(
         if desc_c is None:
             return
     for row in range(layout.header_idx + 1, sheet.max_row + 1):
-        parsed = _parse_item_row(sheet, layout, row)
+        parsed = _parse_item_row(sheet, layout, row, calc)
         if parsed is None:
             continue
         text, unit_original, unit, kind = parsed
@@ -293,7 +320,7 @@ def _extract_boq(
         room_name = str(sheet.cell(row, room_c).value or "") if room_c else ""
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         qty_c = layout.contracted_col() or layout.col("qty")
-        qty = _cell_observed(sheet, qty_c, row)
+        qty = calc.observed(qty_c, row)
         source = _source(item, doc_id, sheet, cell_a1(qty_c or desc_c, row))
         bundle.contracted_quantities.append(
             ContractedQuantityRow(
@@ -333,7 +360,9 @@ def _extract_certificate(
     split: SplitLabel,
     rooms_index: dict[tuple[str, str], str],
     catalog: dict[str, BoqCatalogRow],
+    calc: SheetCalc | None = None,
 ) -> None:
+    calc = calc or SheetCalc(sheet)
     layout = detect_layout(sheet)
     desc_c = layout.description_col()
     if desc_c is None:
@@ -343,7 +372,7 @@ def _extract_certificate(
     calculated_ok = True
     item_count = 0
     for row in range(layout.header_idx + 1, sheet.max_row + 1):
-        parsed = _parse_item_row(sheet, layout, row)
+        parsed = _parse_item_row(sheet, layout, row, calc)
         if parsed is None:
             continue
         text, unit_original, unit, kind = parsed
@@ -366,7 +395,7 @@ def _extract_certificate(
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         contract_c = layout.contracted_col()
         executed_c = layout.executed_col()
-        qty = _cell_observed(sheet, executed_c, row)
+        qty = calc.observed( executed_c, row)
         source = _source(item, doc_id, sheet, cell_a1(executed_c or desc_c, row))
         if contract_c:
             bundle.contracted_quantities.append(
@@ -377,7 +406,7 @@ def _extract_certificate(
                     anon_id=record.anon_id,
                     catalog_key=key,
                     room_id=room_id,
-                    quantity=_cell_observed(sheet, contract_c, row),
+                    quantity=calc.observed( contract_c, row),
                     allocation=allocation,
                     split=split,
                     source=_source(item, doc_id, sheet, cell_a1(contract_c, row)),
@@ -399,7 +428,7 @@ def _extract_certificate(
                 )
             )
         rate_c = layout.rate_col()
-        amount = _cell_observed(sheet, rate_c, row)
+        amount = calc.observed( rate_c, row)
         date_c = layout.col("date")
         date_raw = sheet.cell(row, date_c).value if date_c else None
         date_text = None if date_raw is None else str(date_raw).strip() or None
@@ -420,7 +449,7 @@ def _extract_certificate(
         material_c = layout.col("material_cost")
         labor_c = layout.col("labor_cost")
         if material_c:
-            material = _cell_observed(sheet, material_c, row)
+            material = calc.observed( material_c, row)
             if material.presence is not Presence.MISSING:
                 bundle.price_history.append(
                     PriceHistoryRow(
@@ -434,7 +463,7 @@ def _extract_certificate(
                     )
                 )
         if labor_c:
-            labor = _cell_observed(sheet, labor_c, row)
+            labor = calc.observed( labor_c, row)
             if labor.presence is not Presence.MISSING:
                 bundle.price_history.append(
                     PriceHistoryRow(
@@ -457,14 +486,14 @@ def _extract_certificate(
                     anon_id=record.anon_id,
                     description_original=text,
                     quantity=qty,
-                    amount=_cell_observed(sheet, var_c, row),
+                    amount=calc.observed( var_c, row),
                     split=split,
                     source=_source(item, doc_id, sheet, cell_a1(var_c, row)),
                 )
             )
         paid_c = layout.col("paid")
         if paid_c:
-            paid = _cell_observed(sheet, paid_c, row)
+            paid = calc.observed( paid_c, row)
             if paid.presence is not Presence.MISSING:
                 bundle.payments.append(
                     PaymentRow(
@@ -512,7 +541,9 @@ def _extract_schedule(
     split: SplitLabel,
     rooms_index: dict[tuple[str, str], str],
     catalog: dict[str, BoqCatalogRow],
+    calc: SheetCalc | None = None,
 ) -> None:
+    calc = calc or SheetCalc(sheet)
     headers = header_map(sheet)
     name_c = find_column(headers, NAME) or find_column(headers, ROOM)
     if name_c is None:
@@ -557,8 +588,8 @@ def _extract_schedule(
                         anon_id=record.anon_id,
                         kind_original=kind_original,
                         kind_normalized=normalize_description(kind_original) or "opening",
-                        width=_cell_observed(sheet, width_c, row),
-                        height=_cell_observed(sheet, height_c, row),
+                        width=calc.observed( width_c, row),
+                        height=calc.observed( height_c, row),
                         unit=normalize_unit(unit_original),
                         split=split,
                         source=source,
@@ -570,9 +601,9 @@ def _extract_schedule(
                 dimension_id=stable_id(room_id, str(row), prefix="dim"),
                 room_id=room_id,
                 anon_id=record.anon_id,
-                length=_cell_observed(sheet, length_c, row),
-                width=_cell_observed(sheet, width_c, row),
-                height=_cell_observed(sheet, height_c, row),
+                length=calc.observed( length_c, row),
+                width=calc.observed( width_c, row),
+                height=calc.observed( height_c, row),
                 unit=normalize_unit(unit_original),
                 unit_original=unit_original,
                 split=split,
@@ -621,8 +652,9 @@ def _extract_schedule(
 
 
 def _parse_item_row(
-    sheet: Any, layout: SheetLayout, row: int
+    sheet: Any, layout: SheetLayout, row: int, calc: SheetCalc | None = None
 ) -> tuple[str, str, str, str] | None:
+    calc = calc or SheetCalc(sheet)
     desc_c = layout.description_col()
     if desc_c is None:
         return None
@@ -636,7 +668,7 @@ def _parse_item_row(
     unit_original = str(sheet.cell(row, unit_c).value or "").strip() if unit_c else ""
     unit = normalize_unit(unit_original)
     qty_c = layout.executed_col() or layout.contracted_col() or layout.col("qty")
-    qty = _cell_observed(sheet, qty_c, row)
+    qty = calc.observed( qty_c, row)
     has_quantity = qty.presence in {Presence.PRESENT, Presence.ZERO}
     kind = classify_row(description=text, unit=unit_original, has_quantity=has_quantity)
     if kind == "skip":
