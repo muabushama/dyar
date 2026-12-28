@@ -103,6 +103,15 @@ def load_index(
         desc, family, unit = desc_map.get(key, (key, classify_family(key), "unknown"))
         if family == "other":
             family = classify_family(desc or key)
+        if family == "other":
+            try:
+                from dyar_ai_engine.external.learn import suggest_family
+
+                guessed = suggest_family(desc or key, artifact_root)
+                if guessed:
+                    family = guessed
+            except Exception:
+                pass
         bucket = by_key[key]
         bucket["desc"] = desc
         bucket["family"] = family

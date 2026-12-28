@@ -44,6 +44,9 @@ def run_predict(
 ) -> PredictRun:
     if drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
+    from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
+
+    load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
     ctx = extract_inference(info=info, drawing=drawing, design=design)
     index = load_index(
         artifact_root,
