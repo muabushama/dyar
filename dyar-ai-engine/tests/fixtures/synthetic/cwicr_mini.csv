@@ -1,0 +1,5 @@
+resource_code,name,type,category,unit,price_avg,currency
+AR1,دهان بلاستيك للجدران الداخلية,Material,أعمال التشطيب,م2,10,AED
+AR2,بلاط سيراميك للأرضيات,Material,الأرضيات,م2,20,AED
+AR3,ألواح جبسية لأسقف معلقة,Material,الأسقف,م2,15,AED
+AR4,حفار تربة كبير,Equipment,أعمال الحفر,قطعة,999,AED

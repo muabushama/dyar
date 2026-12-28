@@ -82,7 +82,17 @@ _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("مباني", "masonry"),
     ("تكسير", "masonry"),
     ("انترلوك", "paving"),
+    ("اسقف معلقه", "gypsum_ceiling"),
+    ("أسقف معلقة", "gypsum_ceiling"),
+    ("سقف معلق", "gypsum_ceiling"),
+    ("الواح جداريه", "cladding"),
+    ("ألواح جدارية", "cladding"),
+    ("واجهات معلقه", "cladding"),
+    ("واجهات معلقة", "cladding"),
+    ("بلاط", "ceramic_tile"),
 )
+
+_EXTRA_SYNONYMS: list[tuple[str, str]] = []
 
 _SPEC_RE = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.IGNORECASE)
 
@@ -105,6 +115,10 @@ _UNIT_MAP: dict[str, str] = {
     "no": "pcs",
     "عدد": "pcs",
     "قطعة": "pcs",
+    "م": "lm",
+    "طن": "ton",
+    "كغ": "kg",
+    "كيلو": "kg",
 }
 
 
@@ -130,9 +144,29 @@ def extract_spec(description: str) -> str:
     return f"{match.group(1)}x{match.group(2)}"
 
 
+def set_extra_synonyms(pairs: list[tuple[str, str]]) -> None:
+    """Runtime synonyms from licensed external catalogs. Empty until ingest."""
+    global _EXTRA_SYNONYMS
+    _EXTRA_SYNONYMS = [(str(phrase), str(family)) for phrase, family in pairs]
+
+
+def load_extra_synonyms(path) -> int:
+    from pathlib import Path
+    import json
+
+    file = Path(path)
+    if not file.is_file():
+        set_extra_synonyms([])
+        return 0
+    payload = json.loads(file.read_text(encoding="utf-8"))
+    pairs = [(row["phrase"], row["family"]) for row in payload if row.get("phrase") and row.get("family")]
+    set_extra_synonyms(pairs)
+    return len(pairs)
+
+
 def classify_family(description: str) -> str:
     hay = normalize_description(description)
-    for phrase, family in _FAMILY_SYNONYMS:
+    for phrase, family in (*_FAMILY_SYNONYMS, *_EXTRA_SYNONYMS):
         if normalize_description(phrase) in hay:
             return family
     return "other"

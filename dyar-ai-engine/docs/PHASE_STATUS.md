@@ -2,30 +2,27 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **7A.1** hybrid V3 accuracy recovery |
-| Status | **MEASURED** — V3 not preferred; default `v1sel_v2qty` |
-| Branch | `cursor/phase-7a-project-aware-4caf` (PR #13) |
+| Phase | **7B** external catalogs on **7A.1** hybrid stack |
+| Status | **CWICR ingested; no F1 gain; V3 not default** |
+| Stack | PR #13 then PR #14 |
 | Real prediction generated | **Yes** (V3 workbooks private) |
-| Excel outputs | **Yes** (`*_V3.xlsx` under artifact root `mvp/phase7a1/`) |
-| Models trained | **k-NN / optional ridge only**; CatBoost ineligible (n=8) |
+| Excel outputs | **Yes** (`*_V3.xlsx` under `mvp/phase7a1/`) |
+| Independent external projects | **0** |
+| Canonical external items | **13854** (1726 finishing materials) |
+| Models trained | k-NN / optional ridge; CWICR TF-IDF+Ridge (1 DYAR reclass) |
 | Holdout unlocked | **No** |
-| Synthetic fallback | **No** |
 | Remote vision | **Disabled**; local pilot 18 images / 8 pages |
 | Independent cert totals | **3/23** after re-ETL |
 | 3D generation | **Deferred** (historical design-service BOQ lines kept) |
-| Phase 7 LOPO train | **Not started** (`train` still synthetic-only) |
 | ERP / main | **Unchanged** |
 
 ## Checklist
 
-- [x] Preserve V1 and V2 as reproducible baselines
-- [x] V3 hybrid selection; do not drop historical design-service lines
+- [x] Preserve V1 and V2; V3 hybrid; default `v1sel_v2qty`
 - [x] LOPO A–D on eight development projects
-- [x] Required vs optional coverage reported separately
-- [x] V2 quantity methods retained; WAPE by unit reported
-- [x] Financial ETL re-run; 3/23 independent totals (not formula-support)
-- [x] Local vision pilot; Gemini/OpenAI adapters still disabled
-- [x] V3 Excel in private artifacts
-- [ ] Item F1 above historical-median baseline (V3 did not; B matches V1 F1)
-- [ ] Owner-approved price book / paid vision
+- [x] License registry and exclusions (CubiCasa NC, Zenodo 403)
+- [x] CWICR catalogs mapped to canonical schema (no EGP conversion)
+- [x] Measured against DYAR LOPO (no F1 change from CWICR)
+- [ ] Item F1 above historical-median baseline
+- [ ] Owner-approved paid vision / Egyptian rate table
 - [ ] Responsible CatBoost if ≥20 independent projects

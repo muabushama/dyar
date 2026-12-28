@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -196,6 +197,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "mvp-evaluate",
         help="Phase 7A.1 LOPO strategies A–D; holdout stays sealed",
+    )
+    ext = sub.add_parser(
+        "external-ingest",
+        help="Normalize licensed external catalogs (no DYAR replacement)",
+    )
+    ext.add_argument("--external-root", type=Path, default=None)
+    sub.add_parser(
+        "external-evaluate",
+        help="Measure external taxonomy on DYAR development LOPO; holdout sealed",
     )
     return parser
 
@@ -607,6 +617,37 @@ def cmd_predict(
     return 0 if run.result.lines else 1
 
 
+def cmd_external_ingest(*, external_root: Path | None) -> int:
+    from dyar_ai_engine.external.ingest import ingest_external
+    from dyar_ai_engine.external.learn import apply_external_taxonomy
+
+    settings = load_settings()
+    artifact = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    root = external_root or Path(os.environ.get("DYAR_EXTERNAL_ROOT", "external-data"))
+    payload = ingest_external(external_root=root, artifact_root=artifact)
+    payload["learned"] = apply_external_taxonomy(artifact)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_external_evaluate() -> int:
+    from dyar_ai_engine.external.evaluate import run_external_experiment
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    root = Path(os.environ.get("DYAR_EXTERNAL_ROOT", "external-data"))
+    payload = run_external_experiment(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+        external_root=root,
+    )
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def cmd_mvp_evaluate() -> int:
     from dyar_ai_engine.mvp.evaluate import run_lopo
     from dyar_ai_engine.mvp.sensitivity import run_sensitivity
@@ -774,5 +815,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_mvp_experiment()
     if args.command == "mvp-evaluate":
         return cmd_mvp_evaluate()
+    if args.command == "external-ingest":
+        return cmd_external_ingest(external_root=args.external_root)
+    if args.command == "external-evaluate":
+        return cmd_external_evaluate()
     parser.error(f"unknown command {args.command}")
     return 2
