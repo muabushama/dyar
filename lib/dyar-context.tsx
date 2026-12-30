@@ -29,6 +29,7 @@ import {
   Lead,
   ModuleId,
   NewProjectInput,
+  NewStaffInput,
   RoleId,
 } from './dyar-types';
 
@@ -65,6 +66,7 @@ interface DyarContextValue {
   toggleIRSignedScan: (irId: string) => void;
   toggleAttendance: (staffId: string) => void;
   approvePayroll: (staffId: string) => void;
+  createStaff: (input: NewStaffInput) => void;
   assignTask: (empId: string, title: string, projectId: string) => void;
   completeTask: (taskId: string) => void;
   submitFieldIR: (workItem: string, drawingRef: string, projectId: string) => void;
@@ -567,6 +569,16 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     [lang, runMutation]
   );
 
+  const createStaff = useCallback(
+    (input: NewStaffInput) => {
+      void runMutation(
+        dyarFetch('/api/staff', { method: 'POST', body: JSON.stringify(input) }),
+        lang === 'ar' ? 'تم إضافة المهندس / الموظف بنجاح' : 'Engineer / staff member added'
+      );
+    },
+    [lang, runMutation]
+  );
+
   const approvePayroll = useCallback(
     (staffId: string) => {
       void runMutation(
@@ -776,6 +788,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         decideIR,
         toggleIRSignedScan,
         toggleAttendance,
+        createStaff,
         approvePayroll,
         assignTask,
         completeTask,

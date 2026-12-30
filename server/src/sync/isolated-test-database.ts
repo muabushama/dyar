@@ -24,10 +24,13 @@ export {
   ISOLATED_TEST_DATABASE_NAME,
   ISOLATED_TEST_FLAG,
   ISOLATED_TEST_URL_ENV,
+  LOCAL_DEV_DATABASE_NAME,
+  LOCAL_LOOPBACK_DATABASE_NAMES,
   assertIsolatedLiveIdentity,
   assertIsolatedMigrateUrl,
   assertIsolatedTestDatabaseAuthorized,
   assertIsolatedTestDatabaseUrl,
+  assertLocalLoopbackRuntimeUrl,
   isLoopbackHost,
   isolatedRuntimeEnabled,
 } from './isolated-identity.js';

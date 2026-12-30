@@ -147,6 +147,7 @@ export const PERMISSION_CATALOG: PermissionDef[] = [
   { code: 'backups.export', module: 'backups', action: 'export', arName: 'تصدير النسخ الاحتياطية', enName: 'Export backups', sensitive: false },
   { code: 'backups.restore', module: 'backups', action: 'restore', arName: 'استعادة النسخ الاحتياطية', enName: 'Restore backups', sensitive: false },
   { code: 'hr.read', module: 'hr', action: 'read', arName: 'عرض الموارد البشرية', enName: 'View HR', sensitive: false },
+  { code: 'hr.create', module: 'hr', action: 'create', arName: 'إضافة موظف', enName: 'Create staff', sensitive: false },
   { code: 'hr.attendance', module: 'hr', action: 'update', arName: 'تسجيل الحضور', enName: 'Record attendance', sensitive: false },
   { code: 'hr.payroll.approve', module: 'hr', action: 'approve', arName: 'اعتماد الرواتب', enName: 'Approve payroll', sensitive: true },
   { code: 'overview.read', module: 'overview', action: 'read', arName: 'عرض النظرة العامة', enName: 'View overview', sensitive: false },

@@ -1,5 +1,5 @@
 /**
- * Apply migrations 000–012 only to dyar_isolated_test on loopback.
+ * Apply additive migrations to a loopback database named dyar_isolated_test or dyar_hr_dev.
  * Never uses production DATABASE_MIGRATION_URL.
  */
 import { closeDatabase, query } from '../src/db.ts';
@@ -28,7 +28,9 @@ async function ensureIsolatedStubRoles(): Promise<void> {
 
 async function main() {
   if (process.env[ISOLATED_TEST_FLAG] !== '1') {
-    throw new Error(`Set ${ISOLATED_TEST_FLAG}=1 and ${ISOLATED_MIGRATE_URL_ENV} to a loopback dyar_isolated_test URL.`);
+    throw new Error(
+      `Set ${ISOLATED_TEST_FLAG}=1 and ${ISOLATED_MIGRATE_URL_ENV} to a loopback dyar_isolated_test or dyar_hr_dev URL.`
+    );
   }
   attachIsolatedMigrateDatabase();
   await ensureIsolatedStubRoles();

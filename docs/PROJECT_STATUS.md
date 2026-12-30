@@ -15,7 +15,9 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 ## Current
 
-**Phase 5 — Quotations & Contracts** on `feature/quotations-contracts` (Draft PR #12). Owner UI reconstruction 2026-12-25: Stitch HTML converted into quotes React screens (overview, lists, request/quote/contract/addendum details, pricing sheet). Paired screenshots: `docs/quotations-contracts/review/`. Payment stages remain **unverified** until accounting allocations exist.
+**HR independent development** on `feature/hr` (from `origin/main` after PR #12). Local loopback Postgres only (`dyar_hr_dev` + `dyar_isolated_test`). Existing HR inspection: `docs/hr/EXISTING_HR.md`. Local cluster: `docs/hr/LOCAL_POSTGRES.md`. Do not implement the previous HR product until that reference is provided. Do not migrate or deploy production.
+
+**Phase 5 — Quotations & Contracts** is on `main` (merged PR #12). Payment stages remain **unverified** until accounting allocations exist.
 
 Presentation must match Stitch project `9430699551433759440`. Comparison notes: `docs/quotations-contracts/review/COMPARISON.md`.
 

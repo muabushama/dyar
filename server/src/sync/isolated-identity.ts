@@ -9,9 +9,17 @@ import {
 } from '../project.js';
 
 export const ISOLATED_TEST_DATABASE_NAME = 'dyar_isolated_test';
+export const LOCAL_DEV_DATABASE_NAME = 'dyar_hr_dev';
+export const LOCAL_LOOPBACK_DATABASE_NAMES = [ISOLATED_TEST_DATABASE_NAME, LOCAL_DEV_DATABASE_NAME] as const;
 export const ISOLATED_TEST_FLAG = 'DYAR_ISOLATED_TEST_DATABASE';
 export const ISOLATED_TEST_URL_ENV = 'DYAR_ISOLATED_TEST_DATABASE_URL';
 export const ISOLATED_MIGRATE_URL_ENV = 'DYAR_ISOLATED_MIGRATE_URL';
+
+export type LocalLoopbackDatabaseName = (typeof LOCAL_LOOPBACK_DATABASE_NAMES)[number];
+
+function isLocalLoopbackDatabase(name: string): name is LocalLoopbackDatabaseName {
+  return (LOCAL_LOOPBACK_DATABASE_NAMES as readonly string[]).includes(name);
+}
 
 function isIpv4Loopback(value: string): boolean {
   const parts = value.split('.');
@@ -94,26 +102,53 @@ export function assertIsolatedTestDatabaseUrl(raw: string): {
   };
 }
 
-/** Migrator may be local postgres; never production, never remote. */
-export function assertIsolatedMigrateUrl(raw: string): ReturnType<typeof assertIsolatedTestDatabaseUrl> {
+function assertLoopbackNonProductionUrl(raw: string, label: string) {
   try {
     new URL(raw);
   } catch {
-    throw new Error('Isolated migrate URL is not a valid connection string.');
+    throw new Error(`${label} URL is not a valid connection string.`);
   }
   const meta = describeDatabaseUrl(raw);
   if (meta.isIcheck || meta.isRetired || meta.isAuthorized || meta.projectRef === AUTHORIZED_PROJECT_REF) {
-    throw new Error('Refusing isolated migrate: production or retired identity is not allowed.');
+    throw new Error(`Refusing ${label}: production or retired identity is not allowed.`);
   }
   if (looksLikeSupabaseHost(meta.host) || !isLoopbackHost(meta.host)) {
-    throw new Error('Refusing isolated migrate: host must be loopback and not Supabase.');
-  }
-  if (meta.database !== ISOLATED_TEST_DATABASE_NAME) {
-    throw new Error(`Refusing isolated migrate: database name must be ${ISOLATED_TEST_DATABASE_NAME}.`);
+    throw new Error(`Refusing ${label}: host must be loopback and not Supabase.`);
   }
   const user = meta.user.toLowerCase();
   if (user.includes(AUTHORIZED_PROJECT_REF) || user.includes(RETIRED_PROJECT_REF) || user.includes('icheck')) {
-    throw new Error('Refusing isolated migrate: user identity is not isolated.');
+    throw new Error(`Refusing ${label}: user identity is not isolated.`);
+  }
+  return meta;
+}
+
+/** Runtime loopback: dyar_hr_dev (HR local) or dyar_isolated_test. Never production. */
+export function assertLocalLoopbackRuntimeUrl(raw: string): ReturnType<typeof assertIsolatedTestDatabaseUrl> {
+  const meta = assertLoopbackNonProductionUrl(raw, 'local loopback runtime');
+  if (!isLocalLoopbackDatabase(meta.database)) {
+    throw new Error(
+      `Refusing local loopback runtime: database name must be ${LOCAL_LOOPBACK_DATABASE_NAMES.join(' or ')}.`
+    );
+  }
+  const user = meta.user.toLowerCase();
+  if (!user.startsWith('dyar_runtime')) {
+    throw new Error('Refusing local loopback runtime: user must be dyar_runtime.');
+  }
+  return {
+    host: meta.host,
+    port: meta.port,
+    database: meta.database,
+    user: meta.user,
+  };
+}
+
+/** Migrator may be local postgres against dyar_hr_dev or dyar_isolated_test; never production, never remote. */
+export function assertIsolatedMigrateUrl(raw: string): ReturnType<typeof assertIsolatedTestDatabaseUrl> {
+  const meta = assertLoopbackNonProductionUrl(raw, 'isolated migrate');
+  if (!isLocalLoopbackDatabase(meta.database)) {
+    throw new Error(
+      `Refusing isolated migrate: database name must be ${LOCAL_LOOPBACK_DATABASE_NAMES.join(' or ')}.`
+    );
   }
   return {
     host: meta.host,

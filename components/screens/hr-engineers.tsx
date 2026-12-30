@@ -1,13 +1,28 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ClipboardPlus, Search } from 'lucide-react';
-import { Button, ComboboxField, TextField } from '@/components/ui';
+import { ClipboardPlus, Search, UserPlus } from 'lucide-react';
+import { Button, ComboboxField, CurrencyField, Dialog, SelectField, TextField } from '@/components/ui';
 import { useDyar } from '@/lib/dyar-context';
 import { moneyAdd, staffNet } from '@/lib/money';
 import { DeptId } from '@/lib/dyar-types';
 import { DyarIcon } from '../dyar-icon';
 import { unavailableLabel } from './gated';
+
+const EMPTY_STAFF_FORM = {
+  arName: '',
+  enName: '',
+  arTitle: '',
+  enTitle: '',
+  dept: 'site' as DeptId,
+  projectId: '',
+  status: 'active' as 'active' | 'onLeave',
+  basic: '',
+  siteAllow: '',
+  incentive: '',
+  bonus: '',
+  deduct: '',
+};
 
 type HrTab = 'directory' | 'attendance' | 'payroll' | 'tasks' | 'kpis';
 
@@ -26,14 +41,20 @@ export function HrEngineersScreen({
     fmtDate,
     toggleAttendance,
     approvePayroll,
+    createStaff,
     assignTask,
     completeTask,
+    hasPermission,
   } = useDyar();
 
   const [activeTab, setActiveTab] = useState<HrTab>('directory');
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState<'all' | DeptId>('all');
   const [taskModalOpen, setTaskModalOpen] = useState(initialTaskModal);
+  const [staffModalOpen, setStaffModalOpen] = useState(false);
+  const [staffForm, setStaffForm] = useState(EMPTY_STAFF_FORM);
+  const canCreateStaff = hasPermission('hr.create');
+  const canEditPayroll = hasPermission('hr.payroll.approve');
 
   const [modalEmpId, setModalEmpId] = useState(state.staff[0]?.id || '');
   const [modalTaskTitle, setModalTaskTitle] = useState('');
@@ -147,6 +168,38 @@ export function HrEngineersScreen({
     onClearModalFlag?.();
   };
 
+  const staffFormReady =
+    staffForm.arName.trim() &&
+    staffForm.enName.trim() &&
+    staffForm.arTitle.trim() &&
+    staffForm.enTitle.trim() &&
+    staffForm.projectId;
+
+  const handleSaveStaff = () => {
+    if (!staffFormReady) return;
+    createStaff({
+      arName: staffForm.arName.trim(),
+      enName: staffForm.enName.trim(),
+      arTitle: staffForm.arTitle.trim(),
+      enTitle: staffForm.enTitle.trim(),
+      dept: staffForm.dept,
+      projectId: staffForm.projectId,
+      status: staffForm.status,
+      ...(canEditPayroll
+        ? {
+            basic: staffForm.basic,
+            siteAllow: staffForm.siteAllow,
+            incentive: staffForm.incentive,
+            bonus: staffForm.bonus,
+            deduct: staffForm.deduct,
+          }
+        : {}),
+    });
+    setStaffForm({ ...EMPTY_STAFF_FORM, projectId: state.projects[0]?.id || '' });
+    setStaffModalOpen(false);
+    setActiveTab('directory');
+  };
+
   return (
     <div className="flex flex-col gap-6">
       {/* Page Header */}
@@ -193,6 +246,20 @@ export function HrEngineersScreen({
               </option>
             ))}
           </select>
+
+          {canCreateStaff ? (
+            <button
+              type="button"
+              onClick={() => {
+                setStaffForm({ ...EMPTY_STAFF_FORM, projectId: state.projects[0]?.id || '' });
+                setStaffModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-outline-variant bg-surface text-primary font-label text-label-md hover:bg-surface-container whitespace-nowrap"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>{lang === 'ar' ? 'إضافة مهندس / موظف' : 'Add engineer / staff'}</span>
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -283,12 +350,34 @@ export function HrEngineersScreen({
                       {lang === 'ar' ? s.arProj : s.enProj}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
-                        {lang === 'ar' ? 'نشط' : 'Active'}
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                          s.status === 'onLeave'
+                            ? 'bg-warning-container text-on-warning-container'
+                            : 'bg-success-container text-on-success-container'
+                        }`}
+                      >
+                        {s.status === 'onLeave'
+                          ? lang === 'ar'
+                            ? 'إجازة'
+                            : 'On leave'
+                          : lang === 'ar'
+                            ? 'نشط'
+                            : 'Active'}
                       </span>
                     </td>
                   </tr>
                 ))}
+              {activeTab === 'directory' && filteredStaff.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant"
+                  >
+                    {lang === 'ar' ? 'لا يوجد موظفون مطابقون.' : 'No matching staff.'}
+                  </td>
+                </tr>
+              )}
 
               {activeTab === 'attendance' &&
                 filteredStaff.map((s) => (
@@ -476,6 +565,126 @@ export function HrEngineersScreen({
           </table>
         </div>
       </section>
+
+      <Dialog
+        open={staffModalOpen}
+        onClose={() => setStaffModalOpen(false)}
+        title={lang === 'ar' ? 'إضافة مهندس أو موظف جديد' : 'Add new engineer or staff'}
+        closeLabel={lang === 'ar' ? 'إغلاق' : 'Close'}
+        wide
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setStaffModalOpen(false)}>
+              {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button variant="accent" onClick={handleSaveStaff} disabled={!staffFormReady}>
+              {lang === 'ar' ? 'حفظ الموظف' : 'Save staff'}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+          <TextField
+            label={lang === 'ar' ? 'الاسم بالعربية' : 'Arabic name'}
+            required
+            value={staffForm.arName}
+            onChange={(e) => setStaffForm((prev) => ({ ...prev, arName: e.target.value }))}
+          />
+          <TextField
+            label={lang === 'ar' ? 'الاسم بالإنجليزية' : 'English name'}
+            required
+            dir="ltr"
+            value={staffForm.enName}
+            onChange={(e) => setStaffForm((prev) => ({ ...prev, enName: e.target.value }))}
+          />
+          <TextField
+            label={lang === 'ar' ? 'المسمى الوظيفي بالعربية' : 'Arabic job title'}
+            required
+            value={staffForm.arTitle}
+            onChange={(e) => setStaffForm((prev) => ({ ...prev, arTitle: e.target.value }))}
+          />
+          <TextField
+            label={lang === 'ar' ? 'المسمى الوظيفي بالإنجليزية' : 'English job title'}
+            required
+            dir="ltr"
+            value={staffForm.enTitle}
+            onChange={(e) => setStaffForm((prev) => ({ ...prev, enTitle: e.target.value }))}
+          />
+          <SelectField
+            label={lang === 'ar' ? 'القسم' : 'Department'}
+            required
+            value={staffForm.dept}
+            onChange={(e) => setStaffForm((prev) => ({ ...prev, dept: e.target.value as DeptId }))}
+            options={(['site', 'tech', 'qc', 'sales'] as DeptId[]).map((d) => ({
+              value: d,
+              label: lang === 'ar' ? deptNames[d].ar : deptNames[d].en,
+            }))}
+          />
+          <SelectField
+            label={lang === 'ar' ? 'الحالة' : 'Status'}
+            required
+            value={staffForm.status}
+            onChange={(e) =>
+              setStaffForm((prev) => ({ ...prev, status: e.target.value as 'active' | 'onLeave' }))
+            }
+            options={[
+              { value: 'active', label: lang === 'ar' ? 'نشط' : 'Active' },
+              { value: 'onLeave', label: lang === 'ar' ? 'إجازة' : 'On leave' },
+            ]}
+          />
+          <div className="md:col-span-2">
+            <ComboboxField
+              label={lang === 'ar' ? 'المشروع المسند' : 'Assigned project'}
+              value={staffForm.projectId}
+              onChange={(value) => setStaffForm((prev) => ({ ...prev, projectId: value }))}
+              options={state.projects.map((project) => ({
+                value: project.id,
+                label: `${project.id} — ${lang === 'ar' ? project.arName : project.enName}`,
+              }))}
+              placeholder={
+                state.projects.length
+                  ? lang === 'ar'
+                    ? 'اختر مشروعاً'
+                    : 'Select a project'
+                  : lang === 'ar'
+                    ? 'لا توجد مشاريع متاحة'
+                    : 'No projects available'
+              }
+              searchPlaceholder={lang === 'ar' ? 'بحث عن مشروع' : 'Search projects'}
+              emptyText={lang === 'ar' ? 'لا نتائج' : 'No matches'}
+            />
+          </div>
+          {canEditPayroll ? (
+            <>
+              <CurrencyField
+                label={lang === 'ar' ? 'الراتب الأساسي' : 'Basic salary'}
+                value={staffForm.basic}
+                onChange={(value) => setStaffForm((prev) => ({ ...prev, basic: value }))}
+              />
+              <CurrencyField
+                label={lang === 'ar' ? 'بدل موقع' : 'Site allowance'}
+                value={staffForm.siteAllow}
+                onChange={(value) => setStaffForm((prev) => ({ ...prev, siteAllow: value }))}
+              />
+              <CurrencyField
+                label={lang === 'ar' ? 'حافز / عمولة' : 'Incentive / commission'}
+                value={staffForm.incentive}
+                onChange={(value) => setStaffForm((prev) => ({ ...prev, incentive: value }))}
+              />
+              <CurrencyField
+                label={lang === 'ar' ? 'مكافآت' : 'Bonuses'}
+                value={staffForm.bonus}
+                onChange={(value) => setStaffForm((prev) => ({ ...prev, bonus: value }))}
+              />
+              <CurrencyField
+                label={lang === 'ar' ? 'خصومات' : 'Deductions'}
+                value={staffForm.deduct}
+                onChange={(value) => setStaffForm((prev) => ({ ...prev, deduct: value }))}
+              />
+            </>
+          ) : null}
+        </div>
+      </Dialog>
 
       {/* Assign Task Modal */}
       {taskModalOpen && (
