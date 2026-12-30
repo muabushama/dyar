@@ -9,7 +9,7 @@ import {
 } from '../auth/authorize.js';
 import { crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import { requireUnrestrictedResources } from '../auth/delegation.js';
-import { writeAudit } from '../auth/audit.js';
+import { auditUuid, writeAudit } from '../auth/audit.js';
 import { currentUser } from '../auth/context.js';
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
@@ -588,6 +588,85 @@ export async function approvePayroll(staffCode: string): Promise<DyarErpState> {
   if (!result.rowCount) {
     throw notFound('Staff', staffCode);
   }
+  return getState();
+}
+
+export interface NewStaffInput extends ProjectRefInput {
+  arName: string;
+  enName: string;
+  arTitle: string;
+  enTitle: string;
+  dept: 'site' | 'tech' | 'qc' | 'sales';
+  status?: 'active' | 'onLeave';
+  basic?: string | number;
+  siteAllow?: string | number;
+  incentive?: string | number;
+  bonus?: string | number;
+  deduct?: string | number;
+}
+
+export async function createStaff(input: NewStaffInput): Promise<DyarErpState> {
+  const user = currentUser();
+  assertPermission(user, 'hr.create');
+  const scoped = await resolveScopedProject(user, input);
+  const payrollAllowed = hasPermission(user, 'hr.payroll.approve');
+  const payroll = {
+    basic: optionalMoney(input.basic),
+    siteAllow: optionalMoney(input.siteAllow),
+    incentive: optionalMoney(input.incentive),
+    bonus: optionalMoney(input.bonus),
+    deduct: optionalMoney(input.deduct),
+  };
+  if (!payrollAllowed && Object.values(payroll).some((value) => value !== null)) {
+    throw forbidden('Forbidden');
+  }
+
+  const arName = input.arName.trim();
+  const enName = input.enName.trim();
+  const arTitle = input.arTitle.trim();
+  const enTitle = input.enTitle.trim();
+  if (!arName || !enName || !arTitle || !enTitle) {
+    throw badRequest('Staff name and title are required');
+  }
+  const status = input.status === 'onLeave' ? 'onLeave' : 'active';
+
+  const inserted = await withTransaction(async (client) => {
+    const code = await nextCode(client, 'staff');
+    await client.query(
+      `insert into public.staff (
+         code, ar_name, en_name, ar_title, en_title, dept, ar_proj, en_proj, status,
+         check_in, check_out, hours, att_status, basic, site_allow, incentive, bonus, deduct,
+         pay_status, kpi_att, kpi_qc, kpi_task
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'','',0,'late',$10,$11,$12,$13,$14,'pending',0,0,0)`,
+      [
+        code,
+        arName,
+        enName,
+        arTitle,
+        enTitle,
+        input.dept,
+        scoped.ar_name,
+        scoped.en_name,
+        status,
+        payroll.basic ?? '0',
+        payroll.siteAllow ?? '0',
+        payroll.incentive ?? '0',
+        payroll.bonus ?? '0',
+        payroll.deduct ?? '0',
+      ]
+    );
+    return code;
+  });
+
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'hr.create',
+    module: 'hr',
+    entityType: 'staff',
+    entityId: inserted,
+    projectId: auditUuid(String(scoped.uid || '')),
+    redactedChanges: { code: inserted, dept: input.dept, status },
+  });
   return getState();
 }
 

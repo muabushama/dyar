@@ -138,6 +138,21 @@ export interface InspectionRequest extends Timestamped {
 
 export type DeptId = 'site' | 'tech' | 'qc' | 'sales';
 
+export interface NewStaffInput {
+  arName: string;
+  enName: string;
+  arTitle: string;
+  enTitle: string;
+  dept: DeptId;
+  projectId: string;
+  status?: 'active' | 'onLeave';
+  basic?: string;
+  siteAllow?: string;
+  incentive?: string;
+  bonus?: string;
+  deduct?: string;
+}
+
 export interface StaffMember extends Timestamped {
   id: string;
   arName: string;

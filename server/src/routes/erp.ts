@@ -100,6 +100,20 @@ const taskSchema = withProjectRef({
   title: z.string().min(1),
 });
 
+const staffCreateSchema = withProjectRef({
+  arName: z.string().trim().min(1),
+  enName: z.string().trim().min(1),
+  arTitle: z.string().trim().min(1),
+  enTitle: z.string().trim().min(1),
+  dept: z.enum(['site', 'tech', 'qc', 'sales']),
+  status: z.enum(['active', 'onLeave']).optional(),
+  basic: z.union([z.string(), z.number()]).optional(),
+  siteAllow: z.union([z.string(), z.number()]).optional(),
+  incentive: z.union([z.string(), z.number()]).optional(),
+  bonus: z.union([z.string(), z.number()]).optional(),
+  deduct: z.union([z.string(), z.number()]).optional(),
+});
+
 const fieldIrSchema = withProjectRef({
   workItem: z.string().min(1),
   drawingRef: z.string().min(1),
@@ -326,6 +340,15 @@ router.post(
         enProj: body.enProj,
       })
     );
+  })
+);
+
+router.post(
+  '/staff',
+  requirePermission('hr.create'),
+  asyncRoute(async (req, res) => {
+    const body = parse(staffCreateSchema, req.body);
+    res.status(201).json(await erp.createStaff(body));
   })
 );
 

@@ -1,6 +1,6 @@
 # Existing HR in DYAR (inspection)
 
-Functional HR work has not started. This is the inventory of what already exists so the next implementation reuses identities instead of duplicating them.
+Inventory of the prototype HR surface. Directory create (`POST /api/staff`) reuses `staff`, projects, and RBAC. Login identity remains `users` — do not duplicate it.
 
 ## Canonical identity (reuse)
 
@@ -30,8 +30,9 @@ Functional HR work has not started. This is the inventory of what already exists
 | Code | Sensitive | Use |
 | --- | --- | --- |
 | `hr.read` | no | Load staff in `GET /api/state` |
+| `hr.create` | no | `POST /api/staff` directory create |
 | `hr.attendance` | no | `PATCH /api/staff/:id/attendance` |
-| `hr.payroll.approve` | **yes** | `PATCH /api/staff/:id/payroll` and payroll field visibility |
+| `hr.payroll.approve` | **yes** | `PATCH /api/staff/:id/payroll`, payroll field visibility, and salary inputs on create |
 
 `GET /api/state` redacts `basic` / `siteAllow` / `incentive` / `bonus` / `deduct` to `null` unless `hr.payroll.approve`. Do not substitute zeros.
 
@@ -40,6 +41,7 @@ Reports (`components/screens/reports-screen.tsx`) compute staff net from the sam
 ## APIs
 
 - Lists: staff arrives through the capped `GET /api/state` dump (`erp.state.read` + `hr.read`). There is no paginated `/api/hr/*` module.
+- `POST /api/staff` — create a directory row (generated `STF-` code). Requires `hr.create` and a project in scope. Salary fields require `hr.payroll.approve` or they are rejected; omitted amounts store 0 and are redacted on read.
 - `PATCH /api/staff/:id/attendance` — sets present / 08:00. Requires `hr.attendance` and row project access.
 - `PATCH /api/staff/:id/payroll` — sets `pay_status = paid`. Requires `hr.payroll.approve`.
 - `POST /api/tasks` — assign; `tasks.assign`. Staff lookup by code.

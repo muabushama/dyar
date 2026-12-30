@@ -120,7 +120,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
     'crm.analytics.read', 'crm.lookups.manage', 'projects.read', 'projects.create', 'projects.update',
     'projects.approve', 'technical_office.read', 'technical_office.manage', 'drawings.review',
     'drawings.approve', 'quality_control.inspect', 'quality_control.approve', 'hr.read',
-    'hr.attendance', 'tasks.assign', 'tasks.update', 'tasks.approve', 'reports.read',
+    'hr.create', 'hr.attendance', 'tasks.assign', 'tasks.update', 'tasks.approve', 'reports.read',
     'reports.export', 'users.read', 'notifications.manage', 'approvals.decide', 'field.report',
     'contracts.read', 'contracts.manage', 'contracts.approve',
     'quotations.read', 'quotations.manage', 'quotations.approve', 'quotations.send',
@@ -155,7 +155,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, string[] | 'all'> = {
   pm: [
     'overview.read', 'erp.state.read', 'projects.read', 'projects.update', 'technical_office.read',
     'quality_control.inspect', 'field.report', 'inventory.read', 'procurement.read',
-    'hr.read', 'hr.attendance', 'tasks.assign', 'tasks.update',
+    'hr.read', 'hr.create', 'hr.attendance', 'tasks.assign', 'tasks.update',
   ],
   site_eng: [
     'overview.read', 'erp.state.read', 'projects.read', 'quality_control.inspect',
