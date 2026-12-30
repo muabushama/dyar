@@ -17,7 +17,29 @@ function resolveServerEnvPath(): string {
 }
 
 export const SERVER_ENV_PATH = resolveServerEnvPath();
-dotenv.config({ path: SERVER_ENV_PATH, override: true });
+const localEnvPath = path.join(path.dirname(SERVER_ENV_PATH), '.env.local');
+
+const PRESERVE_FROM_PROCESS = [
+  'NODE_ENV',
+  'DYAR_ISOLATED_TEST_DATABASE',
+  'DYAR_ISOLATED_MIGRATE_URL',
+  'DYAR_ISOLATED_TEST_DATABASE_URL',
+  'DYAR_BOOTSTRAP_ADMIN_PASSWORD',
+] as const;
+
+function loadEnvFiles(): void {
+  const inherited = { ...process.env };
+  dotenv.config({ path: SERVER_ENV_PATH, override: true });
+  if (existsSync(localEnvPath)) {
+    dotenv.config({ path: localEnvPath, override: true });
+  }
+  for (const key of PRESERVE_FROM_PROCESS) {
+    const value = inherited[key];
+    if (value !== undefined) process.env[key] = value;
+  }
+}
+
+loadEnvFiles();
 
 function optional(name: string): string {
   return process.env[name] || '';
@@ -47,7 +69,7 @@ export const config = {
 };
 
 export function reloadEnv(): void {
-  dotenv.config({ path: SERVER_ENV_PATH, override: true });
+  loadEnvFiles();
   config.databaseMigrationUrl = process.env.DATABASE_MIGRATION_URL || process.env.DATABASE_URL || '';
   config.databaseRuntimeUrl = process.env.DATABASE_RUNTIME_URL || '';
   config.runtimePassword = process.env.DYAR_RUNTIME_PASSWORD || '';

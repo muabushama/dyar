@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { SERVER_ENV_PATH, config, reloadEnv } from '../config.js';
 import { query } from '../db.js';
 import { removeEnvKeys, upsertEnvFile } from '../env-file.js';
+import { isolatedRuntimeEnabled } from '../sync/isolated-identity.js';
 import { hashPassword, LEGACY_DEMO_PASSWORD, verifyPassword } from './password.js';
 
 export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteWritten: boolean }> {
@@ -88,7 +89,7 @@ export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteW
       configured && configured.length >= 12 && configured !== LEGACY_DEMO_PASSWORD
         ? configured
         : randomBytes(18).toString('base64url');
-    if (!configured || configured !== password) {
+    if (!isolatedRuntimeEnabled() && (!configured || configured !== password)) {
       await upsertEnvFile(SERVER_ENV_PATH, { DYAR_BOOTSTRAP_ADMIN_PASSWORD: password });
       reloadEnv();
     }
@@ -98,7 +99,7 @@ export async function mapLegacyAccounts(): Promise<{ mapped: number; rootInviteW
        where id = $1`,
       [root.rows[0].id, hashPassword(password)]
     );
-  } else if (root.rows[0]?.login_enabled) {
+  } else if (root.rows[0]?.login_enabled && !isolatedRuntimeEnabled()) {
     await removeEnvKeys(SERVER_ENV_PATH, ['DYAR_BOOTSTRAP_ADMIN_PASSWORD']);
     reloadEnv();
   }

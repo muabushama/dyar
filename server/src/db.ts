@@ -6,6 +6,7 @@ import {
   ISOLATED_MIGRATE_URL_ENV,
   assertIsolatedMigrateUrl,
   assertIsolatedTestDatabaseUrl,
+  assertLocalLoopbackRuntimeUrl,
   isolatedRuntimeEnabled,
 } from './sync/isolated-identity.js';
 
@@ -69,7 +70,7 @@ function state(): DatabaseState {
 function isolatedPoolFactory(connectionString: string): PoolLike {
   const username = decodeURIComponent(new URL(connectionString).username).toLowerCase();
   const meta = username.startsWith('dyar_runtime')
-    ? assertIsolatedTestDatabaseUrl(connectionString)
+    ? assertLocalLoopbackRuntimeUrl(connectionString)
     : assertIsolatedMigrateUrl(connectionString);
   const url = new URL(connectionString);
   return new Pool({
@@ -130,7 +131,7 @@ function currentUrl(mode: DatabaseMode): string {
     if (!config.databaseRuntimeUrl) {
       throw new Error('Missing DATABASE_RUNTIME_URL for the dyar_runtime role');
     }
-    const meta = assertIsolatedTestDatabaseUrl(config.databaseRuntimeUrl);
+    const meta = assertLocalLoopbackRuntimeUrl(config.databaseRuntimeUrl);
     if (!meta.user.toLowerCase().startsWith('dyar_runtime')) {
       throw new Error('DATABASE_RUNTIME_URL must use the dyar_runtime role');
     }

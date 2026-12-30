@@ -7,10 +7,12 @@ import {
   ISOLATED_TEST_DATABASE_NAME,
   ISOLATED_TEST_FLAG,
   ISOLATED_TEST_URL_ENV,
+  LOCAL_DEV_DATABASE_NAME,
   assertIsolatedLiveIdentity,
   assertIsolatedMigrateUrl,
   assertIsolatedTestDatabaseAuthorized,
   assertIsolatedTestDatabaseUrl,
+  assertLocalLoopbackRuntimeUrl,
   isolatedRuntimeEnabled,
   isLoopbackHost,
 } from './isolated-test-database.ts';
@@ -87,6 +89,33 @@ async function main() {
   assert.equal(
     assertIsolatedMigrateUrl(`postgresql://postgres:x@127.0.0.1:5432/${ISOLATED_TEST_DATABASE_NAME}`).user,
     'postgres'
+  );
+  assert.equal(
+    assertIsolatedMigrateUrl(`postgresql://postgres:x@127.0.0.1:5433/${LOCAL_DEV_DATABASE_NAME}`).database,
+    LOCAL_DEV_DATABASE_NAME
+  );
+  assert.equal(
+    assertLocalLoopbackRuntimeUrl(`postgresql://dyar_runtime:x@127.0.0.1:5433/${LOCAL_DEV_DATABASE_NAME}`).database,
+    LOCAL_DEV_DATABASE_NAME
+  );
+  assert.equal(
+    assertLocalLoopbackRuntimeUrl(`postgresql://dyar_runtime:x@127.0.0.1:5432/${ISOLATED_TEST_DATABASE_NAME}`).database,
+    ISOLATED_TEST_DATABASE_NAME
+  );
+  assert.throws(
+    () => assertIsolatedTestDatabaseUrl(`postgresql://dyar_runtime:x@127.0.0.1:5433/${LOCAL_DEV_DATABASE_NAME}`),
+    /database name/
+  );
+  assert.throws(
+    () => assertLocalLoopbackRuntimeUrl('postgresql://dyar_runtime:x@127.0.0.1:5433/postgres'),
+    /database name/
+  );
+  assert.throws(
+    () =>
+      assertLocalLoopbackRuntimeUrl(
+        `postgresql://dyar_runtime.${AUTHORIZED_PROJECT_REF}:x@aws-1-eu-west-1.pooler.supabase.com:5432/postgres`
+      ),
+    /production|retired|loopback|Supabase/
   );
   assert.throws(
     () =>
