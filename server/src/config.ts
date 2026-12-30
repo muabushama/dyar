@@ -20,7 +20,6 @@ export const SERVER_ENV_PATH = resolveServerEnvPath();
 const localEnvPath = path.join(path.dirname(SERVER_ENV_PATH), '.env.local');
 
 const PRESERVE_FROM_PROCESS = [
-  'NODE_ENV',
   'DYAR_ISOLATED_TEST_DATABASE',
   'DYAR_ISOLATED_MIGRATE_URL',
   'DYAR_ISOLATED_TEST_DATABASE_URL',
