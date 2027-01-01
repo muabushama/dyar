@@ -17,7 +17,9 @@ import {
   attachIsolatedTestDatabase,
   detachIsolatedTestDatabase,
 } from '../sync/isolated-test-database.js';
+import { crmAnalytics } from './crm-analytics.ts';
 import { applyLeadCommercialConversion } from './commercial-conversion.ts';
+import { getReportSummary, getState } from './erp.ts';
 import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.ts';
 import { computeAddendumImpact, sumMoney } from './quotes-calc.ts';
 import {
@@ -73,6 +75,10 @@ function actor(id: string, extra: string[] = []): AuthUser {
     'finance.selling.read',
     'finance.selling.update',
     'finance.profits.read',
+    'erp.state.read',
+    'reports.read',
+    'crm.analytics.read',
+    'projects.read',
     ...extra,
   ];
   return {
@@ -656,6 +662,138 @@ async function main() {
   const reused = await applyLeadCommercialConversion({ leadId: lead.rows[0].id, user: me, source: 'crm_legacy' });
   assert.equal(reused.reused, true);
 
+  const acceptedFinancials = await query<{ selling_amount: string; cost_amount: string }>(
+    `select selling_amount::text as selling_amount, cost_amount::text as cost_amount
+       from public.contract_addenda
+      where contract_id = $1::uuid and status in ('accepted', 'signed')
+      order by addendum_no
+      limit 1`,
+    [contract.id]
+  );
+  assert.ok(acceptedFinancials.rows[0]);
+  const acceptedSell = moneyFromInput(String(acceptedFinancials.rows[0].selling_amount));
+  const acceptedCost = moneyFromInput(String(acceptedFinancials.rows[0].cost_amount));
+  await query(
+    `update public.contract_lines set cost_unit_price = 0, line_cost = 0
+      where contract_id = $1::uuid and addendum_id is null`,
+    [contract.id]
+  );
+  const recovered = await getContract(contract.id, me);
+  assert.equal(recovered.costSnapshotReview, false);
+  const restoredCosts = await query<{ n: string }>(
+    `select count(*)::text as n from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+    [contract.id]
+  );
+  assert.equal(restoredCosts.rows[0].n, '0');
+  const acceptedAfterRecover = await query<{ selling_amount: string; cost_amount: string }>(
+    `select selling_amount::text as selling_amount, cost_amount::text as cost_amount
+       from public.contract_addenda
+      where contract_id = $1::uuid and status in ('accepted', 'signed')
+      order by addendum_no
+      limit 1`,
+    [contract.id]
+  );
+  assert.equal(moneyFromInput(String(acceptedAfterRecover.rows[0].selling_amount)), acceptedSell);
+  assert.equal(moneyFromInput(String(acceptedAfterRecover.rows[0].cost_amount)), acceptedCost);
+
+  const sourceBoq = await query<{ boq_line_id: string }>(
+    `select ql.boq_line_id::text as boq_line_id
+       from public.contract_lines cl
+       join public.customer_quote_lines ql on ql.id = cl.source_quote_line_id
+      where cl.id = $1::uuid`,
+    [source.id]
+  );
+  assert.ok(sourceBoq.rows[0]?.boq_line_id);
+  await query(
+    `insert into public.pricing_lines (
+       version_id, boq_line_id, description, quantity, unit_cost, line_cost
+     ) values ($1::uuid, $2::uuid, 'ambiguous-cost', 1, 999, 999)`,
+    [version.id, sourceBoq.rows[0].boq_line_id]
+  );
+  await query(
+    `update public.contract_lines set cost_unit_price = 0, line_cost = 0
+      where contract_id = $1::uuid and addendum_id is null`,
+    [contract.id]
+  );
+  const flagged = await getContract(contract.id, me);
+  assert.equal(flagged.costSnapshotReview, true);
+  const stillMissing = await query<{ n: string }>(
+    `select count(*)::text as n from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+    [contract.id]
+  );
+  assert.ok(Number(stillMissing.rows[0].n) > 0);
+  const reviewAddendum = await createAddendum({ contractId: contract.id, reason: 'review cost' }, me);
+  await assert.rejects(
+    () =>
+      saveAddendumLines(
+        reviewAddendum.id,
+        {
+          lines: [
+            {
+              description: 'replace missing cost',
+              quantity: '1',
+              unitPrice: '10',
+              kind: 'replace',
+              sourceLineId: source.id,
+            },
+          ],
+        },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  const acceptedUnchanged = await query<{ selling_amount: string; cost_amount: string }>(
+    `select selling_amount::text as selling_amount, cost_amount::text as cost_amount
+       from public.contract_addenda
+      where contract_id = $1::uuid and status in ('accepted', 'signed')
+      order by addendum_no
+      limit 1`,
+    [contract.id]
+  );
+  assert.equal(moneyFromInput(String(acceptedUnchanged.rows[0].selling_amount)), acceptedSell);
+  assert.equal(moneyFromInput(String(acceptedUnchanged.rows[0].cost_amount)), acceptedCost);
+
+  const reportBefore = await getReportSummary(me);
+  const unconfirmed = await query<{ id: string }>(
+    `insert into public.contracts (code, project_id, currency, status, contractual_amount)
+     values ($1,$2::bigint,'EGP','approved',999999)
+     returning id::text`,
+    [`CNTU-${RUN}`, otherProject.rows[0].id]
+  );
+  const reportAfter = await getReportSummary(me);
+  assert.equal(moneyFromInput(String(reportAfter.contractTotal || '0')), moneyFromInput(String(reportBefore.contractTotal || '0')));
+  const dash = await getState(me);
+  const dashMain = dash.projects.find((row) => row.id === `PRJ-${RUN}`);
+  const dashOther = dash.projects.find((row) => row.id === `PRJ2-${RUN}`);
+  assert.ok(dashMain);
+  assert.equal(
+    moneyFromInput(String(dashMain?.contract || '0')),
+    moneyFromInput(String(contract.contractual_amount || '0'))
+  );
+  assert.equal(dashOther?.contract ?? null, null);
+
+  const extraLead = await query<{ id: string }>(
+    `insert into public.leads (
+       code, ar_name, en_name, phone, phone_normalized, ar_loc, en_loc, area, ar_finish, en_finish,
+       ar_emp, en_emp, status, follow_up, customer_id
+     ) values ($1,'عميل2','Lead2','01000000002','01000000002','موقع','Site',80,'تشطيب','finishing','موظف','Staff','visit','2026-12-31',$2::uuid)
+     returning id::text`,
+    [`LED2-${RUN}`, customer.rows[0].id]
+  );
+  const kpi = await crmAnalytics({ from: '1970-01-01', to: '2999-12-31' }, me);
+  assert.equal(kpi.funnelDenominator, kpi.totalLeadsInCohort);
+  assert.equal(kpi.conversionCumulative.captured, kpi.totalLeadsInCohort);
+  assert.equal(kpi.conversionCumulative.contracted, kpi.convertedLeadsInCohort);
+  const newStage = (kpi.conversionFunnel as Array<{ status: string; count: number }>).find((row) => row.status === 'new');
+  assert.ok(kpi.totalLeadsInCohort >= 2);
+  assert.ok((newStage?.count || 0) < kpi.totalLeadsInCohort);
+
   const noSell = actor(userId, []);
   noSell.isRoot = false;
   noSell.effectivePermissions = ['pricing.read', 'quotations.read'];
@@ -664,18 +802,18 @@ async function main() {
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].material_cost, undefined);
   assert.equal((hidden.lines as Array<Record<string, unknown>>)[0].selling_unit_price, undefined);
 
-  await query(`delete from public.contract_lines where contract_id = $1::uuid`, [contract.id]);
-  await query(`delete from public.contract_addenda where contract_id = $1::uuid`, [contract.id]);
+  await query(`delete from public.contract_lines where contract_id = any($1::uuid[])`, [[contract.id, unconfirmed.rows[0].id]]);
+  await query(`delete from public.contract_addenda where contract_id = any($1::uuid[])`, [[contract.id, unconfirmed.rows[0].id]]);
   await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [foreignQuote.rows[0].id]);
   await query(`delete from public.customer_quotes where id = $1::uuid`, [foreignQuote.rows[0].id]);
   await query(`delete from public.boq_lines where boq_version_id = $1::uuid`, [otherBoq.rows[0].id]);
   await query(`delete from public.boq_versions where id = $1::uuid`, [otherBoq.rows[0].id]);
-  await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
   await query(`delete from public.customer_quote_decisions where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_communications where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.customer_quote_lines where quote_id = $1::uuid`, [quote.id]);
   await query(`delete from public.contract_payment_stages where contract_id = $1::uuid`, [contract.id]);
-  await query(`delete from public.contracts where id = $1::uuid`, [contract.id]);
+  await query(`delete from public.contracts where id = any($1::uuid[])`, [[contract.id, unconfirmed.rows[0].id]]);
+  await query(`delete from public.projects where id = $1::bigint`, [otherProject.rows[0].id]);
   await query(`delete from public.customer_quotes where id = $1::uuid`, [quote.id]);
   await query(`delete from public.pricing_lines where version_id = $1::uuid`, [version.id]);
   await query(`delete from public.pricing_versions where id = $1::uuid`, [version.id]);
@@ -694,7 +832,7 @@ async function main() {
     lead.rows[0].id,
   ]);
   await query(`delete from public.projects where id = $1::bigint`, [project.rows[0].id]);
-  await query(`delete from public.leads where id = $1::bigint`, [lead.rows[0].id]);
+  await query(`delete from public.leads where id = any($1::bigint[])`, [[lead.rows[0].id, extraLead.rows[0].id]]);
   await query(`delete from public.customers where id = $1::uuid`, [customer.rows[0].id]);
   await query(`delete from public.users where id = $1::uuid`, [user2Id]);
   await detachIsolatedTestDatabase();

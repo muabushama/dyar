@@ -155,16 +155,15 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
                 ), 0))::text as revised
            from public.contracts c
           where c.project_id = any($1::bigint[])
-            and c.status in ('confirmed', 'signed', 'approved')
+            and c.status = 'confirmed'
           order by c.project_id, c.confirmed_at desc nulls last, c.updated_at desc`,
         [ids]
       );
       const byProject = new Map(amounts.rows.map((row) => [row.project_id, row]));
       for (const row of projects.rows) {
         const hit = byProject.get(String(row.id));
-        if (!hit) continue;
-        row.contract = hit.original;
-        row.revised_contract = hit.revised;
+        row.contract = hit ? hit.original : null;
+        row.revised_contract = hit ? hit.revised : null;
       }
     }
   }
@@ -291,6 +290,22 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
      where ${pf.sql}`,
     pf.params
   );
+  let confirmedContractTotal = projects.rows[0]?.contract || '0';
+  if (canSelling && (await isQuotesSchemaReady())) {
+    const confirmed = await query<{ contract: string }>(
+      `select coalesce(sum(x.original), 0)::text as contract
+         from (
+           select distinct on (c.project_id) c.contractual_amount as original
+             from public.contracts c
+             join public.projects p on p.id = c.project_id
+            where ${pf.sql}
+              and c.status = 'confirmed'
+            order by c.project_id, c.confirmed_at desc nulls last, c.updated_at desc
+         ) x`,
+      pf.params
+    );
+    confirmedContractTotal = confirmed.rows[0]?.contract || '0';
+  }
   const canReadLeads = hasPermission(user, 'leads.read');
   const crmAccess = resolveCrmAccess(user);
   const leadAf = crmAccessSql(crmAccess, 'l.assigned_user_id', 1);
@@ -301,7 +316,7 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
   return {
     projectCount: Number(projects.rows[0]?.n || 0),
     leadCount: Number(leads.rows[0]?.n || 0),
-    contractTotal: canSelling ? projects.rows[0]?.contract || '0' : null,
+    contractTotal: canSelling ? confirmedContractTotal : null,
     costTotal: canCosts ? projects.rows[0]?.cost || '0' : null,
     profitTotal: canProfits ? projects.rows[0]?.profit || '0' : null,
   };

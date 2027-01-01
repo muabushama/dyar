@@ -174,9 +174,11 @@ export function LineChart({
 export function FunnelChart({
   steps,
   empty,
+  denominator,
 }: {
   steps: ChartItem[];
   empty: string;
+  denominator?: number;
 }) {
   if (!steps.length) return <p className="font-body text-body-sm text-on-surface-variant">{empty}</p>;
   const order = ['new', 'visit', 'drawings', 'negotiation', 'contracted', 'lost'];
@@ -185,8 +187,8 @@ export function FunnelChart({
     const bi = order.indexOf(String(b.id));
     return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
   });
-  const capture = ordered.find((step) => String(step.id) === 'new') || ordered[0];
-  const first = capture?.value || 0;
+  const cohort = denominator && denominator > 0 ? denominator : ordered.reduce((sum, step) => sum + (step.value || 0), 0);
+  const first = cohort;
   const colors = COLORS;
   return (
     <div className="flex flex-col gap-4">

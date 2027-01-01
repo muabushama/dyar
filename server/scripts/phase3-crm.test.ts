@@ -362,6 +362,8 @@ try {
   assert.equal(analytics.status, 200);
   const kpi = await json(analytics);
   assert.equal(typeof kpi.leadConversionRate === 'number' || kpi.leadConversionRate === null, true);
+  assert.equal(kpi.funnelDenominator, kpi.totalLeadsInCohort);
+  assert.equal((kpi.conversionCumulative as { captured: number } | undefined)?.captured, kpi.totalLeadsInCohort);
   assert.equal(typeof kpi.periodConversions, 'number');
   assert.equal(typeof kpi.repeatInquiries, 'number');
   assert.equal(Number(kpi.customersWithMultipleContractedProjects) >= 0, true);

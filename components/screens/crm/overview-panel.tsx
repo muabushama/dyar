@@ -250,9 +250,13 @@ export function OverviewPanel({
             <Surface className="lg:col-span-5" padding="lg">
               <SectionHeader
                 title={t('مسار التحويل البيعي', 'Sales conversion path')}
-                description={t('من الطلب الجديد إلى التعاقد، بنسبة كل مرحلة من المرحلة الأولى.', 'From new request to contract, as a percent of the first stage.')}
+                description={t('توزيع المراحل الحالية لكل الفرص الظاهرة، لا معدل التحويل التراكمي.', 'Current-stage share of visible opportunities, not cumulative conversion.')}
               />
-              <FunnelChart empty={t('لا بيانات مسار', 'No pipeline data')} steps={funnelSteps} />
+              <FunnelChart
+                empty={t('لا بيانات مسار', 'No pipeline data')}
+                steps={funnelSteps}
+                denominator={funnelSteps.reduce((sum, step) => sum + step.value, 0)}
+              />
             </Surface>
           </div>
           <div className="grid gap-4 lg:grid-cols-12">
