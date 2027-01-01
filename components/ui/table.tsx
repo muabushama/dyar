@@ -6,14 +6,14 @@ import { EmptyState } from './feedback';
 
 export function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-auto rounded-md border border-outline-variant bg-surface">
-      <table className={cn('w-full border-collapse text-start', className)} {...props} />
+    <div className="dyar-sheet-wrap w-full min-w-0 max-w-full overflow-x-auto rounded-md border border-outline-variant bg-surface">
+      <table className={cn('dyar-sheet w-full border-collapse text-start', className)} {...props} />
     </div>
   );
 }
 
 export function THead({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('bg-surface-subtle', className)} {...props} />;
+  return <thead className={cn('bg-surface-subtle sticky top-0 z-[1]', className)} {...props} />;
 }
 
 export function TBody(props: HTMLAttributes<HTMLTableSectionElement>) {
@@ -27,14 +27,14 @@ export function TR({ className, ...props }: HTMLAttributes<HTMLTableRowElement>)
 export function TH({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn('px-4 py-3 font-label text-label-sm text-on-surface-variant text-start whitespace-nowrap', className)}
+      className={cn('px-3 py-2 font-label text-label-sm text-on-surface-variant text-start', className)}
       {...props}
     />
   );
 }
 
 export function TD({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('px-4 py-3 font-body text-body-md text-on-surface text-start', className)} {...props} />;
+  return <td className={cn('px-3 py-2 font-body text-body-md text-on-surface text-start align-middle', className)} {...props} />;
 }
 
 export interface DataColumn<T> {
@@ -67,7 +67,12 @@ export function DataTable<T>({
       <THead>
         <tr>
           {columns.map((column) => (
-            <TH key={column.key} className={column.className} scope="col">
+            <TH
+              key={column.key}
+              className={cn(column.numeric ? 'dyar-num' : undefined, column.className)}
+              scope="col"
+              dir={column.numeric ? 'ltr' : undefined}
+            >
               {column.header}
             </TH>
           ))}
@@ -77,7 +82,11 @@ export function DataTable<T>({
         {rows.map((row, index) => (
           <TR key={rowKey(row, index)}>
             {columns.map((column) => (
-              <TD key={column.key} className={column.className} dir={column.numeric ? 'ltr' : undefined}>
+              <TD
+                key={column.key}
+                className={cn(column.numeric ? 'dyar-num' : undefined, column.className)}
+                dir={column.numeric ? 'ltr' : undefined}
+              >
                 {column.render
                   ? column.render(row)
                   : String((row as Record<string, unknown>)[column.key] ?? '')}

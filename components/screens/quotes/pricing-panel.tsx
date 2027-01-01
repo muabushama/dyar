@@ -451,9 +451,9 @@ export function QuotesPricingPanel({
                     <thead>
                       <tr>
                         <th>{t('الكود', 'Code')}</th>
-                        <th>{t('بيان الأعمال', 'Description')}</th>
-                        <th>{t('إجمالي البيع (سابق)', 'Prior selling')}</th>
-                        <th>{t('إجمالي البيع (حالي)', 'Current selling')}</th>
+                        <th className="quotes-desc">{t('بيان الأعمال', 'Description')}</th>
+                        <th className="quotes-num" dir="ltr">{t('إجمالي البيع (سابق)', 'Prior selling')}</th>
+                        <th className="quotes-num" dir="ltr">{t('إجمالي البيع (حالي)', 'Current selling')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -463,7 +463,7 @@ export function QuotesPricingPanel({
                         return (
                           <tr key={String(line.id)}>
                             <td className="font-mono text-primary" dir="ltr">{line.item_code || '—'}</td>
-                            <td>{line.description}</td>
+                            <td className="quotes-desc">{line.description}</td>
                             <td className="font-mono" dir="ltr">{flags.selling ? egpDisplay(prior?.line_sell, lang) : t('غير مصرح', 'Unauthorized')}</td>
                             <td className="font-mono" dir="ltr">{flags.selling ? egpDisplay(line.line_sell, lang) : t('غير مصرح', 'Unauthorized')}</td>
                           </tr>
@@ -500,7 +500,7 @@ export function QuotesPricingPanel({
                     {lines.map((line) => (
                       <tr key={String(line.id)}>
                         <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
-                        <td>{line.description}</td>
+                        <td className="quotes-desc">{line.description}</td>
                         <td>{line.work_category || '—'}</td>
                         <td className="font-mono" dir="ltr">{qtyDisplay(line.quantity)}</td>
                         <td><span className="quotes-lock">{t('مقيد الصلاحية', 'Restricted')}</span></td>
@@ -531,7 +531,7 @@ export function QuotesPricingPanel({
                   <thead>
                     <tr>
                       <th className="quotes-code">{t('الكود', 'Code')}</th>
-                      <th>{t('بيان الأعمال والمرجع', 'Description')}</th>
+                      <th className="quotes-desc">{t('بيان الأعمال والمرجع', 'Description')}</th>
                       <th>{t('الفئة', 'Category')}</th>
                       <th className="quotes-num" dir="ltr">{t('الكمية', 'Qty')}</th>
                       <th>{t('الوحدة', 'UoM')}</th>
@@ -583,7 +583,7 @@ export function QuotesPricingPanel({
                           return (
                             <tr key={String(line.id)} className={zeroSell ? 'bg-danger-container' : undefined}>
                               <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
-                              <td>
+                              <td className="quotes-desc">
                                 <div className="flex flex-col">
                                   <span className="font-label text-label-sm font-semibold">{line.description}</span>
                                 </div>

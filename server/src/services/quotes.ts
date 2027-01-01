@@ -972,7 +972,7 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
     [scoped.id]
   );
   if (!found.rows[0]) throw notFound('Contract', id);
-  const snapshot = await withTransaction(async (client) => recoverMissingOriginalCostSnapshots(client, found.rows[0].id));
+  const snapshot = await inspectMissingOriginalCostSnapshots(found.rows[0].id);
   const stages = await clientStages(found.rows[0].id, flags);
   const milestones = await query(`select * from public.contract_milestones where contract_id = $1::uuid order by sequence_no`, [
     found.rows[0].id,
@@ -1335,6 +1335,7 @@ export async function createAddendum(
   assertPermission(user, 'contracts.manage');
   return withTransaction(async (client) => {
     const contract = await scopedContract(user, input.contractId, client, true);
+    await recoverMissingOriginalCostSnapshots(client, contract.id);
     const max = await client.query<{ n: string }>(`select coalesce(max(addendum_no),0)::text as n from public.contract_addenda where contract_id = $1::uuid`, [
       contract.id,
     ]);
@@ -1419,6 +1420,16 @@ async function lookupApprovedPricingCost(
   const unique = [...new Set(found.rows.map((row) => `${row.unit_cost}\0${row.line_cost}`))];
   if (unique.length !== 1) return { status: 'ambiguous' };
   return { status: 'ok', unitCost: found.rows[0].unit_cost, lineCost: found.rows[0].line_cost };
+}
+
+async function inspectMissingOriginalCostSnapshots(contractId: string): Promise<{ review: boolean }> {
+  const missing = await query<{ n: string }>(
+    `select count(*)::text as n
+       from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+    [contractId]
+  );
+  return { review: Number(missing.rows[0]?.n || 0) > 0 };
 }
 
 async function recoverMissingOriginalCostSnapshots(

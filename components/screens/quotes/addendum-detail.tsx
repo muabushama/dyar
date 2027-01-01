@@ -409,7 +409,7 @@ export function AddendumDetail({
                 <tr>
                   <th>{t('النوع', 'Type')}</th>
                   <th>{t('البند الأصلي', 'Original item')}</th>
-                  <th>{t('الوصف', 'Description')}</th>
+                  <th className="quotes-desc">{t('الوصف', 'Description')}</th>
                   <th>{t('وحدة القياس', 'UOM')}</th>
                   <th className="quotes-num">{t('الكمية', 'Qty')}</th>
                   {flags.sellingUpdate ? <th className="quotes-num">{t('سعر الوحدة', 'Unit price')}</th> : null}

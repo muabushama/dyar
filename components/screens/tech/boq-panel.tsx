@@ -252,15 +252,15 @@ export function TechBoqPanel({
             <p className="mt-1 font-caption text-caption text-on-surface-variant">{t('النسخ المعتمدة للعرض فقط. انسخ نسخة جديدة للتعديل.', 'Approved history is read-only. Clone a new version to edit.')}</p>
           ) : null}
         </Surface>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-          <div className="lg:col-span-3 overflow-auto rounded-md border border-outline-variant">
-            <table className="w-full min-w-[880px] text-start font-body text-body-sm">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="dyar-sheet-wrap lg:col-span-4 overflow-auto rounded-md border border-outline-variant">
+            <table className="dyar-sheet w-full min-w-[880px] text-start font-body text-body-sm">
               <thead className="bg-surface-subtle">
                 <tr>
                   <th className="px-3 py-2 font-label">{t('التصنيف', 'Category')}</th>
-                  <th className="px-3 py-2 font-label">{t('الوصف', 'Description')}</th>
+                  <th className="dyar-desc px-3 py-2 font-label">{t('الوصف', 'Description')}</th>
                   <th className="px-3 py-2 font-label">{t('المنتج', 'Product')}</th>
-                  <th className="px-3 py-2 font-label">{t('الكمية', 'Qty')}</th>
+                  <th className="dyar-num px-3 py-2 font-label" dir="ltr">{t('الكمية', 'Qty')}</th>
                   <th className="px-3 py-2 font-label">{t('وحدة القياس', 'UoM')}</th>
                   <th className="px-3 py-2 font-label" />
                 </tr>
@@ -284,10 +284,10 @@ export function TechBoqPanel({
                             index === 0 ? category : ''
                           )}
                         </td>
-                        <td className="px-2 py-1">
+                        <td className="dyar-desc px-2 py-1">
                           {editable ? (
                             <input
-                              className="h-9 w-full rounded border border-outline-variant bg-surface px-2"
+                              className="h-10 min-h-10 w-full rounded border border-outline-variant bg-surface px-2"
                               value={value.description}
                               onChange={(event) => patch(line, { description: event.target.value })}
                               onBlur={() => void saveLine(line)}

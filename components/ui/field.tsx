@@ -28,7 +28,7 @@ export function Field({
   error,
   name,
   required,
-  optionalLabel,
+  optionalLabel: _optionalLabel,
   children,
   className,
 }: {
@@ -58,8 +58,6 @@ export function Field({
               {' '}
               *
             </span>
-          ) : optionalLabel ? (
-            <span className="font-body text-body-sm text-on-surface-variant"> {optionalLabel}</span>
           ) : null}
         </label>
       ) : null}

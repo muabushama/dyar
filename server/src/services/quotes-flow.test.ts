@@ -678,6 +678,15 @@ async function main() {
       where contract_id = $1::uuid and addendum_id is null`,
     [contract.id]
   );
+  const peeked = await getContract(contract.id, me);
+  assert.equal(peeked.costSnapshotReview, true);
+  const stillZeroAfterGet = await query<{ n: string }>(
+    `select count(*)::text as n from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+    [contract.id]
+  );
+  assert.ok(Number(stillZeroAfterGet.rows[0].n) > 0);
+  await createAddendum({ contractId: contract.id, reason: 'recover costs' }, me);
   const recovered = await getContract(contract.id, me);
   assert.equal(recovered.costSnapshotReview, false);
   const restoredCosts = await query<{ n: string }>(

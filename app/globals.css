@@ -208,6 +208,7 @@
 
   --spacing-gutter-xs: 4px;
   --spacing-gutter-sm: 8px;
+  --spacing-gutter-12: 12px;
   --spacing-gutter-md: 16px;
   --spacing-gutter-lg: 24px;
   --spacing-gutter-xl: 32px;
@@ -291,6 +292,7 @@
   --control-height-sm: 32px;
   --control-height-md: 40px;
   --control-height-lg: 48px;
+  --control-height-touch: 44px;
 }
 
 @layer base {
@@ -353,4 +355,65 @@
 
 [dir="rtl"] .flip-rtl {
   transform: scaleX(-1);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --control-height-md: var(--control-height-touch);
+  }
+}
+
+.dyar-sheet-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.dyar-sheet {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.dyar-sheet th,
+.dyar-sheet td {
+  padding: 8px 12px;
+  vertical-align: middle;
+}
+
+.dyar-sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--dyar-surface-subtle);
+}
+
+.dyar-sheet th:first-child,
+.dyar-sheet td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background: var(--dyar-surface);
+}
+
+.dyar-sheet thead th:first-child {
+  z-index: 3;
+  background: var(--dyar-surface-subtle);
+}
+
+.dyar-desc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 12rem;
+  max-width: 28rem;
+}
+
+.dyar-num,
+th.dyar-num,
+td.dyar-num {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
+  white-space: nowrap;
 }
