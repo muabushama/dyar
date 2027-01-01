@@ -303,7 +303,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       setEditOpen(false);
       await load(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'));
+      showToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'), 'danger');
     } finally {
       setBusy(false);
     }

@@ -124,10 +124,17 @@ async function main() {
 
   const stages = await createStage(
     project.rows[0].uid,
-    { arName: 'تأسيس', enName: 'Foundation', plannedStart: '2027-01-01', plannedEnd: '2027-01-31' },
+    {
+      arName: 'تأسيس',
+      enName: 'Foundation',
+      plannedStart: '2027-01-01',
+      plannedEnd: '2027-01-31',
+      responsibleUserId: userId,
+    },
     me
   );
   const stageId = stages.items[0].id as string;
+  assert.equal(String(stages.items[0].responsible_user_id), userId);
   await patchStage(project.rows[0].uid, stageId, { status: 'in_progress', progress: 40 }, me);
 
   const updater = actor(userId);

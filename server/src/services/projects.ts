@@ -530,7 +530,12 @@ export async function createStage(
   const arName = input.arName.trim();
   const enName = input.enName.trim();
   if (!arName || !enName) throw badRequest('Stage name is required');
-  if (input.responsibleUserId || input.notes) await assertProjectManagementSchema();
+  if (input.responsibleUserId) {
+    const owner = await query(`select id from public.users where id = $1::uuid and is_active = true`, [
+      input.responsibleUserId,
+    ]);
+    if (!owner.rowCount) throw badRequest('Responsible engineer must be an active user');
+  }
   const ready = await isProjectManagementSchemaReady();
   const seq = await query<{ n: string }>(
     `select coalesce(max(sequence_no), 0) + 1 as n from public.project_stages where project_id = $1::bigint`,
