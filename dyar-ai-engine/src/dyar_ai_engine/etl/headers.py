@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 from typing import Any
 
 from dyar_ai_engine.etl.textnorm import normalize_header
@@ -28,6 +30,9 @@ CONTRACT_QTY = ("كميه التعاقد", "كمية التعاقد", "contracte
 EXECUTED_QTY = ("كميه فعليه", "كمية منفذة", "executed")
 MATERIAL = ("تكلفه خامه", "تكلفة الخامات", "material")
 LABOR = ("تكلفه مصنعيه", "مصنعيات", "labor")
+# DYAR_ETL_REPEATED_HEADERS=last regenerates the pre-fix etl/v2 tables exactly.
+REPEATED_POLICY_ENV = "DYAR_ETL_REPEATED_HEADERS"
+UNRESOLVED_PREFIX = "__unresolved__"
 
 
 def header_map(sheet: Any) -> dict[str, int]:
@@ -51,8 +56,47 @@ def header_map(sheet: Any) -> dict[str, int]:
         if value is None:
             continue
         mapping[normalize_header(str(value))] = index
+    if os.environ.get(REPEATED_POLICY_ENV, "") != "last":
+        _settle_repeated_quantities(sheet, best_row, mapping)
     mapping["__header_row__"] = best_row
     return mapping
+
+
+def _settle_repeated_quantities(sheet: Any, header_idx: int, mapping: dict[str, int]) -> None:
+    """One quantity title over several columns says nothing about which one is the quantity."""
+    columns: dict[str, list[int]] = {}
+    for index, value in enumerate(_row_values(sheet, header_idx), start=1):
+        if value is not None:
+            columns.setdefault(normalize_header(str(value)), []).append(index)
+    needles = [normalize_header(token) for token in (*QTY, *CONTRACT_QTY, *EXECUTED_QTY)]
+    for name, repeated in columns.items():
+        if len(repeated) < 2 or not any(needle in name for needle in needles):
+            continue
+        settled = _quantity_column(sheet, header_idx, repeated)
+        if settled is None:
+            mapping[f"{UNRESOLVED_PREFIX}{name}"] = mapping.pop(name)
+        else:
+            mapping[name] = settled
+
+
+def _quantity_column(sheet: Any, header_idx: int, repeated: list[int]) -> int | None:
+    """The one column the sheet multiplies on its own row, else the only one holding values."""
+    multiplied: set[int] = set()
+    filled: set[int] = set()
+    letters = {column: _col_letters(column) for column in repeated}
+    for row in range(header_idx + 1, int(sheet.max_row or 0) + 1):
+        filled.update(c for c in repeated if sheet.cell(row, c).value not in (None, ""))
+        for column in range(1, int(sheet.max_column or 1) + 1):
+            formula = sheet.cell(row, column).value
+            if column in letters or not isinstance(formula, str) or not formula.startswith("="):
+                continue
+            body = formula.upper().replace("$", "").replace(" ", "")
+            for candidate, name in letters.items():
+                ref = rf"(?<![A-Z!:]){name}{row}(?![0-9:])"
+                if re.search(rf"{ref}\*|\*{ref}", body):
+                    multiplied.add(candidate)
+    evidence = multiplied or filled
+    return evidence.pop() if len(evidence) == 1 else None
 
 
 def header_row(headers: dict[str, int]) -> int:
