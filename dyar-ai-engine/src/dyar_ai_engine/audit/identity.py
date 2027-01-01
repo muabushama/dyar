@@ -92,3 +92,20 @@ def collect_project(
             )
         )
     return record
+
+
+def collect_unlocked_projects(
+    tree_root: Path, *, dataset_id: str, locked_id: str
+) -> list[ProjectRecord]:
+    """Project records, with the locked one represented by its id only.
+
+    Its folder is never walked, so none of its files is listed, hashed or opened.
+    """
+    records: list[ProjectRecord] = []
+    for folder in list_project_folders(tree_root):
+        relative = folder.relative_to(tree_root).as_posix()
+        if anonymous_project_id(dataset_id, relative) == locked_id:
+            records.append(ProjectRecord(anon_id=locked_id, relative_path=relative, holdout=True))
+        else:
+            records.append(collect_project(tree_root, folder, dataset_id=dataset_id))
+    return records

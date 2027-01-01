@@ -89,7 +89,7 @@ Needs the private Drive secret, `DYAR_DATA_ROOT` and `DYAR_ARTIFACT_ROOT`. The m
 
 ```bash
 bash scripts/fetch_vlm.sh                          # pinned and checksum-verified
-python -m dyar_ai_engine sync --development-only
+python -m dyar_ai_engine sync --development-only --locked-id <anon id>  # id only on the first run
 python -m dyar_ai_engine audit
 python -m dyar_ai_engine etl
 python -m dyar_ai_engine external-ingest --external-root <folder with cwicr/>

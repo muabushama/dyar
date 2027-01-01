@@ -18,6 +18,7 @@ from dyar_ai_engine.drive.errors import (
     DrivePermissionDeniedError,
 )
 from dyar_ai_engine.drive.gdown_fallback import assert_gdown_authorized
+from dyar_ai_engine.drive.sealed import HoldoutLockError
 from dyar_ai_engine.drive.sync import sync_dataset
 from dyar_ai_engine.fixtures import write_workspace_fixtures
 from dyar_ai_engine.parts import ENGINE_PARTS
@@ -63,8 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument(
         "--development-only",
         action="store_true",
-        help="Lock holdout from metadata, then download development files only",
+        help="Leave out the locked project completely; needs its lock file or --locked-id",
     )
+    sync.add_argument("--locked-id", default="", help="Anonymous id of the locked project")
 
     ingest = sub.add_parser("ingest", help="Alias for sync (Drive read-only)")
     ingest.add_argument("--drive", action="store_true", help="Run Drive sync")
@@ -286,7 +288,9 @@ def cmd_fixtures(out: Path) -> int:
     return 0
 
 
-def _run_sync(*, folder_id: str, download: bool, development_only: bool = False) -> int:
+def _run_sync(
+    *, folder_id: str, download: bool, development_only: bool = False, locked_id: str = ""
+) -> int:
     settings = load_settings()
     if folder_id:
         settings = settings.model_copy(update={"drive_folder_id": folder_id})
@@ -294,8 +298,13 @@ def _run_sync(*, folder_id: str, download: bool, development_only: bool = False)
         result = sync_dataset(
             settings,
             download=download,
-            development_only=development_only,
+            # Every CLI download must know which project is locked.
+            development_only=development_only or download,
+            locked_id=locked_id or None,
         )
+    except HoldoutLockError as exc:
+        print(str(exc), file=sys.stderr)
+        return 5
     except DriveCredentialsMissingError as exc:
         print(str(exc), file=sys.stderr)
         return 3
@@ -318,11 +327,14 @@ def cmd_discover(*, folder_id: str) -> int:
     return _run_sync(folder_id=folder_id, download=False)
 
 
-def cmd_sync(*, folder_id: str, discover_only: bool, development_only: bool) -> int:
+def cmd_sync(
+    *, folder_id: str, discover_only: bool, development_only: bool, locked_id: str = ""
+) -> int:
     return _run_sync(
         folder_id=folder_id,
         download=not discover_only,
         development_only=development_only,
+        locked_id=locked_id,
     )
 
 
@@ -845,6 +857,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             folder_id=args.folder_id,
             discover_only=args.discover_only,
             development_only=args.development_only,
+            locked_id=args.locked_id,
         )
     if args.command == "ingest":
         return cmd_ingest(
