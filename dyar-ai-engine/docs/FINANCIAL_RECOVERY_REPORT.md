@@ -89,7 +89,7 @@ Also needed, and not invented here: missing earlier certificates, signed contrac
 
 ## Default evaluation
 
-This work does not change prediction inputs. The default tables were not rebuilt. A development run on the unchanged v2 tables reproduced the reference: macro F1 0.5703, quantity WAPE 1.0071, quantity coverage 0.6498, comparable cost WAPE 11.3528. The v3 reference is F1 0.5703, quantity WAPE 0.3955, coverage 0.6110, cost WAPE 0.4164.
+This work does not change prediction inputs. The default tables were not rebuilt. A development run on the unchanged v2 tables reproduced the reference: macro F1 0.5703, quantity WAPE 1.0071, quantity coverage 0.6498, comparable cost WAPE 11.3528. A second run on the unchanged v3 tables reproduced the v3 reference: macro F1 0.5703, quantity WAPE 0.3955, quantity coverage 0.6110, comparable cost WAPE 0.4164.
 
 ## How to rebuild
 
