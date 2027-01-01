@@ -7,10 +7,18 @@ export async function isProjectManagementSchemaReady(): Promise<boolean> {
   if (!ready) {
     ready = query<{ ok: string }>(
       `select 1::text as ok
-         from information_schema.columns
-        where table_schema = 'public'
-          and table_name = 'project_stages'
-          and column_name = 'handed_over_at'`
+         from information_schema.columns handover
+         join information_schema.columns assignee
+           on assignee.table_schema = 'public'
+          and assignee.table_name = 'tasks'
+          and assignee.column_name = 'assignee_user_id'
+         join information_schema.columns planned
+           on planned.table_schema = 'public'
+          and planned.table_name = 'projects'
+          and planned.column_name = 'planned_start'
+        where handover.table_schema = 'public'
+          and handover.table_name = 'project_stages'
+          and handover.column_name = 'handed_over_at'`
     ).then((result) => (result.rowCount ?? 0) > 0);
   }
   return ready;

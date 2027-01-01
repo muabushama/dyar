@@ -25,6 +25,7 @@ import {
   getProjectWorkspace,
   handoverProjectStage,
   listProjectTasks,
+  patchProject,
   patchProjectStage,
   removeProjectMember,
   type ProjectStage,
@@ -229,10 +230,16 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
   const [stageOpen, setStageOpen] = useState(false);
   const [memberOpen, setMemberOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
+  const [blockerOpen, setBlockerOpen] = useState(false);
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stageForm, setStageForm] = useState({ arName: '', enName: '', responsibleUserId: '', plannedStart: '', plannedEnd: '' });
   const [memberForm, setMemberForm] = useState({ userId: '', roleCode: 'site_eng' });
   const [taskForm, setTaskForm] = useState({ title: '', assigneeUserId: '', deadline: '' });
+  const [blockerForm, setBlockerForm] = useState({ stageId: '', note: '' });
+  const [progressForm, setProgressForm] = useState({ stageId: '', progress: '0' });
+  const [editForm, setEditForm] = useState({ managerUserId: '', plannedStart: '', plannedEnd: '', deadline: '', status: '' });
   const gen = useRef(0);
 
   const load = useCallback(
@@ -265,15 +272,21 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
   useEffect(() => later(() => void load()), [load]);
   useResourceSync([RESOURCE_FAMILIES.projects], {
     visible: true,
-    dirty: stageOpen || memberOpen || taskOpen,
+    dirty: stageOpen || memberOpen || taskOpen || blockerOpen || progressOpen || editOpen,
     onInvalidate: ({ fresh }) => void load(fresh),
   });
 
   useEffect(() => {
     if (!can('projects.update') && !can('tasks.assign')) return;
-    void listAssignees('', 'project_manager')
-      .then((data) => setAssignees(data.items))
-      .catch(() => setAssignees([]));
+    void Promise.all([
+      listAssignees('', 'project_manager').catch(() => ({ items: [] as CrmAssignee[] })),
+      listAssignees('', 'site_engineer').catch(() => ({ items: [] as CrmAssignee[] })),
+      listAssignees('', 'technical_engineer').catch(() => ({ items: [] as CrmAssignee[] })),
+    ]).then(([pm, site, tech]) => {
+      const byId = new Map<string, CrmAssignee>();
+      for (const item of [...pm.items, ...site.items, ...tech.items]) byId.set(item.id, item);
+      setAssignees([...byId.values()]);
+    });
   }, [can]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -285,6 +298,9 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       setStageOpen(false);
       setMemberOpen(false);
       setTaskOpen(false);
+      setBlockerOpen(false);
+      setProgressOpen(false);
+      setEditOpen(false);
       await load(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'));
@@ -341,6 +357,24 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             ) : null}
             <span>
               {t('مدير المشروع', 'Project manager')}: <strong>{lang === 'ar' ? detail.ar_pm : detail.en_pm}</strong>
+              {can('projects.update') ? (
+                <button
+                  type="button"
+                  className="pm-link ms-2"
+                  onClick={() => {
+                    setEditForm({
+                      managerUserId: String(detail.manager_user_id || ''),
+                      plannedStart: isoDay(detail.planned_start),
+                      plannedEnd: isoDay(detail.planned_end),
+                      deadline: isoDay(String(detail.deadline || '')),
+                      status: detail.status,
+                    });
+                    setEditOpen(true);
+                  }}
+                >
+                  {t('تغيير', 'Change')}
+                </button>
+              ) : null}
             </span>
             {detail.approvedContract?.id ? (
               <span>
@@ -359,6 +393,30 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               {moneyOrDash(detail.approvedContract?.revisedAmount ?? detail.contract, fmtCurrency)}
             </span>
           </div>
+          {can('projects.update') ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const current = stages.find((stage) => stage.status !== 'completed') || stages[0];
+                  setProgressForm({ stageId: current?.id || '', progress: String(Number(current?.progress || 0)) });
+                  setProgressOpen(true);
+                }}
+              >
+                {t('تحديث التقدم', 'Update progress')}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const current = stages.find((stage) => stage.status !== 'completed') || stages[0];
+                  setBlockerForm({ stageId: current?.id || '', note: current?.blocker_note || '' });
+                  setBlockerOpen(true);
+                }}
+              >
+                {t('تسجيل معوق', 'Record blocker')}
+              </Button>
+            </>
+          ) : null}
           {can('projects.update') && tab === 'stages' ? (
             <Button onClick={() => setStageOpen(true)}>{t('+ إضافة مرحلة تنفيذ', '+ Add execution stage')}</Button>
           ) : null}
@@ -635,12 +693,40 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                                 disabled={busy}
                                 onClick={() =>
                                   void run(
-                                    () => patchProjectStage(key, stage.id, { status: 'in_progress', progress: Math.max(Number(stage.progress || 0), 1) }),
+                                    () => patchProjectStage(key, stage.id, { status: 'in_progress' }),
                                     t('تم تحديث المرحلة', 'Stage updated')
                                   )
                                 }
                               >
                                 {t('بدء', 'Start')}
+                              </Button>
+                            ) : null}
+                            {can('projects.update') && stage.status === 'blocked' ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(
+                                    () => patchProjectStage(key, stage.id, { status: 'in_progress', blockerNote: null }),
+                                    t('تم حل المعوق', 'Blocker cleared')
+                                  )
+                                }
+                              >
+                                {t('حل المعوق', 'Clear blocker')}
+                              </Button>
+                            ) : null}
+                            {can('projects.update') && stage.status !== 'completed' && stage.status !== 'blocked' ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setBlockerForm({ stageId: stage.id, note: '' });
+                                  setBlockerOpen(true);
+                                }}
+                              >
+                                {t('معوق', 'Blocker')}
                               </Button>
                             ) : null}
                             {can('projects.update') && stage.status !== 'completed' ? (
@@ -704,12 +790,40 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                           disabled={busy}
                           onClick={() =>
                             void run(
-                              () => patchProjectStage(key, stage.id, { status: 'in_progress', progress: Math.max(Number(stage.progress || 0), 1) }),
+                              () => patchProjectStage(key, stage.id, { status: 'in_progress' }),
                               t('تم تحديث المرحلة', 'Stage updated')
                             )
                           }
                         >
                           {t('بدء', 'Start')}
+                        </Button>
+                      ) : null}
+                      {can('projects.update') && stage.status === 'blocked' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(
+                              () => patchProjectStage(key, stage.id, { status: 'in_progress', blockerNote: null }),
+                              t('تم حل المعوق', 'Blocker cleared')
+                            )
+                          }
+                        >
+                          {t('حل المعوق', 'Clear blocker')}
+                        </Button>
+                      ) : null}
+                      {can('projects.update') && stage.status !== 'completed' && stage.status !== 'blocked' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setBlockerForm({ stageId: stage.id, note: '' });
+                            setBlockerOpen(true);
+                          }}
+                        >
+                          {t('معوق', 'Blocker')}
                         </Button>
                       ) : null}
                       {can('projects.update') && stage.status !== 'completed' ? (
@@ -989,6 +1103,175 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             lang={lang}
           />
           <TextField type="date" label={t('الموعد', 'Deadline')} value={taskForm.deadline} onChange={(event) => setTaskForm({ ...taskForm, deadline: event.target.value })} />
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={blockerOpen}
+        onClose={() => setBlockerOpen(false)}
+        title={t('تسجيل معوق', 'Record blocker')}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setBlockerOpen(false)}>
+              {t('إلغاء', 'Cancel')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () =>
+                    patchProjectStage(key, blockerForm.stageId, {
+                      status: 'blocked',
+                      blockerNote: blockerForm.note.trim(),
+                    }),
+                  t('سُجّل المعوق', 'Blocker recorded')
+                )
+              }
+            >
+              {t('حفظ', 'Save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="pm-form-grid">
+          <div className="pm-span-2">
+            <SelectField
+              label={t('المرحلة', 'Stage')}
+              value={blockerForm.stageId}
+              onChange={(event) => setBlockerForm({ ...blockerForm, stageId: event.target.value })}
+              options={stages
+                .filter((stage) => stage.status !== 'completed')
+                .map((stage) => ({
+                  value: stage.id,
+                  label: `${stageCode(stage.sequence_no)} · ${lang === 'ar' ? stage.ar_name : stage.en_name}`,
+                }))}
+            />
+          </div>
+          <div className="pm-span-2">
+            <TextField
+              label={t('وصف المعوق', 'Blocker note')}
+              value={blockerForm.note}
+              onChange={(event) => setBlockerForm({ ...blockerForm, note: event.target.value })}
+            />
+          </div>
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={progressOpen}
+        onClose={() => setProgressOpen(false)}
+        title={t('تحديث التقدم', 'Update progress')}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setProgressOpen(false)}>
+              {t('إلغاء', 'Cancel')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () =>
+                    patchProjectStage(key, progressForm.stageId, {
+                      status: 'in_progress',
+                      progress: Number(progressForm.progress),
+                    }),
+                  t('تم تحديث التقدم', 'Progress updated')
+                )
+              }
+            >
+              {t('حفظ', 'Save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="pm-form-grid">
+          <div className="pm-span-2">
+            <SelectField
+              label={t('المرحلة', 'Stage')}
+              value={progressForm.stageId}
+              onChange={(event) => setProgressForm({ ...progressForm, stageId: event.target.value })}
+              options={stages
+                .filter((stage) => stage.status !== 'completed')
+                .map((stage) => ({
+                  value: stage.id,
+                  label: `${stageCode(stage.sequence_no)} · ${lang === 'ar' ? stage.ar_name : stage.en_name}`,
+                }))}
+            />
+          </div>
+          <TextField
+            type="number"
+            label={t('نسبة الإنجاز', 'Progress %')}
+            value={progressForm.progress}
+            onChange={(event) => setProgressForm({ ...progressForm, progress: event.target.value })}
+          />
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={t('تعديل بيانات المشروع', 'Edit project details')}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>
+              {t('إلغاء', 'Cancel')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                const body: Record<string, unknown> = {};
+                if (editForm.managerUserId) body.managerUserId = editForm.managerUserId;
+                if (editForm.status) body.status = editForm.status;
+                if (editForm.deadline) body.deadline = editForm.deadline;
+                if (editForm.plannedStart) body.plannedStart = editForm.plannedStart;
+                if (editForm.plannedEnd) body.plannedEnd = editForm.plannedEnd;
+                void run(() => patchProject(key, body), t('تم تحديث المشروع', 'Project updated'));
+              }}
+            >
+              {t('حفظ', 'Save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="pm-form-grid">
+          <div className="pm-span-2">
+            <AssigneeField
+              name="managerUserId"
+              label={t('مدير المشروع', 'Project manager')}
+              value={editForm.managerUserId}
+              onChange={(value) => setEditForm({ ...editForm, managerUserId: value })}
+              assignees={assignees}
+              lang={lang}
+            />
+          </div>
+          <SelectField
+            label={t('حالة التنفيذ', 'Execution status')}
+            value={editForm.status}
+            onChange={(event) => setEditForm({ ...editForm, status: event.target.value })}
+            options={[
+              { value: 'onTrack', label: t('منتظم', 'On track') },
+              { value: 'delayed', label: t('متأخر', 'Delayed') },
+              { value: 'atRisk', label: t('معرّض للخطر', 'At risk') },
+            ]}
+          />
+          <TextField
+            type="date"
+            label={t('التسليم المتوقع', 'Expected handover')}
+            value={editForm.deadline}
+            onChange={(event) => setEditForm({ ...editForm, deadline: event.target.value })}
+          />
+          <TextField
+            type="date"
+            label={t('البدء المخطط', 'Planned start')}
+            value={editForm.plannedStart}
+            onChange={(event) => setEditForm({ ...editForm, plannedStart: event.target.value })}
+          />
+          <TextField
+            type="date"
+            label={t('الانتهاء المخطط', 'Planned end')}
+            value={editForm.plannedEnd}
+            onChange={(event) => setEditForm({ ...editForm, plannedEnd: event.target.value })}
+          />
         </div>
       </Drawer>
     </div>

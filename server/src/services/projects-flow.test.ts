@@ -18,13 +18,18 @@ import {
 import { isQuotesSchemaReady, resetQuotesSchemaCache } from './quotes-schema.js';
 import { isProjectManagementSchemaReady, resetProjectManagementSchemaCache } from './projects-schema.js';
 import {
+  addMember,
+  completeProjectTask,
   completeStage,
+  createProjectTask,
   createStage,
   getProject,
   handoverStage,
+  listProjectTasks,
   listProjectsPage,
   patchProject,
   patchStage,
+  removeMember,
 } from './projects.js';
 
 const RUN = `tpm_${Date.now().toString(36)}_${randomBytes(3).toString('hex')}`;
@@ -154,6 +159,72 @@ async function main() {
   const afterPatch = await patchProject(project.rows[0].uid, { status: 'delayed' }, me);
   assert.equal(afterPatch.status, 'delayed');
   assert.equal(String((afterPatch as Record<string, unknown>).commercial_status), 'contracted');
+
+  const renamed = await patchProject(project.rows[0].uid, { managerUserId: userId }, me);
+  assert.equal(String(renamed.ar_pm), 'م');
+  assert.equal(String(renamed.en_pm), 'T');
+
+  await assert.rejects(
+    () => createStage(project.rows[0].uid, { arName: '  ', enName: '  ' }, me),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+
+  const second = await createStage(
+    project.rows[0].uid,
+    { arName: 'مباني', enName: 'Structure', plannedStart: '2027-02-01', plannedEnd: '2027-02-28' },
+    me
+  );
+  const secondId = second.items.find((item) => item.ar_name === 'مباني')?.id as string;
+  await patchStage(project.rows[0].uid, secondId, { status: 'blocked', blockerNote: 'مواد ناقصة' }, me);
+  const blocked = await getProject(project.rows[0].uid, me);
+  const blockedStage = (blocked.stages as Array<Record<string, unknown>>).find((item) => item.id === secondId);
+  assert.equal(blockedStage?.status, 'blocked');
+  assert.equal(blockedStage?.blocker_note, 'مواد ناقصة');
+  await assert.rejects(() => completeStage(project.rows[0].uid, secondId, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
+  await patchStage(project.rows[0].uid, secondId, { status: 'in_progress', blockerNote: null, progress: 70 }, me);
+  const cleared = await getProject(project.rows[0].uid, me);
+  const clearedStage = (cleared.stages as Array<Record<string, unknown>>).find((item) => item.id === secondId);
+  assert.equal(clearedStage?.status, 'in_progress');
+  assert.equal(clearedStage?.blocker_note, null);
+  assert.equal(Number(clearedStage?.progress), 70);
+  assert.ok(Number(cleared.completion) > 0);
+
+  const membered = await addMember(project.rows[0].uid, { userId, roleCode: 'pm' }, me);
+  assert.equal((membered.members as Array<Record<string, unknown>>).length, 1);
+  const memberId = String((membered.members as Array<{ id: string }>)[0].id);
+  const demembered = await removeMember(project.rows[0].uid, memberId, me);
+  assert.equal((demembered.members as Array<unknown>).length, 0);
+
+  const tasksBefore = await listProjectTasks(project.rows[0].uid, me);
+  assert.ok(Array.isArray(tasksBefore.items));
+  const createdTasks = await createProjectTask(
+    project.rows[0].uid,
+    { title: `Task ${RUN}`, assigneeUserId: userId, deadline: '2027-02-01' },
+    me
+  );
+  assert.equal(createdTasks.items.length, 1);
+  const persistedTask = await query<{ n: string }>(
+    `select count(*)::text as n from public.tasks where code = $1`,
+    [createdTasks.items[0].code]
+  );
+  assert.equal(persistedTask.rows[0].n, '1');
+  const done = await completeProjectTask(project.rows[0].uid, String(createdTasks.items[0].id), me);
+  assert.equal(done.items[0].status, 'done');
+  const reopened = await getProject(project.rows[0].uid, me);
+  assert.equal(String(reopened.status), 'delayed');
+  const hidden = actor(userId);
+  const redacted = await getProject(project.rows[0].uid, hidden);
+  assert.equal(redacted.contract, null);
+
+  await query(`delete from public.tasks where code = $1`, [createdTasks.items[0].code]);
 
   if (await isQuotesSchemaReady()) {
     const contract = await query<{ id: string }>(
