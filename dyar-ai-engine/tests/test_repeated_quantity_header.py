@@ -110,3 +110,39 @@ def test_reference_in_another_row_or_range_is_not_evidence() -> None:
 def test_legacy_policy_reproduces_the_old_choice(monkeypatch) -> None:
     monkeypatch.setenv("DYAR_ETL_REPEATED_HEADERS", "last")
     assert detect_layout(_book(REPEATED, ROWS).active).contracted_col() == 6
+
+
+EXECUTED = ["م", "بيان الاعمال", "الوحدة", QTY, "حالي", "حالي", "اجمالي الكميه", "الفئة"]
+
+
+def test_unsettled_executed_header_is_unknown_not_the_cumulative_column(tmp_path) -> None:
+    rows = [[1, "اعمال تجريبيه", "م2", 40, 7, 9, 30, 90]]
+    book = _book(EXECUTED, rows)
+    layout = detect_layout(book.active)
+    assert layout.executed_unresolved
+    assert layout.executed_col() is None
+    bundle = _extract(book, tmp_path)
+    assert [row.quantity.presence for row in bundle.executed_quantities] == [Presence.UNKNOWN]
+    assert [row.quantity.value for row in bundle.contracted_quantities] == [Decimal("40")]
+
+
+def test_repeated_executed_header_is_settled_by_arithmetic(tmp_path) -> None:
+    rows = [[1, "اعمال تجريبيه", "م2", 40, 7, 9, 30, 90, "=H{r}*E{r}"]]
+    layout = detect_layout(_book(EXECUTED, rows).active)
+    assert layout.executed_col() == 5
+    assert not layout.executed_unresolved
+
+
+def test_unsettled_contract_header_leaves_the_executed_quantity_alone() -> None:
+    layout = detect_layout(_book(REPEATED, [[*row[:10], None] for row in ROWS]).active)
+    assert layout.contract_unresolved
+    assert not layout.executed_unresolved
+    assert layout.executed_col() == 8
+
+
+def test_unsettled_bare_quantity_title_is_unknown_for_both(tmp_path) -> None:
+    headers = ["م", "بيان الاعمال", "الوحدة", "الكميه", "الكميه", "الفئة"]
+    layout = detect_layout(_book(headers, [[1, "اعمال", "م2", 4, 5, 90]]).active)
+    assert layout.unresolved == {"qty"}
+    assert layout.executed_unresolved
+    assert layout.contracted(None, None, 7).presence is Presence.UNKNOWN

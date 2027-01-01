@@ -397,7 +397,7 @@ def _extract_certificate(
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         contract_c = layout.contracted_col()
         executed_c = layout.executed_col()
-        qty = calc.observed( executed_c, row)
+        qty = layout.executed(calc, executed_c, row)
         source = _source(item, doc_id, sheet, cell_a1(executed_c or desc_c, row))
         if contract_c or layout.contract_unresolved:
             bundle.contracted_quantities.append(
@@ -414,7 +414,7 @@ def _extract_certificate(
                     source=_source(item, doc_id, sheet, cell_a1(contract_c or desc_c, row)),
                 )
             )
-        if executed_c:
+        if executed_c or layout.executed_unresolved:
             bundle.executed_quantities.append(
                 ExecutedQuantityRow(
                     line_id=stable_id(

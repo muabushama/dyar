@@ -35,6 +35,8 @@ REPEATED_POLICY_ENV = "DYAR_ETL_REPEATED_HEADERS"
 LEGACY_HEADERS = "last"
 SETTLED_HEADERS = "settled"
 UNRESOLVED_PREFIX = "__unresolved__"
+# Certificates title the executed quantity by period alone, without the word quantity.
+PERIOD_QTY = ("الحالي", "حالي", "الحالى")
 
 
 def repeated_header_policy() -> str:
@@ -75,7 +77,8 @@ def _settle_repeated_quantities(sheet: Any, header_idx: int, mapping: dict[str, 
     for index, value in enumerate(_row_values(sheet, header_idx), start=1):
         if value is not None:
             columns.setdefault(normalize_header(str(value)), []).append(index)
-    needles = [normalize_header(token) for token in (*QTY, *CONTRACT_QTY, *EXECUTED_QTY)]
+    titles = (*QTY, *CONTRACT_QTY, *EXECUTED_QTY, *PERIOD_QTY)
+    needles = [normalize_header(token) for token in titles]
     for name, repeated in columns.items():
         if len(repeated) < 2 or not any(needle in name for needle in needles):
             continue
