@@ -22,8 +22,15 @@ from dyar_ai_engine.etl.pipeline import run_etl
 
 FOLDER = "application/vnd.google-apps.folder"
 ROOT = "folderRootId01"
+ALL_FOLDERS = ("SYNTH-Alpha", "SYNTH-Beta", "SYNTH-Gamma", "SYNTH-Delta", "SYNTH-Epsilon")
 LOCKED_FOLDER = "SYNTH-Alpha"
 LOCKED_ID = anonymous_project_id("drive-real", LOCKED_FOLDER)
+LOCK = {
+    "anon_id": LOCKED_ID,
+    "development_anon_ids": [
+        anonymous_project_id("drive-real", name) for name in ALL_FOLDERS if name != LOCKED_FOLDER
+    ],
+}
 FAKE_SA = json.dumps(
     {
         "type": "service_account",
@@ -123,7 +130,7 @@ def test_sealed_sync_never_asks_about_the_locked_folder(tmp_path: Path) -> None:
 
 
 def test_an_installed_lock_seals_every_later_sync_and_is_not_rewritten(tmp_path: Path) -> None:
-    before = _write_lock(tmp_path, {"anon_id": LOCKED_ID})
+    before = _write_lock(tmp_path, LOCK)
     for kwargs in ({}, {"download": False}, {"development_only": True}):
         client = _client()
         sync_dataset(_settings(tmp_path), client=client, **kwargs)
@@ -134,7 +141,9 @@ def test_an_installed_lock_seals_every_later_sync_and_is_not_rewritten(tmp_path:
 @pytest.mark.parametrize(
     ("lock", "explicit"),
     [
-        ({"anon_id": LOCKED_ID}, "anon-000000000000"),
+        (LOCK, "anon-000000000000"),
+        ({"anon_id": LOCKED_ID}, None),
+        ({**LOCK, "development_anon_ids": []}, None),
         ({"anon_id": ""}, None),
         (["not a lock"], LOCKED_ID),
         (None, "SYNTH-Alpha"),
@@ -154,6 +163,41 @@ def test_contradictory_invalid_or_unknown_ids_stop(tmp_path: Path, lock, explici
         assert _lock_path(tmp_path).read_bytes() == before
     else:
         assert not _lock_path(tmp_path).exists()
+
+
+def _rename_locked(client: RecordingClient) -> None:
+    client.files["project0000aa"] = meta("project0000aa", "SYNTH-Renamed", FOLDER, parent=ROOT)
+
+
+@pytest.mark.parametrize("with_lock", [True, False])
+def test_sync_stops_at_the_root_when_the_locked_folder_was_renamed(
+    tmp_path: Path, with_lock: bool
+) -> None:
+    if with_lock:
+        _write_lock(tmp_path, LOCK)
+    client = _client()
+    _rename_locked(client)
+    with pytest.raises(HoldoutLockError):
+        sync_dataset(
+            _settings(tmp_path), client=client, development_only=True, locked_id=LOCKED_ID
+        )
+    assert set(client.asked) == {ROOT}
+
+
+@pytest.mark.parametrize("keep_locked", [True, False])
+@pytest.mark.parametrize("run", [run_audit, run_etl])
+def test_audit_and_etl_refuse_a_folder_on_neither_list(
+    tmp_path: Path, monkeypatch, run, keep_locked: bool
+) -> None:
+    tree = write_synthetic_audit_corpus(tmp_path / "tree")
+    (tree / LOCKED_FOLDER).rename(tree / "SYNTH-Renamed")
+    if keep_locked:
+        (tree / LOCKED_FOLDER).mkdir()
+    before = _write_lock(tmp_path, LOCK)
+    monkeypatch.setattr(identity, "collect_project", pytest.fail)
+    with pytest.raises(AuditBlockedError, match="neither list"):
+        _audit(tmp_path, tree, run)
+    assert _lock_path(tmp_path).read_bytes() == before
 
 
 def test_sealed_client_refuses_ids_it_never_listed() -> None:
@@ -177,7 +221,7 @@ def test_audit_and_etl_stop_when_the_locked_project_is_missing(tmp_path: Path, r
 
     tree = write_synthetic_audit_corpus(tmp_path / "tree")
     shutil.rmtree(tree / LOCKED_FOLDER)
-    before = _write_lock(tmp_path, {"anon_id": LOCKED_ID})
+    before = _write_lock(tmp_path, LOCK)
     with pytest.raises(AuditBlockedError, match="missing"):
         _audit(tmp_path, tree, run)
     assert _lock_path(tmp_path).read_bytes() == before
@@ -193,7 +237,7 @@ def test_audit_never_chooses_a_holdout_for_real_data(tmp_path: Path) -> None:
 def test_audit_and_etl_never_touch_locked_files_left_on_disk(tmp_path: Path, monkeypatch) -> None:
     """Earlier syncs left the locked project's PDFs on some machines."""
     tree = write_synthetic_audit_corpus(tmp_path / "tree")
-    before = _write_lock(tmp_path, {"anon_id": LOCKED_ID})
+    before = _write_lock(tmp_path, LOCK)
     locked = tree / LOCKED_FOLDER
     touched: list[str] = []
     real_collect = identity.collect_project
@@ -234,7 +278,7 @@ def test_old_manifest_entries_for_the_locked_project_are_not_hashed(
 
     settings = _settings(tmp_path)
     sync_dataset(settings, client=_client(), download=True)
-    _write_lock(tmp_path, {"anon_id": LOCKED_ID})
+    _write_lock(tmp_path, LOCK)
     hashed: list[Path] = []
     real = integrity.sha256_file
     monkeypatch.setattr(integrity, "sha256_file", lambda path: hashed.append(path) or real(path))

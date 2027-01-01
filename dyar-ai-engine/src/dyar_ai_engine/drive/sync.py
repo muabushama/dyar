@@ -24,6 +24,7 @@ from dyar_ai_engine.drive.sealed import (
     HoldoutLockError,
     SealedDriveClient,
     finish_sealed_sync,
+    locked_development_ids,
     resolve_locked_id,
 )
 from dyar_ai_engine.drive.types import DriveClient, EntryStatus, TreeEntry
@@ -80,7 +81,12 @@ def sync_dataset(
     drive = client or GoogleDriveClient.from_settings_json(settings.google_service_account_json)
     sealed = None
     if locked is not None:
-        drive = sealed = SealedDriveClient(drive, root_id=folder_id, locked_id=locked)
+        drive = sealed = SealedDriveClient(
+            drive,
+            root_id=folder_id,
+            locked_id=locked,
+            development_ids=locked_development_ids(artifact_root),
+        )
     discovery = discover_dataset(drive, folder_id, page_size=settings.drive_page_size)
     extra_errors: list[str] = []
     tree_root = dataset_tree_root(data_root, folder_id)

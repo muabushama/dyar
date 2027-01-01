@@ -29,7 +29,12 @@ from dyar_ai_engine.audit.split import (
 )
 from dyar_ai_engine.audit.synthetic import DATASET_ID, write_synthetic_audit_corpus
 from dyar_ai_engine.audit.xlsx import audit_xlsx
-from dyar_ai_engine.drive.sealed import HoldoutLockError, resolve_locked_id
+from dyar_ai_engine.drive.sealed import (
+    UNKNOWN_FOLDER,
+    HoldoutLockError,
+    locked_development_ids,
+    resolve_locked_id,
+)
 
 
 @dataclass
@@ -226,21 +231,26 @@ def _require_locked_folder(artifact_root: Path, tree: Path, dataset_id: str) -> 
     """The locked id and its folder name. Real data is never audited under a guessed holdout."""
     try:
         locked_id = resolve_locked_id(artifact_root, None)
+        known = locked_development_ids(artifact_root)
     except HoldoutLockError as exc:
         raise AuditBlockedError(str(exc)) from exc
-    if locked_id is None:
+    if locked_id is None or known is None:
         raise AuditBlockedError(
             "No holdout lock. Run `sync --development-only --locked-id <id>` first. "
             "A holdout is never chosen automatically for real data."
         )
-    for folder in list_project_folders(tree):
-        relative = folder.relative_to(tree).as_posix()
-        if anonymous_project_id(dataset_id, relative) == locked_id:
-            return locked_id, relative
-    raise AuditBlockedError(
-        "The locked project is missing from the dataset tree. The lock was not changed. "
-        "Run `sync --development-only` to restore its empty folder."
-    )
+    by_id = {
+        anonymous_project_id(dataset_id, folder.relative_to(tree).as_posix()): folder.name
+        for folder in list_project_folders(tree)
+    }
+    if set(by_id) - known - {locked_id}:
+        raise AuditBlockedError(UNKNOWN_FOLDER)
+    if locked_id not in by_id:
+        raise AuditBlockedError(
+            "The locked project is missing from the dataset tree. The lock was not changed. "
+            "Run `sync --development-only` to restore its empty folder."
+        )
+    return locked_id, by_id[locked_id]
 
 
 def _write_private_report(artifact_root: Path, result: AuditResult, guard: HoldoutGuard) -> Path:
