@@ -20,7 +20,7 @@ import { isAbortError, moduleNeedsErpState } from './erp-state';
 import { BUSINESS_TZ, cairoBusinessDate } from './business-time';
 import { moneyFormat } from './money';
 import type { CoreValuesPayload } from './core-values';
-import { API_URL, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setCoreValuesRequiredListener, setMemorySessionToken } from './dyar-api';
+import { resolveApiOrigin, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setCoreValuesRequiredListener, setMemorySessionToken } from './dyar-api';
 import {
   AuthSessionUser,
   CheckVal,
@@ -211,11 +211,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       }
       setApiError(
         langRef.current === 'ar'
-          ? API_URL
-            ? `تعذر الاتصال بخادم ديار على ${API_URL}. شغّل الـ API ثم أعد المحاولة.`
+          ? resolveApiOrigin()
+            ? `تعذر الاتصال بخادم ديار على ${resolveApiOrigin()}. شغّل الـ API ثم أعد المحاولة.`
             : 'تعذر الاتصال بخادم ديار. شغّل الـ API ثم أعد المحاولة.'
-          : API_URL
-            ? `Cannot reach the DYAR API at ${API_URL}. Start the API server and retry.`
+          : resolveApiOrigin()
+            ? `Cannot reach the DYAR API at ${resolveApiOrigin()}. Start the API server and retry.`
             : 'Cannot reach the DYAR API. Start the API server and retry.'
       );
     } finally {
@@ -296,8 +296,8 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         if (controller.signal.aborted || isAbortError(error)) return;
         setStateError(
           langRef.current === 'ar'
-            ? `تعذر تحميل بيانات التشغيل من ${API_URL}.`
-            : `Could not load operational data from ${API_URL}.`
+            ? `تعذر تحميل بيانات التشغيل من ${resolveApiOrigin()}.`
+            : `Could not load operational data from ${resolveApiOrigin()}.`
         );
       }
     })();

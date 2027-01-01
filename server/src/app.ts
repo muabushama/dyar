@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import { config } from './config.js';
+import { isAllowedBrowserOrigin } from './http/browser-origin.js';
 import { ZodError } from 'zod';
 import { HttpError } from './errors.js';
 import { attachRequestId, handleAuthError, requireSession } from './middleware/auth.js';
@@ -38,7 +39,13 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: config.corsOrigin.split(',').map((value) => value.trim()),
+      origin(origin, callback) {
+        if (!origin || isAllowedBrowserOrigin(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
       allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id', 'x-dyar-filename'],
     })

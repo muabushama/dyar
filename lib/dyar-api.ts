@@ -21,10 +21,7 @@ import {
 import { beginLocalMutation, markLocalMutation } from './sync/coordinator';
 import { NETWORK_LIMITS } from './sync/policy';
 import { DyarErpState } from './dyar-types';
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000');
+import { resolveApiOrigin } from './api-origin';
 
 let memorySessionToken = '';
 const getFlights = new Map<string, Promise<unknown>>();
@@ -110,7 +107,7 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}, attempt 
   const started = Date.now();
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(`${resolveApiOrigin()}${path}`, {
       ...init,
       headers,
       credentials: 'include',
@@ -250,7 +247,7 @@ export async function dyarFetch(path: string, init: DyarRequestInit = {}): Promi
 export async function fetchAuthorizedBlob(path: string): Promise<Blob> {
   const headers = new Headers();
   if (memorySessionToken) headers.set('Authorization', `Bearer ${memorySessionToken}`);
-  const response = await fetch(`${API_URL}${path}`, { headers, credentials: 'include' });
+  const response = await fetch(`${resolveApiOrigin()}${path}`, { headers, credentials: 'include' });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     throw new DyarApiError(response.status, 'API_ERROR', body.error || `Export failed (${response.status})`);
@@ -268,4 +265,4 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
   URL.revokeObjectURL(url);
 }
 
-export { API_URL };
+export { resolveApiOrigin };
