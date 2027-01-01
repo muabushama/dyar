@@ -303,6 +303,26 @@ async function main() {
     [createdTasks.items[0].code]
   );
   assert.equal(persistedTask.rows[0].n, '1');
+  const ambiguous = await query<{ id: string; code: string }>(
+    `insert into public.tasks (
+       code, ar_title, en_title, emp_code, ar_proj, en_proj, deadline, status, project_id
+     ) values ($1,'ملتبس','Ambiguous','x',$2,$3,'2027-02-01','inProgress',$4::bigint)
+     returning id::text, code`,
+    [`TSK-AMB-${RUN}`, 'مشروع', 'Project', other.rows[0].id]
+  );
+  const scopedTasks = await listProjectTasks(project.rows[0].uid, me);
+  assert.equal(
+    scopedTasks.items.some((item) => item.code === ambiguous.rows[0].code),
+    false
+  );
+  await assert.rejects(
+    () => completeProjectTask(project.rows[0].uid, ambiguous.rows[0].id, me),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 404);
+      return true;
+    }
+  );
   await assert.rejects(() => removeMember(project.rows[0].uid, outsiderMember.id, me), (err: unknown) => {
     assert.ok(err instanceof HttpError);
     assert.equal(err.status, 400);
@@ -311,6 +331,10 @@ async function main() {
   });
   const done = await completeProjectTask(project.rows[0].uid, String(createdTasks.items[0].id), me);
   assert.equal(done.items[0].status, 'done');
+  const leftover = await query<{ status: string }>(`select status from public.tasks where code = $1`, [
+    ambiguous.rows[0].code,
+  ]);
+  assert.equal(leftover.rows[0].status, 'inProgress');
   const demembered = await removeMember(project.rows[0].uid, outsiderMember.id, me);
   assert.equal(
     (demembered.members as Array<{ user_id: string }>).some((item) => item.user_id === outsider.rows[0].id),
@@ -322,7 +346,9 @@ async function main() {
   const redacted = await getProject(project.rows[0].uid, hidden);
   assert.equal(redacted.contract, null);
 
-  await query(`delete from public.tasks where code = $1`, [createdTasks.items[0].code]);
+  await query(`delete from public.tasks where code = any($1::text[])`, [
+    [createdTasks.items[0].code, ambiguous.rows[0].code],
+  ]);
   await query(`delete from public.project_members where project_id = any($1::bigint[])`, [
     [project.rows[0].id, other.rows[0].id],
   ]);

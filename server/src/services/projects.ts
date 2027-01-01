@@ -214,9 +214,8 @@ async function loadProjectTasks(project: ManagedProject) {
            left join public.users u on u.id = t.assignee_user_id
            left join public.staff s on s.id = t.staff_id
           where t.project_id = $1::bigint
-             or (t.project_id is null and (t.ar_proj = $2 or t.en_proj = $3))
           order by t.deadline, t.id`,
-        [project.id, project.ar_name, project.en_name]
+        [project.id]
       )
     : await query(
         `select t.id::text, t.code, t.ar_title, t.en_title, t.deadline::text, t.status,
@@ -496,18 +495,7 @@ export async function getProject(id: string, user: AuthUser = currentUser()) {
 
 export async function createProjectRecord(input: NewProjectInput) {
   assertPermission(currentUser(), 'projects.create');
-  const created = await createPreliminaryProject(input);
-  if (input.managerUserId) {
-    const row = await query<{ id: string }>(
-      `select id::text from public.projects
-        where manager_user_id = $1::uuid
-        order by created_at desc nulls last, id desc
-        limit 1`,
-      [input.managerUserId]
-    );
-    if (row.rows[0]) await ensureProjectMember(row.rows[0].id, input.managerUserId, 'pm');
-  }
-  return created;
+  return createPreliminaryProject(input);
 }
 
 export async function patchProject(
@@ -911,23 +899,15 @@ export async function createProjectTask(
 
 export async function completeProjectTask(projectId: string, taskId: string, user: AuthUser = currentUser()) {
   assertPermission(user, 'tasks.update');
+  await assertProjectManagementSchema();
   const project = await scopedProject(user, projectId);
-  const ready = await isProjectManagementSchemaReady();
-  const updated = ready
-    ? await query(
-        `update public.tasks
-            set status = 'done', updated_at = now()
-          where (id::text = $1 or code = $1)
-            and (project_id = $2::bigint or (project_id is null and (ar_proj = $3 or en_proj = $4)))`,
-        [taskId, project.id, project.ar_name, project.en_name]
-      )
-    : await query(
-        `update public.tasks
-            set status = 'done', updated_at = now()
-          where (id::text = $1 or code = $1)
-            and (ar_proj = $2 or en_proj = $3)`,
-        [taskId, project.ar_name, project.en_name]
-      );
+  const updated = await query(
+    `update public.tasks
+        set status = 'done', updated_at = now()
+      where (id::text = $1 or code = $1)
+        and project_id = $2::bigint`,
+    [taskId, project.id]
+  );
   if (!updated.rowCount) throw notFound('Task', taskId);
   await writeAudit({
     actorUserId: user.id,

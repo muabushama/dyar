@@ -1280,6 +1280,14 @@ export async function initializeProject(
         manager.id,
       ]
     );
+    const pmRole = await client.query<{ id: string }>(`select id from public.roles where code = 'pm'`);
+    if (!pmRole.rowCount) throw badRequest('Unknown role');
+    await client.query(
+      `insert into public.project_members (project_id, user_id, role_id)
+       values ($1::bigint, $2::uuid, $3::uuid)
+       on conflict (project_id, user_id, role_id) do nothing`,
+      [inserted.rows[0].id, manager.id, pmRole.rows[0].id]
+    );
     await client.query(`update public.leads set preliminary_project_id = $2::bigint, updated_at = now() where id = $1::bigint`, [
       row.id,
       inserted.rows[0].id,

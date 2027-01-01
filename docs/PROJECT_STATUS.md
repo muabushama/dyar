@@ -15,7 +15,15 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 ## Current
 
-**Phase 6 Project Management essential core** on `feature/project-management` (additive `018_project_management_core`, not in `REQUIRED_MIGRATIONS`). Handover requires `projects.approve` with no `projects.update` fallback. Payment stages stay `unavailable` / `unverified` / `recorded` — never paid. Do not merge, migrate production, or deploy without owner authorization.
+**Phase 6 Project Management essential core** on `feature/project-management` (PR #22, additive `018_project_management_core`, not in `REQUIRED_MIGRATIONS`). Handover requires `projects.approve` with no `projects.update` fallback. Payment stages stay `unavailable` / `unverified` / `recorded` — never paid.
+
+Owner-authorized production cutover for **018 only** (do not execute until the owner says so):
+
+1. Backup production Postgres.
+2. Confirm `dyar_schema_migrations` has `000`–`017` and does **not** include `018`.
+3. `npm run migrate --prefix server` with `DATABASE_MIGRATION_URL` as the production postgres pooler user. Never during API startup. Never copy isolated URLs into production.
+4. Verify checksum for `018_project_management_core`. Runtime stays `DATABASE_RUNTIME_URL` as `dyar_runtime.{jhifebtucmakeugwophu}` with no `CREATE` on `public`.
+5. **Manual merge of PR #22** only after owner authorization. Do not deploy Hostinger until that merge is authorized.
 
 **Daily Core Values acknowledgement** is on `main` (PR #21, additive `017`). Do not migrate production or deploy without owner authorization.
 
