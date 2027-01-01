@@ -1,0 +1,758 @@
+import {
+  assertPermission,
+  assertResourceAccess,
+  hasPermission,
+  resolveProjectAccess,
+  type ProjectAccess,
+} from '../auth/authorize.js';
+import { auditUuid, writeAudit } from '../auth/audit.js';
+import { currentUser } from '../auth/context.js';
+import type { AuthUser } from '../auth/types.js';
+import { query, withTransaction } from '../db.js';
+import { badRequest, forbidden, notFound } from '../errors.js';
+import { pageResult, parsePage, type PageResult } from '../paging.js';
+import { isQuotesSchemaReady } from './quotes-schema.js';
+import { assertProjectManagementSchema, isProjectManagementSchemaReady } from './projects-schema.js';
+import { createProject as createPreliminaryProject, redactProjectFinancials } from './erp.js';
+import type { ProjectRow } from '../mappers.js';
+import type { NewProjectInput } from '../types.js';
+
+const STAGE_STATUSES = ['pending', 'in_progress', 'completed', 'blocked'] as const;
+const PROJECT_STATUSES = ['onTrack', 'delayed', 'atRisk'] as const;
+const MEMBER_ROLES = ['pm', 'site_eng', 'tech_mgr', 'qc_mgr'] as const;
+
+type StageStatus = (typeof STAGE_STATUSES)[number];
+
+function projectFilterSql(access: ProjectAccess, alias = 'p', start = 1): { sql: string; params: unknown[]; next: number } {
+  if (access.kind === 'all') return { sql: 'true', params: [], next: start };
+  if (access.kind === 'none') return { sql: 'false', params: [], next: start };
+  return {
+    sql: `(${alias}.uid::text = any($${start}) or ${alias}.id::text = any($${start}) or ${alias}.code = any($${start}))`,
+    params: [access.ids],
+    next: start + 1,
+  };
+}
+
+function isStageStatus(value: string): value is StageStatus {
+  return (STAGE_STATUSES as readonly string[]).includes(value);
+}
+
+const PAYMENT_STATUSES = ['unavailable', 'unverified', 'recorded'] as const;
+
+async function mapPaymentStages(
+  rows: Array<Record<string, unknown>>,
+  flags: { selling: boolean; balances: boolean }
+) {
+  const redact = (row: Record<string, unknown>, status: (typeof PAYMENT_STATUSES)[number], allocated: string | null) => ({
+    ...row,
+    amount: flags.selling ? row.amount ?? null : null,
+    payment_status: status,
+    allocated,
+  });
+  const paymentsExist = await query(
+    `select 1 from information_schema.tables where table_schema = 'public' and table_name = 'payment_allocations'`
+  );
+  if (!paymentsExist.rowCount) return rows.map((row) => redact(row, 'unavailable', null));
+  if (!flags.balances) return rows.map((row) => redact(row, 'unverified', null));
+  const stageLink = await query(
+    `select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'payment_allocations' and column_name = 'payment_stage_id'`
+  );
+  if (!stageLink.rowCount) return rows.map((row) => redact(row, 'unverified', null));
+  const allocated = await query<{ stage_id: string; total: string }>(
+    `select payment_stage_id::text as stage_id, coalesce(sum(amount),0)::text as total
+       from public.payment_allocations
+      where payment_stage_id is not null
+      group by payment_stage_id`
+  ).catch(() => ({ rows: [] as Array<{ stage_id: string; total: string }> }));
+  const byStage = new Map(allocated.rows.map((row) => [row.stage_id, row.total]));
+  return rows.map((row) => {
+    const mapped = byStage.get(String(row.id));
+    return redact(row, mapped == null ? 'unverified' : 'recorded', mapped ?? null);
+  });
+}
+
+type ManagedProject = ProjectRow & {
+  planned_start?: string | null;
+  planned_end?: string | null;
+  commercial_status?: string;
+  unit_id?: string | null;
+};
+
+async function scopedProject(user: AuthUser, id: string): Promise<ManagedProject> {
+  const row = await query<ProjectRow & { planned_start: string | null; planned_end: string | null }>(
+    `select * from public.projects
+      where uid::text = $1 or code = $1 or id::text = $1
+      limit 1`,
+    [id]
+  );
+  const project = row.rows[0];
+  if (!project) throw notFound('Project', id);
+  const access = await resolveProjectAccess(user);
+  if (access.kind === 'none') throw forbidden('Forbidden');
+  if (access.kind === 'ids') {
+    const keys = [String(project.uid || ''), String(project.id), project.code];
+    const matched = keys.find((key) => access.ids.includes(key));
+    assertResourceAccess(user, {
+      projectId: matched || String(project.uid || project.id),
+      assignedProjectIds: access.ids,
+    });
+  }
+  return project;
+}
+
+function durationDays(start: string | null | undefined, end: string | null | undefined): number {
+  if (!start || !end) return 0;
+  const a = Date.parse(`${start}T00:00:00Z`);
+  const b = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 0;
+  return Math.floor((b - a) / 86_400_000) + 1;
+}
+
+async function recomputeCompletion(projectId: string): Promise<number> {
+  const stages = await query<{ progress: string; planned_start: string | null; planned_end: string | null }>(
+    `select progress::text, planned_start::text, planned_end::text
+       from public.project_stages where project_id = $1::bigint`,
+    [projectId]
+  );
+  if (!stages.rowCount) {
+    await query(`update public.projects set completion = 0, updated_at = now() where id = $1::bigint`, [projectId]);
+    return 0;
+  }
+  let weighted = 0;
+  let weight = 0;
+  for (const stage of stages.rows) {
+    const days = durationDays(stage.planned_start, stage.planned_end) || 1;
+    weighted += Number(stage.progress || 0) * days;
+    weight += days;
+  }
+  const completion = Math.max(0, Math.min(100, Math.round(weight ? weighted / weight : 0)));
+  await query(`update public.projects set completion = $2, updated_at = now() where id = $1::bigint`, [projectId, completion]);
+  return completion;
+}
+
+export async function listProjectsPage(
+  raw: Record<string, unknown> = {},
+  user: AuthUser = currentUser()
+): Promise<
+  PageResult<ProjectRow> & {
+    totals: Record<string, number | string | null>;
+    kpis: Record<string, number>;
+  }
+> {
+  assertPermission(user, 'projects.read');
+  const page = parsePage(raw, ['id', 'code', 'deadline', 'status', 'completion'], 'id');
+  const access = await resolveProjectAccess(user);
+  const pf = projectFilterSql(access, 'p', 1);
+  const params: unknown[] = [...pf.params];
+  const filters: string[] = [pf.sql];
+  const q = page.q;
+  if (q) {
+    params.push(`%${q}%`);
+    filters.push(
+      `(p.code ilike $${params.length} or p.ar_name ilike $${params.length} or p.en_name ilike $${params.length} or p.ar_client ilike $${params.length} or p.en_client ilike $${params.length})`
+    );
+  }
+  const status = String(raw.status || '').trim();
+  if (status && (PROJECT_STATUSES as readonly string[]).includes(status)) {
+    params.push(status);
+    filters.push(`p.status = $${params.length}`);
+  }
+  const commercial = String(raw.commercialStatus || raw.commercial_status || '').trim();
+  if (commercial === 'preliminary' || commercial === 'contracted') {
+    params.push(commercial);
+    filters.push(`p.commercial_status = $${params.length}`);
+  }
+  const manager = String(raw.managerUserId || raw.manager_user_id || '').trim();
+  if (manager) {
+    params.push(manager);
+    filters.push(`p.manager_user_id::text = $${params.length}`);
+  }
+  const customer = String(raw.customerId || raw.customer_id || '').trim();
+  if (customer) {
+    params.push(customer);
+    filters.push(`p.customer_id::text = $${params.length}`);
+  }
+  const bucket = String(raw.bucket || '').trim();
+  if (bucket === 'completed') filters.push(`p.completion >= 100`);
+  if (bucket === 'active') filters.push(`p.completion < 100`);
+  if (bucket === 'delayed') filters.push(`p.status = 'delayed' and p.completion < 100`);
+  const where = filters.join(' and ');
+  const sort = ['id', 'code', 'deadline', 'status', 'completion'].includes(page.sort) ? page.sort : 'id';
+  const total = await query<{ n: string }>(`select count(*)::text as n from public.projects p where ${where}`, params);
+  const kpi = await query<{ total: string; active: string; delayed: string; completed: string }>(
+    `select count(*)::text as total,
+            count(*) filter (where p.completion < 100)::text as active,
+            count(*) filter (where p.status = 'delayed' and p.completion < 100)::text as delayed,
+            count(*) filter (where p.completion >= 100)::text as completed
+       from public.projects p where ${pf.sql}`,
+    pf.params
+  );
+  const selling = hasPermission(user, 'finance.selling.read');
+  let contractValue: string | null = null;
+  if (selling) {
+    if (await isQuotesSchemaReady()) {
+      const money = await query<{ n: string }>(
+        `select coalesce(sum(x.amount), 0)::text as n
+           from (
+             select c.contractual_amount
+                    + coalesce((
+                        select sum(a.selling_amount)
+                          from public.contract_addenda a
+                         where a.contract_id = c.id
+                           and a.status in ('accepted', 'signed')
+                      ), 0) as amount
+               from public.contracts c
+               join public.projects p on p.id = c.project_id
+              where ${pf.sql}
+                and c.status in ('approved', 'confirmed', 'signed')
+           ) x`,
+        pf.params
+      );
+      contractValue = money.rows[0]?.n || '0';
+    } else {
+      const money = await query<{ n: string }>(
+        `select coalesce(sum(p.contract), 0)::text as n from public.projects p where ${pf.sql}`,
+        pf.params
+      );
+      contractValue = money.rows[0]?.n || '0';
+    }
+  }
+  const rows = await query(
+    `select p.*,
+            (select ps.ar_name from public.project_stages ps
+              where ps.project_id = p.id
+              order by case ps.status when 'in_progress' then 0 when 'blocked' then 1 when 'pending' then 2 else 3 end, ps.sequence_no
+              limit 1) as current_stage_ar,
+            (select ps.en_name from public.project_stages ps
+              where ps.project_id = p.id
+              order by case ps.status when 'in_progress' then 0 when 'blocked' then 1 when 'pending' then 2 else 3 end, ps.sequence_no
+              limit 1) as current_stage_en
+       from public.projects p
+      where ${where}
+      order by p.${sort} ${page.dir}
+      limit $${params.length + 1} offset $${params.length + 2}`,
+    [...params, page.limit, page.offset]
+  );
+  return {
+    ...pageResult(
+      rows.rows.map((row) => redactProjectFinancials(row as ProjectRow, user)),
+      Number(total.rows[0]?.n || 0),
+      page
+    ),
+    totals: {
+      total: Number(kpi.rows[0]?.total || 0),
+      active: Number(kpi.rows[0]?.active || 0),
+      delayed: Number(kpi.rows[0]?.delayed || 0),
+      completed: Number(kpi.rows[0]?.completed || 0),
+      contractValue,
+    },
+    kpis: {
+      total: Number(kpi.rows[0]?.total || 0),
+      active: Number(kpi.rows[0]?.active || 0),
+      delayed: Number(kpi.rows[0]?.delayed || 0),
+      completed: Number(kpi.rows[0]?.completed || 0),
+    },
+  };
+}
+
+async function commercialLinks(projectId: string, user: AuthUser) {
+  const selling = hasPermission(user, 'finance.selling.read');
+  if (!(await isQuotesSchemaReady())) {
+    return { approvedContract: null, addenda: [], boq: null, paymentStages: [] as unknown[] };
+  }
+  const contract = await query(
+    `select c.id, c.status, c.contractual_amount, c.confirmed_at, c.approved_at
+       from public.contracts c
+      where c.project_id = $1::bigint
+        and c.status in ('approved', 'confirmed', 'signed')
+      order by c.confirmed_at desc nulls last, c.updated_at desc
+      limit 1`,
+    [projectId]
+  );
+  const row = contract.rows[0] as
+    | { id: string; status: string; contractual_amount: string; confirmed_at: string | null; approved_at: string | null }
+    | undefined;
+  if (!row) {
+    const boqOnly = await query(
+      `select id, version_no, status from public.boq_versions
+        where project_id = $1::bigint and status in ('approved', 'accepted')
+        order by version_no desc limit 1`,
+      [projectId]
+    );
+    return { approvedContract: null, addenda: [], boq: boqOnly.rows[0] || null, paymentStages: [] };
+  }
+  const addenda = await query(
+    `select id, status, selling_amount from public.contract_addenda
+      where contract_id = $1::uuid and status in ('accepted', 'signed')
+      order by created_at`,
+    [row.id]
+  );
+  const boq = await query(
+    `select id, version_no, status from public.boq_versions
+      where project_id = $1::bigint and status in ('approved', 'accepted')
+      order by version_no desc limit 1`,
+    [projectId]
+  );
+  const stages = await query(
+    `select id, sequence_no, name, due_on, amount, percent, conditions
+       from public.contract_payment_stages
+      where contract_id = $1::uuid
+      order by sequence_no`,
+    [row.id]
+  );
+  const balances = hasPermission(user, 'finance.balances.read');
+  const paymentStages = await mapPaymentStages(stages.rows, { selling, balances });
+  const addendaAmount = addenda.rows.reduce((sum, item) => sum + Number(item.selling_amount || 0), 0);
+  const original = Number(row.contractual_amount || 0);
+  return {
+    approvedContract: {
+      id: row.id,
+      status: row.status,
+      contractualAmount: selling ? row.contractual_amount : null,
+      revisedAmount: selling ? String(original + addendaAmount) : null,
+    },
+    addenda: addenda.rows.map((item) => ({
+      id: item.id,
+      status: item.status,
+      sellingAmount: selling ? item.selling_amount : null,
+    })),
+    boq: boq.rows[0] || null,
+    paymentStages,
+  };
+}
+
+export async function getProject(id: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.read');
+  const project = await scopedProject(user, id);
+  const links = await commercialLinks(String(project.id), user);
+  const stagesReady = await isProjectManagementSchemaReady();
+  const stages = stagesReady
+    ? await query(
+        `select s.*, u.ar_name as responsible_ar, u.en_name as responsible_en
+           from public.project_stages s
+           left join public.users u on u.id = s.responsible_user_id
+          where s.project_id = $1::bigint
+          order by s.sequence_no`,
+        [project.id]
+      )
+    : { rows: [] };
+  const members = await query(
+    `select pm.id, pm.user_id, pm.role_id, r.code as role_code, u.ar_name, u.en_name, u.username
+       from public.project_members pm
+       join public.users u on u.id = pm.user_id
+       join public.roles r on r.id = pm.role_id
+      where pm.project_id = $1::bigint
+      order by r.code, u.ar_name`,
+    [project.id]
+  );
+  const unit = project.unit_id
+    ? await query(
+        `select id, unit_code, address_line, unit_type, area_m2 from public.units where id = $1::uuid`,
+        [project.unit_id]
+      )
+    : { rows: [] };
+  return redactProjectFinancials(
+    {
+      ...project,
+      ...links,
+      stages: stages.rows,
+      members: members.rows,
+      unit: unit.rows[0] || null,
+    } as ProjectRow & Record<string, unknown>,
+    user
+  );
+}
+
+export async function createProjectRecord(input: NewProjectInput) {
+  assertPermission(currentUser(), 'projects.create');
+  return createPreliminaryProject(input);
+}
+
+export async function patchProject(
+  id: string,
+  input: {
+    managerUserId?: string;
+    plannedStart?: string | null;
+    plannedEnd?: string | null;
+    status?: string;
+    deadline?: string | null;
+  },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'projects.update');
+  const project = await scopedProject(user, id);
+  if (input.status && !(PROJECT_STATUSES as readonly string[]).includes(input.status)) {
+    throw badRequest('Invalid project status');
+  }
+  if (input.managerUserId) {
+    const manager = await query(`select id from public.users where id = $1::uuid and is_active = true`, [input.managerUserId]);
+    if (!manager.rowCount) throw badRequest('Project manager must be an active user');
+  }
+  const sets = ['updated_at = now()'];
+  const params: unknown[] = [project.id];
+  const add = (sql: string, value: unknown) => {
+    params.push(value);
+    sets.push(sql.replace('?', `$${params.length}`));
+  };
+  if (input.managerUserId) add('manager_user_id = ?::uuid', input.managerUserId);
+  if (input.plannedStart !== undefined) add('planned_start = ?::date', input.plannedStart);
+  if (input.plannedEnd !== undefined) add('planned_end = ?::date', input.plannedEnd);
+  if (input.status) add('status = ?', input.status);
+  if (input.deadline !== undefined) add('deadline = ?::date', input.deadline);
+  await query(`update public.projects set ${sets.join(', ')} where id = $1::bigint`, params);
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.update',
+    module: 'projects',
+    entityType: 'projects',
+    entityId: String(project.uid || project.id),
+    projectId: auditUuid(String(project.uid || '')),
+    redactedChanges: { managerUserId: input.managerUserId, status: input.status },
+  });
+  return getProject(String(project.uid || project.id), user);
+}
+
+export async function listStages(projectId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.read');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  const rows = await query(
+    `select s.*, u.ar_name as responsible_ar, u.en_name as responsible_en
+       from public.project_stages s
+       left join public.users u on u.id = s.responsible_user_id
+      where s.project_id = $1::bigint
+      order by s.sequence_no`,
+    [project.id]
+  );
+  return { items: rows.rows, projectId: String(project.uid || project.id) };
+}
+
+export async function createStage(
+  projectId: string,
+  input: {
+    arName: string;
+    enName: string;
+    responsibleUserId?: string;
+    plannedStart?: string;
+    plannedEnd?: string;
+    notes?: string;
+  },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'projects.update');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  const arName = input.arName.trim();
+  const enName = input.enName.trim();
+  if (!arName || !enName) throw badRequest('Stage name is required');
+  const seq = await query<{ n: string }>(
+    `select coalesce(max(sequence_no), 0) + 1 as n from public.project_stages where project_id = $1::bigint`,
+    [project.id]
+  );
+  const inserted = await query<{ id: string }>(
+    `insert into public.project_stages (
+       project_id, sequence_no, name, ar_name, en_name, status, planned_start, planned_end,
+       responsible_user_id, notes, progress
+     ) values ($1::bigint, $2, $3, $3, $4, 'pending', $5::date, $6::date, $7::uuid, $8, 0)
+     returning id`,
+    [
+      project.id,
+      Number(seq.rows[0]?.n || 1),
+      arName,
+      enName,
+      input.plannedStart || null,
+      input.plannedEnd || null,
+      input.responsibleUserId || null,
+      input.notes || null,
+    ]
+  );
+  await recomputeCompletion(String(project.id));
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.stage.create',
+    module: 'projects',
+    entityType: 'project_stages',
+    entityId: inserted.rows[0].id,
+    projectId: auditUuid(String(project.uid || '')),
+    redactedChanges: { arName },
+  });
+  return listStages(String(project.uid || project.id), user);
+}
+
+export async function patchStage(
+  projectId: string,
+  stageId: string,
+  input: {
+    arName?: string;
+    enName?: string;
+    responsibleUserId?: string | null;
+    plannedStart?: string | null;
+    plannedEnd?: string | null;
+    progress?: number;
+    status?: string;
+    blockerNote?: string | null;
+    notes?: string | null;
+  },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'projects.update');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  const existing = await query<{ id: string; status: string }>(
+    `select id, status from public.project_stages where id = $1::uuid and project_id = $2::bigint`,
+    [stageId, project.id]
+  );
+  if (!existing.rowCount) throw notFound('Stage', stageId);
+  if (input.status && !isStageStatus(input.status)) throw badRequest('Invalid stage status');
+  if (input.status === 'blocked' && !String(input.blockerNote || '').trim()) {
+    throw badRequest('A blocker note is required when a stage is blocked');
+  }
+  if (input.status === 'completed') {
+    throw badRequest('Use the complete endpoint to finish a stage');
+  }
+  const progress = input.progress;
+  if (progress != null && (!Number.isFinite(progress) || progress < 0 || progress > 100)) {
+    throw badRequest('Progress must be between 0 and 100');
+  }
+  await query(
+    `update public.project_stages
+        set ar_name = coalesce($3::text, ar_name),
+            en_name = coalesce($4::text, en_name),
+            name = coalesce($3::text, name),
+            responsible_user_id = case when $5::text = '' then responsible_user_id when $5 is null then null else $5::uuid end,
+            planned_start = coalesce($6::date, planned_start),
+            planned_end = coalesce($7::date, planned_end),
+            progress = coalesce($8::numeric, progress),
+            status = coalesce($9::text, status),
+            blocker_note = coalesce($10::text, blocker_note),
+            notes = coalesce($11::text, notes),
+            updated_at = now()
+      where id = $1::uuid and project_id = $2::bigint`,
+    [
+      stageId,
+      project.id,
+      input.arName?.trim() || null,
+      input.enName?.trim() || null,
+      input.responsibleUserId === undefined ? '' : input.responsibleUserId,
+      input.plannedStart === undefined ? null : input.plannedStart,
+      input.plannedEnd === undefined ? null : input.plannedEnd,
+      progress ?? null,
+      input.status || null,
+      input.blockerNote === undefined ? null : input.blockerNote,
+      input.notes === undefined ? null : input.notes,
+    ]
+  );
+  await recomputeCompletion(String(project.id));
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.stage.update',
+    module: 'projects',
+    entityType: 'project_stages',
+    entityId: stageId,
+    projectId: auditUuid(String(project.uid || '')),
+    redactedChanges: { status: input.status, progress },
+  });
+  return listStages(String(project.uid || project.id), user);
+}
+
+export async function completeStage(projectId: string, stageId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.update');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  const existing = await query<{ id: string; status: string }>(
+    `select id, status from public.project_stages where id = $1::uuid and project_id = $2::bigint`,
+    [stageId, project.id]
+  );
+  if (!existing.rowCount) throw notFound('Stage', stageId);
+  if (existing.rows[0].status === 'blocked') throw badRequest('Clear the blocker before completing the stage');
+  await query(
+    `update public.project_stages
+        set status = 'completed', progress = 100, completed_at = now(), blocker_note = null, updated_at = now()
+      where id = $1::uuid`,
+    [stageId]
+  );
+  await recomputeCompletion(String(project.id));
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.stage.complete',
+    module: 'projects',
+    entityType: 'project_stages',
+    entityId: stageId,
+    projectId: auditUuid(String(project.uid || '')),
+  });
+  return listStages(String(project.uid || project.id), user);
+}
+
+export async function handoverStage(projectId: string, stageId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.approve');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  if (project.commercial_status !== 'contracted') {
+    throw badRequest('Handover requires a confirmed commercial contract. Confirm the contract first.');
+  }
+  const existing = await query<{ id: string; status: string; completed_at: string | null; handed_over_at: string | null }>(
+    `select id, status, completed_at::text, handed_over_at::text
+       from public.project_stages where id = $1::uuid and project_id = $2::bigint`,
+    [stageId, project.id]
+  );
+  const stage = existing.rows[0];
+  if (!stage) throw notFound('Stage', stageId);
+  if (stage.status !== 'completed' || !stage.completed_at) {
+    throw badRequest('Complete the execution stage before handover');
+  }
+  if (stage.handed_over_at) return listStages(String(project.uid || project.id), user);
+  await query(
+    `update public.project_stages
+        set handed_over_at = now(), handed_over_by_user_id = $2::uuid, updated_at = now()
+      where id = $1::uuid`,
+    [stageId, user.id]
+  );
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.stage.handover',
+    module: 'projects',
+    entityType: 'project_stages',
+    entityId: stageId,
+    projectId: auditUuid(String(project.uid || '')),
+    redactedChanges: { payment: 'not_confirmed' },
+  });
+  return listStages(String(project.uid || project.id), user);
+}
+
+export async function addMember(
+  projectId: string,
+  input: { userId: string; roleCode: string },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'projects.update');
+  const project = await scopedProject(user, projectId);
+  if (!(MEMBER_ROLES as readonly string[]).includes(input.roleCode)) throw badRequest('Invalid member role');
+  const role = await query<{ id: string }>(`select id from public.roles where code = $1`, [input.roleCode]);
+  if (!role.rowCount) throw badRequest('Unknown role');
+  const member = await query(`select id from public.users where id = $1::uuid and is_active = true`, [input.userId]);
+  if (!member.rowCount) throw badRequest('Member must be an active user');
+  await query(
+    `insert into public.project_members (project_id, user_id, role_id)
+     values ($1::bigint, $2::uuid, $3::uuid)
+     on conflict (project_id, user_id, role_id) do nothing`,
+    [project.id, input.userId, role.rows[0].id]
+  );
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.member.add',
+    module: 'projects',
+    entityType: 'project_members',
+    entityId: input.userId,
+    projectId: auditUuid(String(project.uid || '')),
+    redactedChanges: { roleCode: input.roleCode },
+  });
+  return getProject(String(project.uid || project.id), user);
+}
+
+export async function removeMember(projectId: string, memberId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.update');
+  const project = await scopedProject(user, projectId);
+  const deleted = await query(
+    `delete from public.project_members where id = $1::uuid and project_id = $2::bigint`,
+    [memberId, project.id]
+  );
+  if (!deleted.rowCount) throw notFound('Member', memberId);
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'projects.member.remove',
+    module: 'projects',
+    entityType: 'project_members',
+    entityId: memberId,
+    projectId: auditUuid(String(project.uid || '')),
+  });
+  return getProject(String(project.uid || project.id), user);
+}
+
+export async function listProjectTasks(projectId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'projects.read');
+  const project = await scopedProject(user, projectId);
+  const rows = await query(
+    `select t.*, u.ar_name as assignee_ar, u.en_name as assignee_en
+       from public.tasks t
+       left join public.users u on u.id = t.assignee_user_id
+      where t.project_id = $1::bigint
+         or (t.project_id is null and (t.ar_proj = $2 or t.en_proj = $3))
+      order by t.deadline, t.id`,
+    [project.id, project.ar_name, project.en_name]
+  );
+  return { items: rows.rows };
+}
+
+export async function createProjectTask(
+  projectId: string,
+  input: { title: string; assigneeUserId?: string; deadline: string },
+  user: AuthUser = currentUser()
+) {
+  assertPermission(user, 'tasks.assign');
+  await assertProjectManagementSchema();
+  const project = await scopedProject(user, projectId);
+  const title = input.title.trim();
+  if (!title) throw badRequest('Task title is required');
+  if (!input.deadline) throw badRequest('Deadline is required');
+  const inserted = await withTransaction(async (client) => {
+    const code = await client.query<{ next_display_code: string }>(
+      `select public.next_display_code('tasks') as next_display_code`
+    );
+    const taskCode = code.rows[0]?.next_display_code;
+    if (!taskCode) throw badRequest('Failed to generate task code');
+    const staff = input.assigneeUserId
+      ? await client.query<{ code: string }>(`select username as code from public.users where id = $1::uuid`, [
+          input.assigneeUserId,
+        ])
+      : { rows: [] as Array<{ code: string }> };
+    const created = await client.query<{ id: string; code: string }>(
+      `insert into public.tasks (
+         code, ar_title, en_title, emp_code, ar_proj, en_proj, deadline, status, project_id, assignee_user_id
+       ) values ($1,$2,$2,$3,$4,$5,$6::date,'inProgress',$7::bigint,$8::uuid)
+       returning id::text, code`,
+      [
+        taskCode,
+        title,
+        staff.rows[0]?.code || 'unassigned',
+        project.ar_name,
+        project.en_name,
+        input.deadline,
+        project.id,
+        input.assigneeUserId || null,
+      ]
+    );
+    return created.rows[0];
+  });
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'tasks.assign',
+    module: 'projects',
+    entityType: 'tasks',
+    entityId: inserted.code,
+    projectId: auditUuid(String(project.uid || '')),
+  });
+  return listProjectTasks(String(project.uid || project.id), user);
+}
+
+export async function completeProjectTask(projectId: string, taskId: string, user: AuthUser = currentUser()) {
+  assertPermission(user, 'tasks.update');
+  const project = await scopedProject(user, projectId);
+  const updated = await query(
+    `update public.tasks
+        set status = 'done', updated_at = now()
+      where (id::text = $1 or code = $1)
+        and (project_id = $2::bigint or (project_id is null and (ar_proj = $3 or en_proj = $4)))`,
+    [taskId, project.id, project.ar_name, project.en_name]
+  );
+  if (!updated.rowCount) throw notFound('Task', taskId);
+  await writeAudit({
+    actorUserId: user.id,
+    action: 'tasks.complete',
+    module: 'projects',
+    entityType: 'tasks',
+    entityId: taskId,
+    projectId: auditUuid(String(project.uid || '')),
+  });
+  return listProjectTasks(String(project.uid || project.id), user);
+}

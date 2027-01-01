@@ -12,6 +12,7 @@ import { erpRouter } from './routes/erp.js';
 import { syncRouter } from './routes/sync.js';
 import { techRouter } from './routes/tech.js';
 import { quotesRouter } from './routes/quotes.js';
+import { projectsRouter } from './routes/projects.js';
 import * as tech from './services/tech.js';
 import { asyncRoute } from './middleware/auth.js';
 import { publishFromHttpPath } from './sync/bus.js';
@@ -167,6 +168,7 @@ export function createApp() {
   app.use('/api/crm', requireSession, crmRouter);
   app.use('/api/tech', requireSession, techRouter);
   app.use('/api/quotes', requireSession, quotesRouter);
+  app.use('/api/projects', requireSession, projectsRouter);
   app.use('/api/sync', requireSession, syncRouter);
   app.use('/api', requireSession, erpRouter);
   app.use(handleAuthError);

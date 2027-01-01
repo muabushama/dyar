@@ -4,23 +4,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { useRouter } from 'next/navigation';
-import { hrefForProject, isUuid } from '@/lib/nav/routes';
+import { hrefForProject } from '@/lib/nav/routes';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { z } from 'zod';
 import {
   Button,
-  Cluster,
   ComboboxField,
-  Dialog,
   Drawer,
   EmptyState,
   ErrorState,
   FieldErrorsProvider,
   Page,
+  SelectField,
   Skeleton,
   Stack,
-  Surface,
   TextField,
   validateForm,
 } from '@/components/ui';
@@ -30,18 +28,18 @@ import {
   listAssignees,
   listCustomers,
   listLeads,
-  listProjects,
   listUnits,
   type CrmAssignee,
   type CrmCustomer,
   type CrmLead,
-  type CrmProject,
   type CrmUnit,
 } from '@/lib/crm-api';
+import { listProjectsPage, type ProjectListItem } from '@/lib/projects-api';
 import { useDyar } from '@/lib/dyar-context';
 import { optionalText, requiredText } from '@/lib/form-schema';
 import { ProjectStatus } from '@/lib/dyar-types';
-import { AssigneeField, confirmDiscard, later, Pager, tFor, type Translate } from './crm/crm-ui';
+import { AssigneeField, MetricCard, confirmDiscard, later, Pager, tFor, type Translate } from './crm/crm-ui';
+import { ProjectWorkspaceScreen } from './projects/workspace';
 
 const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; cls: string }> = {
   onTrack: { ar: 'منتظم', en: 'On Track', cls: 'bg-success-container text-on-success-container' },
@@ -70,20 +68,26 @@ export function ProjectsScreen({
   initialCreateOpen = false,
   onClearCreateFlag,
   recordId = null,
+  view = null,
 }: {
   initialCreateOpen?: boolean;
   onClearCreateFlag?: () => void;
   recordId?: string | null;
+  view?: string | null;
 }) {
-  const { lang, session, fmtCurrency, fmtDate, fmtNum, setActiveModule, showToast, retryApi } = useDyar();
+  const { lang, session, fmtCurrency, fmtDate, fmtNum, showToast, retryApi } = useDyar();
   const router = useRouter();
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
   const [q, setQ] = useState('');
+  const [status, setStatus] = useState('');
+  const [commercial, setCommercial] = useState('');
+  const [bucket, setBucket] = useState('');
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<CrmProject[]>([]);
+  const [rows, setRows] = useState<ProjectListItem[]>([]);
+  const [totals, setTotals] = useState({ total: 0, active: 0, delayed: 0, completed: 0, contractValue: null as string | null });
   const [total, setTotal] = useState(0);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
@@ -91,7 +95,6 @@ export function ProjectsScreen({
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [manualOpen, setManualOpen] = useState(false);
   const open = initialCreateOpen || manualOpen;
-  const [detail, setDetail] = useState<CrmProject | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -115,10 +118,14 @@ export function ProjectsScreen({
     if (!fresh) setLoading(true);
     setError(null);
     try {
-      const page = await listProjects({ q, limit, offset }, fresh ? { skipCache: true } : {});
+      const page = await listProjectsPage(
+        { q, limit, offset, status: status || undefined, commercialStatus: commercial || undefined, bucket: bucket || undefined },
+        fresh ? { skipCache: true } : {}
+      );
       if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
+      if (page.totals) setTotals({ ...page.totals, contractValue: page.totals.contractValue ?? null });
     } catch (err) {
       if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       if (isAccessDenied(err) || !can('projects.read')) {
@@ -129,11 +136,9 @@ export function ProjectsScreen({
     } finally {
       if (gen === loadGen.current && epoch === getSyncEpoch()) setLoading(false);
     }
-  }, [can, offset, q, t]);
+  }, [bucket, can, commercial, offset, q, status, t]);
 
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  useEffect(() => later(() => void loadRef.current()), [q, offset]);
+  useEffect(() => later(() => void load()), [load]);
 
   useResourceSync([RESOURCE_FAMILIES.projects], {
     visible: true,
@@ -141,8 +146,6 @@ export function ProjectsScreen({
     onInvalidate: ({ fresh }) => void load(fresh),
     onConflict: () => showToast?.(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
-
-  const shownDetail = recordId ? rows.find((row) => String(row.id) === recordId) || null : detail;
 
   useEffect(() => {
     const stop = later(() => {
@@ -213,11 +216,19 @@ export function ProjectsScreen({
     }
   };
 
+  if (recordId) {
+    return (
+      <Page className="pm-workspace">
+        <ProjectWorkspaceScreen recordId={recordId} view={view} />
+      </Page>
+    );
+  }
+
   return (
-    <Page>
+    <Page className="pm-workspace">
       <section className="flex flex-wrap items-center justify-between gap-4">
         <Stack gap="sm">
-          <h1 className="font-headline text-headline-lg text-primary">{t('المشاريع والمواقع النشطة', 'Projects and active sites')}</h1>
+          <h1 className="font-headline text-headline-lg text-on-surface">{t('جميع المشاريع (محفظة التنفيذ)', 'All projects (execution portfolio)')}</h1>
           <p className="font-body text-body-sm text-on-surface-variant">
             {t(
               'المشروع التمهيدي يُنشأ لعميل ووحدة قائمتين. التعاقد يتم فقط بعد تأكيد العقد.',
@@ -225,97 +236,139 @@ export function ProjectsScreen({
             )}
           </p>
         </Stack>
-        <Cluster>
-          <TextField
-            value={q}
-            onChange={(event) => {
-              setQ(event.target.value);
-              setOffset(0);
-            }}
-            placeholder={t('بحث بالكود أو الاسم', 'Search code or name')}
-            aria-label={t('بحث', 'Search')}
-          />
-          {can('projects.create') ? (
-            <Button variant="accent" onClick={() => setManualOpen(true)}>
-              {t('إنشاء مشروع', 'Create project')}
-            </Button>
-          ) : null}
-          <Button variant="outline" onClick={() => setActiveModule('field')}>
-            {t('فتح تطبيق الموقع الميداني', 'Open mobile site field')}
-          </Button>
-        </Cluster>
+        {can('projects.create') ? (
+          <Button onClick={() => setManualOpen(true)}>{t('إنشاء مشروع تمهيدي', 'Create preliminary project')}</Button>
+        ) : null}
+      </section>
+
+      <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <MetricCard label={t('الإجمالي', 'Total')} value={String(totals.total)} />
+        <MetricCard label={t('نشطة', 'Active')} value={String(totals.active)} />
+        <MetricCard label={t('متأخرة', 'Delayed')} value={String(totals.delayed)} tone="danger" />
+        <MetricCard label={t('مكتملة', 'Completed')} value={String(totals.completed)} tone="success" />
+      </section>
+
+      <section className="flex flex-wrap items-center gap-2 rounded-md border border-outline-variant bg-surface p-3">
+        <TextField
+          value={q}
+          onChange={(event) => {
+            setQ(event.target.value);
+            setOffset(0);
+          }}
+          placeholder={t('بحث باسم المشروع أو الكود...', 'Search by project name or code...')}
+          aria-label={t('بحث', 'Search')}
+        />
+        <SelectField
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setOffset(0);
+          }}
+          aria-label={t('الحالة', 'Status')}
+          options={[
+            { value: '', label: t('كل الحالات', 'All statuses') },
+            { value: 'onTrack', label: t('منتظم', 'On track') },
+            { value: 'delayed', label: t('متأخر', 'Delayed') },
+            { value: 'atRisk', label: t('معرّض للخطر', 'At risk') },
+          ]}
+        />
+        <SelectField
+          value={commercial}
+          onChange={(event) => {
+            setCommercial(event.target.value);
+            setOffset(0);
+          }}
+          aria-label={t('الحالة التجارية', 'Commercial status')}
+          options={[
+            { value: '', label: t('كل الحالات التجارية', 'All commercial statuses') },
+            { value: 'preliminary', label: t('تمهيدي', 'Preliminary') },
+            { value: 'contracted', label: t('متعاقد', 'Contracted') },
+          ]}
+        />
+        <SelectField
+          value={bucket}
+          onChange={(event) => {
+            setBucket(event.target.value);
+            setOffset(0);
+          }}
+          aria-label={t('المحفظة', 'Portfolio')}
+          options={[
+            { value: '', label: t('كل المشاريع', 'All projects') },
+            { value: 'active', label: t('نشطة', 'Active') },
+            { value: 'delayed', label: t('متأخرة', 'Delayed') },
+            { value: 'completed', label: t('مكتملة', 'Completed') },
+          ]}
+        />
       </section>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-        </div>
+        <Skeleton className="h-64" />
       ) : error ? (
         <ErrorState message={error} />
       ) : !rows.length ? (
         <EmptyState message={t('لا مشاريع في النطاق', 'No projects in scope')} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {rows.map((project) => {
-            const statusMeta = STATUS_LABELS[project.status] || STATUS_LABELS.onTrack;
-            const commercial = project.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary');
-            const completion = Number(project.completion || 0);
-            return (
-              <Surface
-                key={String(project.uid || project.code || project.id)}
-                className="flex cursor-pointer flex-col gap-3"
-                onClick={() => {
-                  setDetail(project);
-                  if (isUuid(String(project.id))) router.push(hrefForProject(String(project.id)));
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-mono-sm text-accent">{project.code}</span>
-                  <Cluster>
-                    <span className="rounded bg-surface-container px-2 py-0.5 font-label text-label-sm text-on-surface">{commercial}</span>
-                    <span className={`rounded px-2 py-0.5 font-label text-label-sm ${statusMeta.cls}`}>
-                      {lang === 'ar' ? statusMeta.ar : statusMeta.en}
-                    </span>
-                  </Cluster>
-                </div>
-                <h2 className="font-headline text-title-md text-primary">{lang === 'ar' ? project.ar_name : project.en_name}</h2>
-                <p className="font-body text-body-sm text-on-surface-variant">
-                  {lang === 'ar' ? project.ar_client : project.en_client} · {lang === 'ar' ? project.ar_pm : project.en_pm}
-                </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-container-high">
-                    <div className="h-full rounded-full bg-accent" style={{ width: `${completion}%` }} />
-                  </div>
-                  <span className="font-label text-label-md tabular-nums text-primary">{fmtNum(completion)}%</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 border-t border-outline-variant/40 pt-2 text-body-sm">
-                  <div className="flex flex-col">
-                    <span className="text-on-surface-variant">{t('قيمة التعاقد', 'Contract')}</span>
-                    <span className="font-headline tabular-nums text-primary">{moneyOrDash(project.contract, fmtCurrency)}</span>
-                  </div>
-                  <div className="flex flex-col items-end">
-                    <span className="text-on-surface-variant">{t('تاريخ التسليم', 'Deadline')}</span>
-                    <span className="font-label tabular-nums text-primary">
-                      {project.deadline ? fmtDate(String(project.deadline).slice(0, 10)) : '—'}
-                    </span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-on-surface-variant">{t('التكلفة', 'Cost')}</span>
-                    <span className="font-label tabular-nums text-primary">{moneyOrDash(project.cost, fmtCurrency)}</span>
-                  </div>
-                  <div className="flex flex-col items-end">
-                    <span className="text-on-surface-variant">{t('الربح', 'Profit')}</span>
-                    <span className="font-label tabular-nums text-primary">{moneyOrDash(project.profit, fmtCurrency)}</span>
-                  </div>
-                </div>
-              </Surface>
-            );
-          })}
-        </div>
+        <section className="overflow-hidden rounded-md border border-outline-variant bg-surface">
+          <div className="pm-table-wrap">
+            <table className="pm-table">
+              <thead>
+                <tr>
+                  <th>{t('الكود والمشروع', 'Code and project')}</th>
+                  <th>{t('العميل', 'Customer')}</th>
+                  <th>{t('مدير المشروع', 'Project manager')}</th>
+                  <th>{t('المرحلة الحالية', 'Current stage')}</th>
+                  <th>{t('التقدم', 'Progress')}</th>
+                  <th>{t('التسليم', 'Deadline')}</th>
+                  <th>{t('القيمة التعاقدية', 'Contract value')}</th>
+                  <th>{t('الحالة', 'Status')}</th>
+                  <th>{t('إجراء', 'Action')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((project) => {
+                  const statusMeta = STATUS_LABELS[project.status] || STATUS_LABELS.onTrack;
+                  const key = String(project.uid || project.id);
+                  return (
+                    <tr key={key}>
+                      <td>
+                        <div className="flex flex-col">
+                          <span className="font-mono text-label-sm font-bold text-accent pm-num" dir="ltr">
+                            {project.code}
+                          </span>
+                          <span className="font-body text-body-sm font-semibold">{lang === 'ar' ? project.ar_name : project.en_name}</span>
+                        </div>
+                      </td>
+                      <td className="font-body text-body-sm">{lang === 'ar' ? project.ar_client : project.en_client}</td>
+                      <td className="font-body text-body-sm">{lang === 'ar' ? project.ar_pm : project.en_pm}</td>
+                      <td className="font-body text-body-sm">{lang === 'ar' ? project.current_stage_ar || '—' : project.current_stage_en || '—'}</td>
+                      <td className="pm-num" dir="ltr">
+                        {fmtNum(Number(project.completion || 0))}%
+                      </td>
+                      <td className="pm-num" dir="ltr">
+                        {project.deadline ? fmtDate(String(project.deadline).slice(0, 10)) : '—'}
+                      </td>
+                      <td className="pm-num font-semibold" dir="ltr">
+                        {moneyOrDash(project.contract, fmtCurrency)}
+                      </td>
+                      <td>
+                        <span className={`rounded-full px-2 py-0.5 font-label text-caption ${statusMeta.cls}`}>
+                          {lang === 'ar' ? statusMeta.ar : statusMeta.en}
+                        </span>
+                      </td>
+                      <td>
+                        <Button size="sm" variant="outline" onClick={() => router.push(hrefForProject(key))}>
+                          {t('فتح', 'Open')}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+        </section>
       )}
-      <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
 
       <Drawer
         open={open}
@@ -446,40 +499,6 @@ export function ProjectsScreen({
         </Stack>
       </Drawer>
 
-      <Dialog
-        open={Boolean(shownDetail)}
-        onClose={() => {
-          setDetail(null);
-          router.push('/projects');
-        }}
-        title={shownDetail ? (lang === 'ar' ? shownDetail.ar_name : shownDetail.en_name) : ''}
-        closeLabel={t('إغلاق', 'Close')}
-      >
-        {shownDetail ? (
-          <Stack>
-            <p className="font-mono text-mono-sm">{shownDetail.code}</p>
-            <p className="font-body text-body-sm">
-              {t('الحالة التجارية', 'Commercial status')}:{' '}
-              {shownDetail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
-            </p>
-            <p className="font-body text-body-sm">
-              {t('العميل', 'Customer')}: {lang === 'ar' ? shownDetail.ar_client : shownDetail.en_client}
-            </p>
-            <p className="font-body text-body-sm">
-              {t('مدير المشروع', 'Project manager')}: {lang === 'ar' ? shownDetail.ar_pm : shownDetail.en_pm}
-            </p>
-            <p className="font-body text-body-sm">
-              {t('التعاقد', 'Contract')}: {moneyOrDash(shownDetail.contract, fmtCurrency)}
-            </p>
-            <p className="font-body text-body-sm">
-              {t('التكلفة', 'Cost')}: {moneyOrDash(shownDetail.cost, fmtCurrency)}
-            </p>
-            <p className="font-body text-body-sm">
-              {t('الربح', 'Profit')}: {moneyOrDash(shownDetail.profit, fmtCurrency)}
-            </p>
-          </Stack>
-        ) : null}
-      </Dialog>
     </Page>
   );
 }

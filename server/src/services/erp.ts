@@ -218,7 +218,10 @@ export async function listProjectsPage(
 
 export async function getProjectByCode(code: string, user: AuthUser = currentUser()): Promise<ProjectRow> {
   assertPermission(user, 'projects.read');
-  const row = await query<ProjectRow>(`select * from public.projects where code = $1`, [code]);
+  const row = await query<ProjectRow>(
+    `select * from public.projects where uid::text = $1 or code = $1 or id::text = $1 limit 1`,
+    [code]
+  );
   const project = row.rows[0];
   if (!project) throw notFound('Project', code);
   const access = await resolveProjectAccess(user);

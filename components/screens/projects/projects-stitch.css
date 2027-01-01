@@ -1,0 +1,107 @@
+.pm-workspace {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+
+.pm-table-wrap {
+  overflow-x: auto;
+}
+
+.pm-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.pm-table thead {
+  background: var(--dyar-surface-subtle);
+  border-bottom: 1px solid var(--dyar-outline-variant);
+}
+
+.pm-table th,
+.pm-table td {
+  padding: 12px 16px;
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.pm-table th:first-child,
+.pm-table td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--dyar-surface);
+  z-index: 1;
+  min-width: 16rem;
+}
+
+.pm-table thead th:first-child {
+  background: var(--dyar-surface-subtle);
+  z-index: 2;
+}
+
+.pm-table th {
+  font-family: var(--font-ibm-plex-arabic);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dyar-on-surface-variant);
+}
+
+.pm-num {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.pm-gantt {
+  overflow-x: auto;
+}
+
+.pm-gantt-grid {
+  display: grid;
+  min-width: 720px;
+  gap: 8px;
+}
+
+.pm-gantt-head,
+.pm-gantt-row {
+  display: grid;
+  grid-template-columns: 12rem repeat(var(--pm-weeks, 8), minmax(4.5rem, 1fr));
+  align-items: center;
+  gap: 4px;
+}
+
+.pm-gantt-bar {
+  height: 24px;
+  border-radius: 6px;
+  min-width: 8px;
+}
+
+.pm-gantt-bar[data-status='completed'] {
+  background: var(--dyar-success);
+  color: var(--dyar-on-success, #fff);
+}
+
+.pm-gantt-bar[data-status='in_progress'] {
+  background: var(--dyar-warning);
+  color: var(--dyar-on-warning, #fff);
+}
+
+.pm-gantt-bar[data-status='blocked'] {
+  background: var(--dyar-danger-container);
+  border: 1px solid var(--dyar-danger);
+  color: var(--dyar-danger);
+}
+
+.pm-gantt-bar[data-status='pending'] {
+  background: var(--dyar-surface-container);
+  border: 1px solid var(--dyar-outline-variant);
+  color: var(--dyar-on-surface-variant);
+}
+
+.pm-stage-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 8px;
+}

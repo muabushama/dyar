@@ -15,7 +15,9 @@ Checkpoint for agents. Details live in the linked docs — do not copy them here
 
 ## Current
 
-**Daily Core Values acknowledgement** on `feature/core-values-daily-ack` (additive `017`, not in `REQUIRED_MIGRATIONS`). Do not merge, migrate production, or deploy without owner authorization.
+**Phase 6 Project Management essential core** on `feature/project-management` (additive `018_project_management_core`, not in `REQUIRED_MIGRATIONS`). Handover requires `projects.approve` with no `projects.update` fallback. Payment stages stay `unavailable` / `unverified` / `recorded` — never paid. Do not merge, migrate production, or deploy without owner authorization.
+
+**Daily Core Values acknowledgement** is on `main` (PR #21, additive `017`). Do not migrate production or deploy without owner authorization.
 
 **HR independent development** on `feature/hr` (from `origin/main` after PR #12). Local loopback Postgres only (`dyar_hr_dev` + `dyar_isolated_test`). Existing HR inspection: `docs/hr/EXISTING_HR.md`. Local cluster: `docs/hr/LOCAL_POSTGRES.md`. Do not implement the previous HR product until that reference is provided. Do not migrate or deploy production.
 
