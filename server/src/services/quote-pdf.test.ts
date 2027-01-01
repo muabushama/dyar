@@ -80,6 +80,18 @@ assert.equal(
   true,
   'pdfkit must be installed at the app root so Hostinger Next chunks can load it'
 );
+const fromNextVendor = path.resolve(
+  process.cwd(),
+  '.next/server/chunks',
+  '../vendor/node_modules/pdfkit/js/pdfkit.node.mjs'
+);
+if (existsSync(path.join(process.cwd(), '.next/server/vendor'))) {
+  assert.equal(
+    existsSync(fromNextVendor),
+    true,
+    'pdfkit must be staged under .next/server/vendor for Hostinger'
+  );
+}
 
 const buffer = await renderFixture();
 assert.ok(buffer.subarray(0, 5).toString() === '%PDF-');

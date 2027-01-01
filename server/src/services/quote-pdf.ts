@@ -46,6 +46,9 @@ function appRoots(): string[] {
     ...walkParents(cwd),
     path.join(cwd, 'server'),
     path.join(cwd, '.next', 'server'),
+    path.join(cwd, '.next', 'server', 'vendor'),
+    path.resolve(HERE, '..'),
+    path.resolve(HERE, '../vendor'),
   ];
 }
 
@@ -63,6 +66,7 @@ function firstExisting(candidates: string[]): string | undefined {
 function resolveInNodeModules(rel: string): string | undefined {
   return firstExisting(
     appRoots().flatMap((root) => [
+      path.join(root, 'vendor', 'node_modules', rel),
       path.join(root, 'node_modules', rel),
       path.join(root, 'server', 'node_modules', rel),
     ])
@@ -91,6 +95,8 @@ async function importPdfKit(specifier: string): Promise<PdfKitCtor> {
 }
 
 async function loadPdfKit(): Promise<PdfKitCtor> {
+  const file = resolvePdfKitPath();
+  if (file) return importPdfKit(pathToFileURL(file).href);
   try {
     const mod = (await import(/* webpackIgnore: true */ 'pdfkit')) as {
       default?: PdfKitCtor;
@@ -98,16 +104,15 @@ async function loadPdfKit(): Promise<PdfKitCtor> {
     const loaded = (mod.default ?? mod) as PdfKitCtor;
     if (typeof loaded === 'function') return loaded;
   } catch {
-    /* Resolve from disk when Next cannot see nested server/node_modules. */
+    /* Hostinger ships .next without the app-root node_modules copy of pdfkit. */
   }
-  const file = resolvePdfKitPath();
-  if (file) return importPdfKit(pathToFileURL(file).href);
   throw new Error('pdfkit module missing next to the API or repository root');
 }
 
 function resolveFontFile(name: string): string {
   const found = firstExisting(
     appRoots().flatMap((root) => [
+      path.join(root, 'vendor', 'fonts', name),
       path.join(root, 'server', 'assets', 'fonts', name),
       path.join(root, 'assets', 'fonts', name),
     ])

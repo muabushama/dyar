@@ -27,6 +27,15 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: ['motion'],
   serverExternalPackages: ['pg', 'pdfkit', 'fontkit', 'arabic-reshaper', 'bidi-js'],
+  outputFileTracingIncludes: {
+    '/api/[...path]': [
+      './node_modules/pdfkit/**/*',
+      './node_modules/fontkit/**/*',
+      './node_modules/linebreak/**/*',
+      './node_modules/png-js/**/*',
+      './server/assets/fonts/**/*',
+    ],
+  },
   async headers() {
     return [
       {
