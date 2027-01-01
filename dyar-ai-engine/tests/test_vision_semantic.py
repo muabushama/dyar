@@ -430,6 +430,22 @@ def test_semantic_workbook_shows_evidence_pages(tmp_path: Path) -> None:
     assert ("marble", None, "2, 3") in rows
 
 
+def test_workbook_total_excludes_unconfirmed_candidates(tmp_path: Path) -> None:
+    _index(tmp_path)
+    run = _predict(tmp_path, "v1sel_v2qty_semantic", _evidence(), excel=True)
+    sheet = load_workbook(run.files["certificate"]).worksheets[0]
+    lines = run.result.lines
+    assert {line.inclusion for line in lines} == {"required", "optional", "confirm"}
+    last = 2 + len(lines)
+    assert sheet.cell(last + 2, 11).value == f'=SUMIF(N3:N{last},"required",K3:K{last})'
+    listed = {
+        sheet.cell(row, 1).value
+        for row in range(3, last + 1)
+        if sheet.cell(row, 14).value == "required"
+    }
+    assert listed == {line.item_code for line in lines if line.inclusion == "required"}
+
+
 def test_quality_scores_model_against_deck_dividers() -> None:
     quality = feature_quality(
         [

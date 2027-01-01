@@ -203,7 +203,10 @@ def _write_boq(result: PredictionResult, path: Path, banner: str | None) -> None
     total_row = last + 2
     sheet.cell(total_row, 2, "إجمالي جزئي" if not result.project_total_complete else "الإجمالي")
     if result.lines:
-        sheet.cell(total_row, 11, f"=SUM(K{data_start}:K{last})")
+        # Optional and unconfirmed rows are listed for review but are not forecast scope.
+        sheet.cell(
+            total_row, 11, f'=SUMIF(N{data_start}:N{last},"required",K{data_start}:K{last})'
+        )
     sheet.cell(total_row + 1, 2, result.banner)
     _style(sheet, len(HEADERS))
     if result.visual_evidence is not None:

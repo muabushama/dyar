@@ -56,6 +56,8 @@ python -m dyar_ai_engine vision --synthetic
 python -m dyar_ai_engine quantities --synthetic
 python -m dyar_ai_engine pricing --synthetic
 python -m dyar_ai_engine train --synthetic
+python -m dyar_ai_engine vision-semantic --pilot   # local model; run scripts/fetch_vlm.sh first
+python -m dyar_ai_engine vision-compare            # development A/B/C
 ```
 
 Streamlit (scaffold, synthetic only):

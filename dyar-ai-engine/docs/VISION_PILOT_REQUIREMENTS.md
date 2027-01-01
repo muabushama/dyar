@@ -1,5 +1,7 @@
 # Vision pilot requirements (Phase 7C)
 
+> Phase 7D replaced this pilot with a free local model: [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md). It also found that many of the 18 images below were page decoration, not renders.
+
 Remote vision is **disabled** until the owner authorizes company-document processing and a budget. **No remote API was called.**
 
 ## Local path (ran)

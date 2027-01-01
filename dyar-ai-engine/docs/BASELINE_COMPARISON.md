@@ -43,3 +43,13 @@ Worst V3 F1: 0.4821. Independent certificate totals after re-ETL: **3/23**. Form
 **Default remains B (`v1sel_v2qty`).** V3 is selectable and is not the default.
 
 Do not treat this table as commercial accuracy.
+
+## Phase 7D vision re-run (same eight folds)
+
+| | Default | + OpenCV | + semantic vision |
+| --- | --- | --- | --- |
+| Macro F1 | 0.5703 | 0.5703 | 0.5707 |
+| Quantity WAPE | 1.0071 | 1.0071 | 1.0071 |
+| Comparable cost WAPE | 11.35 | 11.35 | 11.35 |
+
+The semantic gain is one fewer extra item across all folds, which is not evidence of improvement. The default is unchanged. Details: [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md).

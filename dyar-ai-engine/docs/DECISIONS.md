@@ -107,3 +107,9 @@
 **Decision:** Use the headless wheel.
 
 **Why:** CPU/server environment; no GUI.
+
+## ADR-019 — Local open-weight vision is evidence, not scope
+
+**Decision:** Phase 7D runs SmolVLM2-2.2B-Instruct (Apache-2.0, GGUF Q8_0) through a loopback-only llama.cpp server on CPU. Weights are pinned by revision and SHA-256 and live outside git. The model answers closed questions only. Its evidence may add `optional` items or mark items `confirm`; it never makes an item `required`, sets a quantity, or chooses the projects that quantities come from. Workbook totals count `required` rows only.
+
+**Why:** Company renders must not leave the machine and no spending was authorized. Measured on development folds, vision did not improve item F1 beyond noise, and vision-chosen neighbours worsened quantity WAPE from 1.0071 to 1.7396. Qwen2.5-VL-3B was rejected because its licence is non-commercial.
