@@ -1,4 +1,4 @@
-"""Read several documents with the existing extractor and keep track of where each value came from."""
+"""Read documents with the existing extractor and keep where each value came from."""
 
 from __future__ import annotations
 

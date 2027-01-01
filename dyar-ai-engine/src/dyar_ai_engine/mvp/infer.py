@@ -240,12 +240,15 @@ def _areas(ctx: InferenceContext, folded: str) -> None:
     ):
         if label not in folded:
             continue
-        match = re.search(rf"{re.escape(label)}[^\d]{{0,12}}(\d+(?:[.,]\d+)?)", folded)
+        match = re.search(
+            rf"{re.escape(label)}[^\d]{{0,12}}(\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d+(?:[.,]\d+)?)",
+            folded,
+        )
         if not match:
             continue
         raw = match.group(1)
         # "1,200" is a thousands separator; "12,5" is a decimal comma.
-        separator = "" if re.fullmatch(r"\d{1,3},\d{3}", raw) else "."
+        separator = "" if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", raw) else "."
         number = Decimal(raw.replace(",", separator))
         if getattr(ctx, attr) is None:
             setattr(ctx, attr, number)
