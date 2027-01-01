@@ -189,6 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=(
             "v1",
             "v1sel_v2qty",
+            "v1sel_median",
             "v1sel_v2qty_opencv",
             "v1sel_v2qty_semantic",
             "v2",
