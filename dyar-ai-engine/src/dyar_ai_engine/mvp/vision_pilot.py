@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dyar_ai_engine.audit.identity import collect_unsealed_projects
+from dyar_ai_engine.audit.identity import collect_project, list_project_folders
 from dyar_ai_engine.audit.roles import FileRole
 from dyar_ai_engine.audit.split import load_holdout_lock
 from dyar_ai_engine.drive.sync import dataset_tree_root
@@ -30,9 +30,10 @@ def run_vision_pilot(
     lock = load_holdout_lock(artifact_root)
     holdout_id = str(lock["anon_id"]) if lock else None
     tree = dataset_tree_root(data_root, drive_folder_id)
-    records = collect_unsealed_projects(
-        tree, dataset_id="drive-real", sealed_ids={holdout_id} if holdout_id else set()
-    )
+    records = [
+        collect_project(tree, folder, dataset_id="drive-real")
+        for folder in list_project_folders(tree)
+    ]
     target = next(
         (
             rec

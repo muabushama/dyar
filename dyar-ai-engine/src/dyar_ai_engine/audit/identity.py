@@ -62,18 +62,6 @@ def list_project_folders(tree_root: Path) -> list[Path]:
     )
 
 
-def collect_unsealed_projects(
-    tree_root: Path, *, dataset_id: str, sealed_ids: set[str]
-) -> list[ProjectRecord]:
-    """Collect projects, skipping sealed ones before any of their files is listed or hashed."""
-    return [
-        collect_project(tree_root, folder, dataset_id=dataset_id)
-        for folder in list_project_folders(tree_root)
-        if anonymous_project_id(dataset_id, folder.relative_to(tree_root).as_posix())
-        not in sealed_ids
-    ]
-
-
 def collect_project(
     tree_root: Path,
     project_dir: Path,
