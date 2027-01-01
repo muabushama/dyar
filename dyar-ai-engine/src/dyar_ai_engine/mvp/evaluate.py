@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from dyar_ai_engine.audit.identity import collect_project, list_project_folders
+from dyar_ai_engine.audit.identity import collect_unsealed_projects
 from dyar_ai_engine.audit.roles import FileRole
 from dyar_ai_engine.audit.split import load_holdout_lock
 from dyar_ai_engine.drive.sync import dataset_tree_root
@@ -48,10 +48,9 @@ class ProjectMetrics:
 
 def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: str | None):
     tree = dataset_tree_root(data_root, drive_folder_id)
-    records = [
-        collect_project(tree, folder, dataset_id="drive-real")
-        for folder in list_project_folders(tree)
-    ]
+    records = collect_unsealed_projects(
+        tree, dataset_id="drive-real", sealed_ids={holdout_id} if holdout_id else set()
+    )
     return [
         rec
         for rec in records
