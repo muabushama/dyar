@@ -6,10 +6,10 @@ import json
 import time
 from pathlib import Path
 
-from dyar_ai_engine.audit.split import load_holdout_lock
 from dyar_ai_engine.etl.taxonomy import set_extra_synonyms
 from dyar_ai_engine.external.ingest import ingest_external
 from dyar_ai_engine.external.learn import apply_external_taxonomy, dyar_catalog_coverage
+from dyar_ai_engine.mvp.development import require_holdout_id
 from dyar_ai_engine.mvp.evaluate import development_candidates, run_lopo
 
 
@@ -20,12 +20,11 @@ def run_external_experiment(
     drive_folder_id: str,
     external_root: Path,
 ) -> dict[str, object]:
+    holdout_id = require_holdout_id(artifact_root)
     started = time.perf_counter()
     ingest = ingest_external(external_root=external_root, artifact_root=artifact_root)
     learned = apply_external_taxonomy(artifact_root)
     coverage = dyar_catalog_coverage(artifact_root)
-    lock = load_holdout_lock(artifact_root)
-    holdout_id = str(lock["anon_id"]) if lock else None
     n_dev = len(development_candidates(data_root, drive_folder_id, holdout_id))
     set_extra_synonyms([])
     lopo = run_lopo(

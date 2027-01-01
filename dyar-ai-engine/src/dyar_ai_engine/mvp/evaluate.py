@@ -10,10 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from dyar_ai_engine.audit.identity import collect_project, list_project_folders
 from dyar_ai_engine.audit.roles import FileRole
-from dyar_ai_engine.audit.split import load_holdout_lock
-from dyar_ai_engine.drive.sync import dataset_tree_root
+from dyar_ai_engine.mvp.development import collect_development_projects, require_holdout_id
 from dyar_ai_engine.mvp.excel_out import write_baseline_vs_v2, write_comparison
 from dyar_ai_engine.mvp.predict import PredictRun, run_predict
 
@@ -47,11 +45,7 @@ class ProjectMetrics:
 
 
 def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: str | None):
-    tree = dataset_tree_root(data_root, drive_folder_id)
-    records = [
-        collect_project(tree, folder, dataset_id="drive-real")
-        for folder in list_project_folders(tree)
-    ]
+    records = collect_development_projects(data_root, drive_folder_id, holdout_id)
     return [
         rec
         for rec in records
@@ -198,8 +192,7 @@ def run_lopo(
     drive_folder_id: str,
     strategies: tuple[str, ...] = STRATEGIES,
 ) -> dict[str, object]:
-    lock = load_holdout_lock(artifact_root)
-    holdout_id = str(lock["anon_id"]) if lock else None
+    holdout_id = require_holdout_id(artifact_root)
     candidates = development_candidates(data_root, drive_folder_id, holdout_id)
     if not candidates:
         raise RuntimeError("no development project available")
