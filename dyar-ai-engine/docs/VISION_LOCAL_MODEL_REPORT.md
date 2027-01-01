@@ -1,6 +1,6 @@
 # Local semantic vision — Phase 7D
 
-Development projects only. The holdout stayed sealed. Nothing left the machine and nothing was paid for. This is not commercial accuracy.
+Development projects only. The holdout's target workbook was never downloaded, and no holdout data was used in any result (see the sync warning under Reproduce). Nothing left the machine and nothing was paid for. This is not commercial accuracy.
 
 ## Result
 
@@ -87,9 +87,11 @@ Leave-one-project-out on 8 development projects. Only 4 have render decks; the o
 
 Needs the private Drive secret, `DYAR_DATA_ROOT` and `DYAR_ARTIFACT_ROOT`. The model download is about 2.6 GB.
 
+**Warning: do not run `sync --development-only` as it stands.** It withholds only the holdout's spreadsheets. It still downloads that project's other files, and the sync and ETL open its PDFs to classify them and count pages. That happened in this run: two holdout design PDFs were downloaded and parsed. Use a sync that skips the whole holdout project once one is available. Do not delete the holdout folder either: if it is missing, `audit` can lock a different project.
+
 ```bash
 bash scripts/fetch_vlm.sh                          # pinned and checksum-verified
-python -m dyar_ai_engine sync --development-only
+python -m dyar_ai_engine sync --development-only   # see the warning above
 python -m dyar_ai_engine audit
 python -m dyar_ai_engine etl
 python -m dyar_ai_engine external-ingest --external-root <folder with cwicr/>
