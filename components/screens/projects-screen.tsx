@@ -38,13 +38,13 @@ import { listProjectsPage, type ProjectListItem } from '@/lib/projects-api';
 import { useDyar } from '@/lib/dyar-context';
 import { optionalText, requiredText } from '@/lib/form-schema';
 import { ProjectStatus } from '@/lib/dyar-types';
-import { AssigneeField, MetricCard, confirmDiscard, later, Pager, tFor, type Translate } from './crm/crm-ui';
+import { AssigneeField, PageIntro, confirmDiscard, later, Pager, tFor, type Translate } from './crm/crm-ui';
 import { ProjectWorkspaceScreen } from './projects/workspace';
 
-const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; cls: string }> = {
-  onTrack: { ar: 'منتظم', en: 'On Track', cls: 'bg-success-container text-on-success-container' },
-  delayed: { ar: 'متأخر', en: 'Delayed', cls: 'bg-danger-container text-on-danger-container' },
-  atRisk: { ar: 'معرّض للخطر', en: 'At Risk', cls: 'bg-warning-container text-on-warning-container' },
+const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; tone: 'success' | 'warning' | 'danger' }> = {
+  onTrack: { ar: 'منتظم', en: 'On Track', tone: 'success' },
+  delayed: { ar: 'متأخر', en: 'Delayed', tone: 'warning' },
+  atRisk: { ar: 'معرّض للخطر', en: 'At Risk', tone: 'danger' },
 };
 
 function projectSchema(t: Translate) {
@@ -224,31 +224,77 @@ export function ProjectsScreen({
     );
   }
 
+  const start = total === 0 ? 0 : offset + 1;
+  const end = Math.min(offset + limit, total);
+
   return (
     <Page className="pm-workspace">
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <Stack gap="sm">
-          <h1 className="font-headline text-headline-lg text-on-surface">{t('جميع المشاريع (محفظة التنفيذ)', 'All projects (execution portfolio)')}</h1>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            {t(
-              'المشروع التمهيدي يُنشأ لعميل ووحدة قائمتين. التعاقد يتم فقط بعد تأكيد العقد.',
-              'A preliminary project is created for an existing customer and unit. Contracting happens only after contract confirmation.'
-            )}
-          </p>
-        </Stack>
-        {can('projects.create') ? (
-          <Button onClick={() => setManualOpen(true)}>{t('إنشاء مشروع تمهيدي', 'Create preliminary project')}</Button>
-        ) : null}
+      <PageIntro
+        title={t('جميع المشاريع (محفظة التنفيذ)', 'All projects (execution portfolio)')}
+        description={t(
+          'عرض تفصيلي لجميع المشاريع المتعاقد عليها وقيد التنفيذ والمكتملة.',
+          'Detailed view of contracted, in-progress, and completed projects.'
+        )}
+        actions={
+          can('projects.create') ? (
+            <Button onClick={() => setManualOpen(true)}>{t('إنشاء مشروع تمهيدي', 'Create preliminary project')}</Button>
+          ) : null
+        }
+      />
+
+      <section className="pm-kpis" aria-label={t('مؤشرات المحفظة', 'Portfolio metrics')}>
+        <article className="pm-kpi">
+          <dt>{t('الإجمالي', 'Total')}</dt>
+          <dd dir="ltr">{fmtNum(totals.total)}</dd>
+        </article>
+        <article className="pm-kpi">
+          <dt>{t('نشطة', 'Active')}</dt>
+          <dd dir="ltr">{fmtNum(totals.active)}</dd>
+        </article>
+        <article className="pm-kpi" data-tone="warning">
+          <dt>{t('متأخرة', 'Delayed')}</dt>
+          <dd dir="ltr">{fmtNum(totals.delayed)}</dd>
+        </article>
+        <article className="pm-kpi" data-tone="success">
+          <dt>{t('مكتملة', 'Completed')}</dt>
+          <dd dir="ltr">{fmtNum(totals.completed)}</dd>
+        </article>
       </section>
 
-      <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <MetricCard label={t('الإجمالي', 'Total')} value={String(totals.total)} />
-        <MetricCard label={t('نشطة', 'Active')} value={String(totals.active)} />
-        <MetricCard label={t('متأخرة', 'Delayed')} value={String(totals.delayed)} tone="danger" />
-        <MetricCard label={t('مكتملة', 'Completed')} value={String(totals.completed)} tone="success" />
-      </section>
+      <div className="pm-mobile-search">
+        <TextField
+          value={q}
+          onChange={(event) => {
+            setQ(event.target.value);
+            setOffset(0);
+          }}
+          placeholder={t('بحث بكود المشروع أو العميل...', 'Search by project code or customer...')}
+          aria-label={t('بحث', 'Search')}
+        />
+      </div>
+      <div className="pm-chips" role="tablist" aria-label={t('المحفظة', 'Portfolio')}>
+        {[
+          { value: '', ar: `${t('الكل', 'All')} (${totals.total})`, en: `All (${totals.total})` },
+          { value: 'active', ar: `${t('نشطة', 'Active')} (${totals.active})`, en: `Active (${totals.active})` },
+          { value: 'delayed', ar: `${t('متأخرة', 'Delayed')} (${totals.delayed})`, en: `Delayed (${totals.delayed})` },
+          { value: 'completed', ar: `${t('مكتملة', 'Completed')} (${totals.completed})`, en: `Completed (${totals.completed})` },
+        ].map((chip) => (
+          <button
+            key={chip.value || 'all'}
+            type="button"
+            className="pm-chip"
+            data-active={bucket === chip.value ? 'true' : 'false'}
+            onClick={() => {
+              setBucket(chip.value);
+              setOffset(0);
+            }}
+          >
+            {lang === 'ar' ? chip.ar : chip.en}
+          </button>
+        ))}
+      </div>
 
-      <section className="flex flex-wrap items-center gap-2 rounded-md border border-outline-variant bg-surface p-3">
+      <section className="pm-filters">
         <TextField
           value={q}
           onChange={(event) => {
@@ -308,8 +354,8 @@ export function ProjectsScreen({
       ) : !rows.length ? (
         <EmptyState message={t('لا مشاريع في النطاق', 'No projects in scope')} />
       ) : (
-        <section className="overflow-hidden rounded-md border border-outline-variant bg-surface">
-          <div className="pm-table-wrap">
+        <section className="pm-card">
+          <div className="pm-table-wrap pm-desktop-only">
             <table className="pm-table">
               <thead>
                 <tr>
@@ -317,9 +363,9 @@ export function ProjectsScreen({
                   <th>{t('العميل', 'Customer')}</th>
                   <th>{t('مدير المشروع', 'Project manager')}</th>
                   <th>{t('المرحلة الحالية', 'Current stage')}</th>
-                  <th>{t('التقدم', 'Progress')}</th>
-                  <th>{t('التسليم', 'Deadline')}</th>
-                  <th>{t('القيمة التعاقدية', 'Contract value')}</th>
+                  <th className="pm-num">{t('التقدم', 'Progress')}</th>
+                  <th className="pm-num">{t('التسليم', 'Deadline')}</th>
+                  <th className="pm-num">{t('القيمة التعاقدية', 'Contract value')}</th>
                   <th>{t('الحالة', 'Status')}</th>
                   <th>{t('إجراء', 'Action')}</th>
                 </tr>
@@ -331,27 +377,34 @@ export function ProjectsScreen({
                   return (
                     <tr key={key}>
                       <td>
-                        <div className="flex flex-col">
-                          <span className="font-mono text-label-sm font-bold text-accent pm-num" dir="ltr">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="pm-code" dir="ltr">
                             {project.code}
                           </span>
-                          <span className="font-body text-body-sm font-semibold">{lang === 'ar' ? project.ar_name : project.en_name}</span>
+                          <span className="font-semibold">{lang === 'ar' ? project.ar_name : project.en_name}</span>
                         </div>
                       </td>
-                      <td className="font-body text-body-sm">{lang === 'ar' ? project.ar_client : project.en_client}</td>
-                      <td className="font-body text-body-sm">{lang === 'ar' ? project.ar_pm : project.en_pm}</td>
-                      <td className="font-body text-body-sm">{lang === 'ar' ? project.current_stage_ar || '—' : project.current_stage_en || '—'}</td>
+                      <td>
+                        <div className="flex flex-col gap-0.5">
+                          <span>{lang === 'ar' ? project.ar_client : project.en_client}</span>
+                          <span className="font-caption text-caption text-on-surface-variant">
+                            {project.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary')}
+                          </span>
+                        </div>
+                      </td>
+                      <td>{lang === 'ar' ? project.ar_pm : project.en_pm}</td>
+                      <td>{lang === 'ar' ? project.current_stage_ar || '—' : project.current_stage_en || '—'}</td>
                       <td className="pm-num" dir="ltr">
                         {fmtNum(Number(project.completion || 0))}%
                       </td>
                       <td className="pm-num" dir="ltr">
                         {project.deadline ? fmtDate(String(project.deadline).slice(0, 10)) : '—'}
                       </td>
-                      <td className="pm-num font-semibold" dir="ltr">
+                      <td className="pm-num font-bold" dir="ltr">
                         {moneyOrDash(project.contract, fmtCurrency)}
                       </td>
                       <td>
-                        <span className={`rounded-full px-2 py-0.5 font-label text-caption ${statusMeta.cls}`}>
+                        <span className="pm-pill" data-tone={statusMeta.tone}>
                           {lang === 'ar' ? statusMeta.ar : statusMeta.en}
                         </span>
                       </td>
@@ -366,7 +419,45 @@ export function ProjectsScreen({
               </tbody>
             </table>
           </div>
-          <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+          <div className="pm-cards">
+            {rows.map((project) => {
+              const statusMeta = STATUS_LABELS[project.status] || STATUS_LABELS.onTrack;
+              const key = String(project.uid || project.id);
+              return (
+                <button key={key} type="button" className="pm-list-card" onClick={() => router.push(hrefForProject(key))}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="pm-code" dir="ltr">
+                      {project.code}
+                    </span>
+                    <span className="pm-pill" data-tone={statusMeta.tone}>
+                      {lang === 'ar' ? statusMeta.ar : statusMeta.en}
+                    </span>
+                  </div>
+                  <div className="font-semibold text-body-sm">{lang === 'ar' ? project.ar_name : project.en_name}</div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {lang === 'ar' ? project.ar_client : project.en_client} · {lang === 'ar' ? project.ar_pm : project.en_pm}
+                  </div>
+                  <div className="pm-list-card-foot">
+                    <span>
+                      {t('الإنجاز', 'Progress')}:{' '}
+                      <strong className="pm-num" dir="ltr">
+                        {fmtNum(Number(project.completion || 0))}%
+                      </strong>
+                    </span>
+                    <span className="pm-num font-bold" dir="ltr">
+                      {moneyOrDash(project.contract, fmtCurrency)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="pm-pager">
+            <p>
+              {t(`عرض ${start} إلى ${end} من أصل ${total} مشاريع`, `Showing ${start} to ${end} of ${total} projects`)}
+            </p>
+            <Pager total={total} limit={limit} offset={offset} onOffset={setOffset} t={t} />
+          </div>
         </section>
       )}
 
@@ -392,7 +483,7 @@ export function ProjectsScreen({
         }
       >
         <FieldErrorsProvider errors={errors}>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="pm-form-grid">
             <TextField name="name" required label={t('اسم المشروع', 'Project name')} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
             <AssigneeField
               name="managerUserId"

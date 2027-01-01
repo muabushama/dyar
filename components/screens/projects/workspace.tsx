@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Button,
-  Cluster,
   ComboboxField,
   Drawer,
   EmptyState,
@@ -12,7 +11,6 @@ import {
   SelectField,
   Skeleton,
   Stack,
-  Surface,
   TextField,
 } from '@/components/ui';
 import { isAccessDenied } from '@/lib/dyar-api';
@@ -38,7 +36,7 @@ import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { ProjectStatus } from '@/lib/dyar-types';
-import { AssigneeField, MetricCard, later, tFor, type Translate } from '@/components/screens/crm/crm-ui';
+import { AssigneeField, later, tFor, type Translate } from '@/components/screens/crm/crm-ui';
 
 const TABS = [
   { id: 'summary', ar: 'الملخص', en: 'Summary' },
@@ -48,24 +46,35 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id'];
 
-const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; cls: string }> = {
-  onTrack: { ar: 'منتظم', en: 'On Track', cls: 'bg-success-container text-on-success-container' },
-  delayed: { ar: 'متأخر', en: 'Delayed', cls: 'bg-warning-container text-on-warning-container' },
-  atRisk: { ar: 'معرّض للخطر', en: 'At Risk', cls: 'bg-danger-container text-on-danger-container' },
+const STATUS_LABELS: Record<ProjectStatus, { ar: string; en: string; tone: 'success' | 'warning' | 'danger' }> = {
+  onTrack: { ar: 'منتظم', en: 'On Track', tone: 'success' },
+  delayed: { ar: 'متأخر', en: 'Delayed', tone: 'warning' },
+  atRisk: { ar: 'معرّض للخطر', en: 'At Risk', tone: 'danger' },
 };
 
-const STAGE_LABELS: Record<string, { ar: string; en: string; cls: string }> = {
-  pending: { ar: 'مجدولة', en: 'Scheduled', cls: 'bg-surface-container text-on-surface-variant' },
-  in_progress: { ar: 'قيد التنفيذ', en: 'In progress', cls: 'bg-warning-container text-on-warning-container' },
-  completed: { ar: 'مكتملة', en: 'Completed', cls: 'bg-success-container text-on-success-container' },
-  blocked: { ar: 'محظورة', en: 'Blocked', cls: 'bg-danger-container text-on-danger-container' },
+const STAGE_LABELS: Record<string, { ar: string; en: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
+  pending: { ar: 'مجدولة', en: 'Scheduled', tone: 'neutral' },
+  in_progress: { ar: 'قيد التنفيذ', en: 'In progress', tone: 'warning' },
+  completed: { ar: 'مكتملة', en: 'Completed', tone: 'success' },
+  blocked: { ar: 'محظورة', en: 'Blocked', tone: 'danger' },
 };
 
-const PAYMENT_LABELS: Record<string, { ar: string; en: string; cls: string }> = {
-  unavailable: { ar: 'غير متاح', en: 'Unavailable', cls: 'bg-surface-container text-on-surface-variant' },
-  unverified: { ar: 'غير مؤكد', en: 'Unverified', cls: 'bg-warning-container text-on-warning-container' },
-  recorded: { ar: 'مسجّل', en: 'Recorded', cls: 'bg-info-container text-on-info-container' },
+const PAYMENT_LABELS: Record<string, { ar: string; en: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'info' }> = {
+  unavailable: { ar: 'غير متاح', en: 'Unavailable', tone: 'neutral' },
+  unverified: { ar: 'غير مؤكد', en: 'Unverified', tone: 'warning' },
+  recorded: { ar: 'مسجّل', en: 'Recorded', tone: 'info' },
 };
+
+function stageCode(sequence: number) {
+  return `STG-${String(sequence).padStart(2, '0')}`;
+}
+
+function progressTone(status: string): 'success' | 'warning' | 'danger' | undefined {
+  if (status === 'completed') return 'success';
+  if (status === 'in_progress') return 'warning';
+  if (status === 'blocked') return 'danger';
+  return undefined;
+}
 
 const ROLE_LABELS: Record<string, { ar: string; en: string }> = {
   pm: { ar: 'مدير المشروع', en: 'Project manager' },
@@ -126,49 +135,83 @@ function barStyle(stage: ProjectStage, weeks: string[]) {
   };
 }
 
-function StageTimeline({ stages, lang, t }: { stages: ProjectStage[]; lang: 'ar' | 'en'; t: Translate }) {
+function StageTimeline({ stages, lang, t, overall }: { stages: ProjectStage[]; lang: 'ar' | 'en'; t: Translate; overall: number }) {
   const weeks = useMemo(() => weeksCovering(stages), [stages]);
   if (!stages.length) return <EmptyState message={t('لا مراحل مخططة', 'No planned stages')} />;
-  if (!weeks.length) {
-    return (
-      <div className="pm-stage-strip">
-        {stages.map((stage) => {
-          const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
-          return (
-            <article key={stage.id} className={`rounded-md border border-outline-variant p-3 ${meta.cls}`}>
-              <p className="font-mono text-caption pm-num" dir="ltr">
-                STG-{String(stage.sequence_no).padStart(2, '0')} · {Number(stage.progress || 0)}%
-              </p>
-              <p className="font-label text-caption truncate">{lang === 'ar' ? stage.ar_name : stage.en_name}</p>
-            </article>
-          );
-        })}
-      </div>
-    );
-  }
   return (
-    <div className="pm-gantt rounded-md border border-outline-variant bg-surface">
-      <div className="pm-gantt-grid p-3" style={{ ['--pm-weeks' as string]: weeks.length }}>
-        <div className="pm-gantt-head">
-          <span className="font-label text-label-sm text-on-surface-variant">{t('المرحلة', 'Stage')}</span>
-          {weeks.map((week) => (
-            <span key={week} className="font-mono text-caption text-on-surface-variant text-center pm-num" dir="ltr">
-              {week.slice(5)}
-            </span>
-          ))}
+    <Stack>
+      <section className="pm-card">
+        <div className="pm-card-head">
+          <h2>
+            {t(`الخط الزمني المختصر للمراحل (${stages.length} مراحل)`, `Compact stage timeline (${stages.length} stages)`)}
+          </h2>
+          <span className="pm-num font-caption text-caption text-on-surface-variant" dir="ltr">
+            {t('الإنجاز العام', 'Overall progress')}: {overall}%
+          </span>
         </div>
-        {stages.map((stage) => (
-          <div key={stage.id} className="pm-gantt-row">
-            <span className="font-body text-body-sm truncate">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
-            <div className="relative col-span-full" style={{ gridColumn: `2 / -1` }}>
-              <div className="pm-gantt-bar flex items-center justify-center font-mono text-[11px]" data-status={stage.status} style={barStyle(stage, weeks)} dir="ltr">
-                {Number(stage.progress || 0)}%
-              </div>
+        <div className="pm-card-body">
+          <div className="pm-stage-strip">
+            {stages.map((stage) => (
+              <article key={stage.id} className="pm-stage-chip" data-status={stage.status}>
+                <span className="pm-code" dir="ltr">
+                  {stageCode(stage.sequence_no)} · {Number(stage.progress || 0)}%
+                </span>
+                <span className="font-label text-caption truncate">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+      {weeks.length ? (
+        <section className="pm-card pm-desktop-only">
+          <div className="pm-gantt-legend">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="pm-gantt-legend-item">
+                <span className="pm-gantt-swatch" data-status="completed" />
+                {t('مكتمل', 'Completed')}
+              </span>
+              <span className="pm-gantt-legend-item">
+                <span className="pm-gantt-swatch" data-status="in_progress" />
+                {t('قيد التنفيذ', 'In progress')}
+              </span>
+              <span className="pm-gantt-legend-item">
+                <span className="pm-gantt-swatch" data-status="blocked" />
+                {t('محظور', 'Blocked')}
+              </span>
+              <span className="pm-gantt-legend-item">
+                <span className="pm-gantt-swatch" data-status="pending" />
+                {t('مجدول', 'Scheduled')}
+              </span>
             </div>
           </div>
-        ))}
-      </div>
-    </div>
+          <div className="pm-gantt">
+            <div className="pm-gantt-grid" style={{ ['--pm-weeks' as string]: weeks.length }}>
+              <div className="pm-gantt-head">
+                <span className="font-label text-label-sm text-on-surface-variant">{t('المرحلة', 'Stage')}</span>
+                {weeks.map((week) => (
+                  <span key={week} className="font-mono text-caption text-on-surface-variant text-center pm-num" dir="ltr">
+                    {week.slice(5)}
+                  </span>
+                ))}
+              </div>
+              {stages.map((stage) => (
+                <div key={stage.id} className="pm-gantt-row">
+                  <span className="truncate">
+                    <span className="pm-code">{stageCode(stage.sequence_no)}</span>{' '}
+                    <span className="font-body text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
+                  </span>
+                  <div className="relative" style={{ gridColumn: '2 / -1' }}>
+                    <div className="pm-gantt-bar" data-status={stage.status} style={barStyle(stage, weeks)} dir="ltr">
+                      {Number(stage.progress || 0)}%
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+    </Stack>
   );
 }
 
@@ -259,41 +302,78 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
   const commercial = detail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary');
   const stages = detail.stages || [];
   const contracted = detail.commercial_status === 'contracted';
+  const members = detail.members || [];
+  const unitLabel = [detail.unit?.unit_type, detail.unit?.address_line, detail.unit?.area_m2 ? `${detail.unit.area_m2} م²` : null]
+    .filter(Boolean)
+    .join(' — ');
   const paymentHint = t(
     'تأكيد الدفعات غير متاح حتى يوجد تخصيص محاسبي. لا تُعامل الدفعات غير المؤكدة كمدفوعة.',
     'Payment confirmation is unavailable until accounting allocations exist. Unverified payments are never treated as paid.'
   );
 
   return (
-    <div className="pm-workspace flex flex-col gap-6">
-      <section className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <button type="button" className="font-label text-label-sm text-on-surface-variant text-start" onClick={() => router.push(hrefForModule('projects'))}>
-            {t('جميع المشاريع', 'All projects')}
-          </button>
+    <div className="pm-workspace">
+      <button type="button" className="pm-link text-start" onClick={() => router.push(hrefForModule('projects'))}>
+        {t('← جميع المشاريع', '← All projects')}
+      </button>
+      <section className="pm-exec">
+        <div className="flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-label-lg font-bold text-accent pm-num" dir="ltr">
+            <span className="pm-code text-label-lg" dir="ltr">
               {detail.code}
             </span>
             <h1 className="font-headline text-headline-lg text-on-surface">{lang === 'ar' ? detail.ar_name : detail.en_name}</h1>
-            <span className={`rounded-full px-2 py-0.5 font-label text-caption ${statusMeta.cls}`}>{lang === 'ar' ? statusMeta.ar : statusMeta.en}</span>
-            <span className="rounded-full bg-surface-container px-2 py-0.5 font-label text-caption">{commercial}</span>
+            <span className="pm-pill" data-tone={statusMeta.tone}>
+              {lang === 'ar' ? statusMeta.ar : statusMeta.en}
+            </span>
+            <span className="pm-pill" data-tone="neutral">
+              {commercial}
+            </span>
+          </div>
+          <div className="pm-exec-meta">
+            <span>
+              {t('العميل', 'Customer')}: <strong>{lang === 'ar' ? detail.ar_client : detail.en_client}</strong>
+            </span>
+            {unitLabel ? (
+              <span>
+                {t('الوحدة', 'Unit')}: <strong>{unitLabel}</strong>
+              </span>
+            ) : null}
+            <span>
+              {t('مدير المشروع', 'Project manager')}: <strong>{lang === 'ar' ? detail.ar_pm : detail.en_pm}</strong>
+            </span>
+            {detail.approvedContract?.id ? (
+              <span>
+                {t('العقد', 'Contract')}:{' '}
+                <button type="button" className="pm-link" onClick={() => router.push(hrefForQuotesTab('contracts', detail.approvedContract?.id))}>
+                  {t('فتح العقد المعتمد', 'Open approved contract')}
+                </button>
+              </span>
+            ) : null}
           </div>
         </div>
-        {can('projects.update') && tab === 'stages' ? (
-          <Button onClick={() => setStageOpen(true)}>{t('+ إضافة مرحلة تنفيذ', '+ Add execution stage')}</Button>
-        ) : null}
-        {can('projects.update') && tab === 'team' ? (
-          <Button onClick={() => setMemberOpen(true)}>{t('+ تعيين عضو للفريق', '+ Assign team member')}</Button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="pm-exec-value">
+            <span>{t('القيمة التعاقدية الحالية', 'Current contract value')}</span>
+            <span className="pm-num font-headline text-headline-md font-bold" dir="ltr">
+              {moneyOrDash(detail.approvedContract?.revisedAmount ?? detail.contract, fmtCurrency)}
+            </span>
+          </div>
+          {can('projects.update') && tab === 'stages' ? (
+            <Button onClick={() => setStageOpen(true)}>{t('+ إضافة مرحلة تنفيذ', '+ Add execution stage')}</Button>
+          ) : null}
+          {can('projects.update') && tab === 'team' ? (
+            <Button onClick={() => setMemberOpen(true)}>{t('+ تعيين عضو للفريق', '+ Assign team member')}</Button>
+          ) : null}
+        </div>
       </section>
 
-      <nav className="flex items-center gap-6 overflow-x-auto border-b border-outline-variant" aria-label={t('أقسام المشروع', 'Project sections')}>
+      <nav className="pm-tabs" aria-label={t('أقسام المشروع', 'Project sections')}>
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`h-10 whitespace-nowrap border-b-2 font-label text-label-md ${tab === item.id ? 'border-accent text-accent font-semibold' : 'border-transparent text-on-surface-variant'}`}
+            className="pm-tab"
             aria-current={tab === item.id ? 'page' : undefined}
             onClick={() => router.push(hrefForProject(key, item.id))}
           >
@@ -304,116 +384,216 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
 
       {tab === 'summary' ? (
         <Stack>
-          <section className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <MetricCard label={t('التقدم الفعلي', 'Actual progress')} value={`${fmtNum(Number(detail.completion || 0))}%`} />
-            <MetricCard label={t('التسليم', 'Deadline')} value={detail.deadline ? fmtDate(String(detail.deadline).slice(0, 10)) : '—'} />
-            <MetricCard label={t('القيمة التعاقدية', 'Contract value')} value={moneyOrDash(detail.contract, fmtCurrency)} />
-            <MetricCard
-              label={t('المعوقات', 'Blockers')}
-              value={String(stages.filter((stage) => stage.status === 'blocked').length)}
-              tone={stages.some((stage) => stage.status === 'blocked') ? 'danger' : 'default'}
-            />
+          <section className="pm-kpis" aria-label={t('ملخص التنفيذ', 'Execution summary')}>
+            <article className="pm-kpi" data-tone={Number(detail.completion || 0) < 100 && detail.status === 'delayed' ? 'warning' : undefined}>
+              <dt>{t('التقدم الفعلي', 'Actual progress')}</dt>
+              <dd dir="ltr">{fmtNum(Number(detail.completion || 0))}%</dd>
+            </article>
+            <article className="pm-kpi">
+              <dt>{t('التسليم المتوقع', 'Expected handover')}</dt>
+              <dd dir="ltr">{detail.deadline ? fmtDate(String(detail.deadline).slice(0, 10)) : '—'}</dd>
+            </article>
+            <article className="pm-kpi">
+              <dt>{t('القيمة التعاقدية', 'Contract value')}</dt>
+              <dd dir="ltr">{moneyOrDash(detail.contract, fmtCurrency)}</dd>
+            </article>
+            <article className="pm-kpi" data-tone={stages.some((stage) => stage.status === 'blocked') ? 'danger' : undefined}>
+              <dt>{t('المعوقات النشطة', 'Active blockers')}</dt>
+              <dd dir="ltr">{String(stages.filter((stage) => stage.status === 'blocked').length)}</dd>
+            </article>
           </section>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Surface className="lg:col-span-2 overflow-hidden p-0">
-              <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
-                <h2 className="font-headline text-title-lg">{t('ملخص مراحل التنفيذ', 'Execution stage summary')}</h2>
-                <Button size="sm" variant="outline" onClick={() => router.push(hrefForProject(key, 'stages'))}>
-                  {t('إدارة المراحل', 'Manage stages')}
-                </Button>
+            <div className="flex flex-col gap-4 lg:col-span-2">
+              <section className="pm-card">
+                <div className="pm-card-head">
+                  <h2>{t('ملخص مراحل التنفيذ', 'Execution stage summary')}</h2>
+                  <button type="button" className="pm-link" onClick={() => router.push(hrefForProject(key, 'stages'))}>
+                    {t('إدارة جميع المراحل ←', 'Manage all stages →')}
+                  </button>
+                </div>
+                <div className="pm-table-wrap pm-desktop-only">
+                  <table className="pm-table">
+                    <thead>
+                      <tr>
+                        <th>{t('المرحلة', 'Stage')}</th>
+                        <th>{t('المسؤول', 'Owner')}</th>
+                        <th className="pm-num">{t('الإنجاز', 'Progress')}</th>
+                        <th>{t('الحالة', 'Status')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stages.map((stage) => {
+                        const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
+                        return (
+                          <tr key={stage.id} className={stage.status === 'in_progress' ? 'bg-warning-container/10' : stage.status === 'blocked' ? 'bg-danger-container/10' : undefined}>
+                            <td>
+                              <span className="pm-code">{stageCode(stage.sequence_no)}</span>
+                              {' · '}
+                              {lang === 'ar' ? stage.ar_name : stage.en_name}
+                            </td>
+                            <td>{lang === 'ar' ? stage.responsible_ar || '—' : stage.responsible_en || '—'}</td>
+                            <td className="pm-num" dir="ltr">
+                              {fmtNum(Number(stage.progress || 0))}%
+                            </td>
+                            <td>
+                              <span className="pm-pill" data-tone={meta.tone}>
+                                {lang === 'ar' ? meta.ar : meta.en}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pm-cards">
+                  {stages.map((stage) => {
+                    const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
+                    return (
+                      <article key={stage.id} className="pm-list-card">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="pm-code" dir="ltr">
+                            {stageCode(stage.sequence_no)}
+                          </span>
+                          <span className="pm-pill" data-tone={meta.tone}>
+                            {lang === 'ar' ? meta.ar : meta.en}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</div>
+                        <div className="pm-progress" data-tone={progressTone(stage.status)}>
+                          <span style={{ width: `${Math.min(100, Number(stage.progress || 0))}%` }} />
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <section className="pm-card">
+                  <div className="pm-card-head">
+                    <h2>{t('العقد والملاحق المعتمدة', 'Approved contract and addenda')}</h2>
+                  </div>
+                  <div className="pm-card-body">
+                    <dl className="pm-rows">
+                      <div className="pm-row">
+                        <dt>{t('الحالة التجارية', 'Commercial status')}</dt>
+                        <dd>{commercial}</dd>
+                      </div>
+                      <div className="pm-row">
+                        <dt>{t('العقد الأساسي', 'Base contract')}</dt>
+                        <dd className="pm-num" dir="ltr">
+                          {moneyOrDash(detail.approvedContract?.contractualAmount ?? detail.contract, fmtCurrency)}
+                        </dd>
+                      </div>
+                      <div className="pm-row">
+                        <dt>{t('بعد الملاحق', 'After addenda')}</dt>
+                        <dd className="pm-num" dir="ltr">
+                          {moneyOrDash(detail.approvedContract?.revisedAmount ?? null, fmtCurrency)}
+                        </dd>
+                      </div>
+                    </dl>
+                    {detail.approvedContract?.id ? (
+                      <button type="button" className="pm-link" onClick={() => router.push(hrefForQuotesTab('contracts', detail.approvedContract?.id))}>
+                        {t('فتح ملف العقد في المبيعات والعقود ←', 'Open contract in sales and contracts →')}
+                      </button>
+                    ) : (
+                      <p className="font-body text-body-sm text-on-surface-variant">
+                        {t('لا تنفيذ تجاري قبل تأكيد العقد.', 'No commercial execution before contract confirmation.')}
+                      </p>
+                    )}
+                  </div>
+                </section>
+                <section className="pm-card">
+                  <div className="pm-card-head">
+                    <h2>{t('المكتب الفني والوثائق', 'Technical office and documents')}</h2>
+                  </div>
+                  <div className="pm-card-body">
+                    <dl className="pm-rows">
+                      <div className="pm-row">
+                        <dt>{t('المقايسة المعتمدة', 'Approved BOQ')}</dt>
+                        <dd>
+                          {detail.boq?.id ? (
+                            <button type="button" className="pm-link pm-code" onClick={() => router.push(hrefForTechTab('boq', detail.boq?.id, { project: key }))}>
+                              BOQ-{String(detail.boq.version_no).padStart(3, '0')}
+                            </button>
+                          ) : (
+                            '—'
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                    {detail.boq?.id ? (
+                      <button type="button" className="pm-link" onClick={() => router.push(hrefForTechTab('boq', detail.boq?.id, { project: key }))}>
+                        {t('فتح المقايسة المعتمدة ←', 'Open approved BOQ →')}
+                      </button>
+                    ) : null}
+                  </div>
+                </section>
               </div>
-              <div className="pm-table-wrap">
-                <table className="pm-table">
-                  <thead>
-                    <tr>
-                      <th>{t('المرحلة', 'Stage')}</th>
-                      <th>{t('المسؤول', 'Owner')}</th>
-                      <th>{t('الإنجاز', 'Progress')}</th>
-                      <th>{t('الحالة', 'Status')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {stages.map((stage) => {
-                      const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
-                      return (
-                        <tr key={stage.id}>
-                          <td>{lang === 'ar' ? stage.ar_name : stage.en_name}</td>
-                          <td>{lang === 'ar' ? stage.responsible_ar || '—' : stage.responsible_en || '—'}</td>
-                          <td className="pm-num" dir="ltr">
-                            {fmtNum(Number(stage.progress || 0))}%
-                          </td>
-                          <td>
-                            <span className={`rounded-full px-2 py-0.5 font-label text-caption ${meta.cls}`}>{lang === 'ar' ? meta.ar : meta.en}</span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </Surface>
-            <Stack>
-              <Surface>
-                <h2 className="font-headline text-title-lg">{t('العقد والملاحق المعتمدة', 'Approved contract and addenda')}</h2>
-                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 font-body text-body-sm">
-                  <dt className="text-on-surface-variant">{t('الحالة التجارية', 'Commercial status')}</dt>
-                  <dd>{commercial}</dd>
-                  <dt className="text-on-surface-variant">{t('العقد', 'Contract')}</dt>
-                  <dd className="pm-num" dir="ltr">
-                    {moneyOrDash(detail.approvedContract?.contractualAmount ?? detail.contract, fmtCurrency)}
-                  </dd>
-                  <dt className="text-on-surface-variant">{t('بعد الملاحق', 'Revised')}</dt>
-                  <dd className="pm-num" dir="ltr">
-                    {moneyOrDash(detail.approvedContract?.revisedAmount ?? null, fmtCurrency)}
-                  </dd>
-                </dl>
-                {detail.approvedContract?.id ? (
-                  <Button size="sm" variant="outline" className="mt-3" onClick={() => router.push(hrefForQuotesTab('contracts', detail.approvedContract?.id))}>
-                    {t('فتح العقد', 'Open contract')}
-                  </Button>
-                ) : (
-                  <p className="mt-3 font-body text-body-sm text-on-surface-variant">
-                    {t('لا تنفيذ تجاري قبل تأكيد العقد.', 'No commercial execution before contract confirmation.')}
-                  </p>
-                )}
-              </Surface>
-              <Surface>
-                <h2 className="font-headline text-title-lg">{t('مراحل الدفع', 'Payment stages')}</h2>
-                <p className="mt-2 font-body text-body-sm text-on-surface-variant">{paymentHint}</p>
-                <ul className="mt-3 flex flex-col gap-2">
+            </div>
+            <div className="flex flex-col gap-4">
+              <section className="pm-card">
+                <div className="pm-card-head">
+                  <h2>{t('فريق المشروع', 'Project team')}</h2>
+                  <button type="button" className="pm-link" onClick={() => router.push(hrefForProject(key, 'team'))}>
+                    {t('إدارة الفريق', 'Manage team')}
+                  </button>
+                </div>
+                <div className="pm-card-body">
+                  {members.length ? (
+                    members.map((member) => (
+                      <div key={member.id} className="pm-member">
+                        <span className="font-label text-label-sm">{lang === 'ar' ? member.ar_name : member.en_name}</span>
+                        <span className="font-caption text-caption text-on-surface-variant">
+                          {lang === 'ar' ? ROLE_LABELS[member.role_code]?.ar || member.role_code : ROLE_LABELS[member.role_code]?.en || member.role_code}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="font-body text-body-sm text-on-surface-variant">{t('لا أعضاء معينون', 'No assigned members')}</p>
+                  )}
+                </div>
+              </section>
+              <section className="pm-card">
+                <div className="pm-card-head">
+                  <h2>{t('مراحل الدفع', 'Payment stages')}</h2>
+                </div>
+                <div className="pm-card-body">
+                  <p className="font-body text-body-sm text-on-surface-variant">{paymentHint}</p>
                   {(detail.paymentStages || []).map((stage) => {
                     const meta = PAYMENT_LABELS[stage.payment_status] || PAYMENT_LABELS.unavailable;
                     return (
-                      <li key={stage.id} className="flex items-center justify-between gap-2 font-body text-body-sm">
+                      <div key={stage.id} className="pm-member">
                         <span>{stage.name}</span>
-                        <span className={`rounded px-2 py-0.5 font-label text-caption ${meta.cls}`}>{lang === 'ar' ? meta.ar : meta.en}</span>
-                      </li>
+                        <span className="pm-pill" data-tone={meta.tone}>
+                          {lang === 'ar' ? meta.ar : meta.en}
+                        </span>
+                      </div>
                     );
                   })}
-                </ul>
-              </Surface>
-              {detail.boq?.id ? (
-                <Button variant="outline" onClick={() => router.push(hrefForTechTab('boq', detail.boq?.id, { project: key }))}>
-                  {t('فتح المقايسة المعتمدة', 'Open approved BOQ')}
-                </Button>
-              ) : null}
-            </Stack>
+                </div>
+              </section>
+            </div>
           </div>
         </Stack>
       ) : null}
 
       {tab === 'stages' ? (
         <Stack>
-          <StageTimeline stages={stages} lang={lang} t={t} />
-          <Surface className="overflow-hidden p-0">
-            <div className="pm-table-wrap">
+          <StageTimeline stages={stages} lang={lang} t={t} overall={Number(detail.completion || 0)} />
+          <section className="pm-card">
+            <div className="pm-card-head">
+              <h2>{t('جدول مراحل التنفيذ والجاهزية', 'Execution stages and readiness')}</h2>
+            </div>
+            <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
                   <tr>
-                    <th>{t('المرحلة', 'Stage')}</th>
-                    <th>{t('المسؤول', 'Owner')}</th>
+                    <th>{t('الكود', 'Code')}</th>
+                    <th>{t('اسم المرحلة', 'Stage name')}</th>
+                    <th>{t('المهندس المسؤول', 'Responsible engineer')}</th>
                     <th>{t('التواريخ', 'Dates')}</th>
-                    <th>{t('التقدم', 'Progress')}</th>
+                    <th className="pm-num">{t('التقدم', 'Progress')}</th>
                     <th>{t('الحالة', 'Status')}</th>
                     <th>{t('إجراء', 'Action')}</th>
                   </tr>
@@ -422,28 +602,32 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                   {stages.map((stage) => {
                     const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
                     return (
-                      <tr key={stage.id} className={stage.status === 'blocked' ? 'bg-danger-container/10' : undefined}>
+                      <tr key={stage.id} className={stage.status === 'blocked' ? 'bg-danger-container/10' : stage.status === 'in_progress' ? 'bg-warning-container/10' : undefined}>
                         <td>
-                          <div className="flex flex-col">
-                            <span className="font-mono text-caption text-accent pm-num" dir="ltr">
-                              STG-{String(stage.sequence_no).padStart(2, '0')}
-                            </span>
-                            <span className="font-body text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
+                          <span className="pm-code" dir="ltr">
+                            {stageCode(stage.sequence_no)}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-medium">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
                             {stage.blocker_note ? <span className="font-caption text-caption text-danger">{stage.blocker_note}</span> : null}
                           </div>
                         </td>
                         <td>{lang === 'ar' ? stage.responsible_ar || '—' : stage.responsible_en || '—'}</td>
-                        <td className="font-mono text-caption pm-num" dir="ltr">
+                        <td className="pm-num font-caption text-caption" dir="ltr">
                           {isoDay(stage.planned_start) || '—'} → {isoDay(stage.planned_end) || '—'}
                         </td>
-                        <td className="pm-num" dir="ltr">
+                        <td className="pm-num font-bold" dir="ltr">
                           {fmtNum(Number(stage.progress || 0))}%
                         </td>
                         <td>
-                          <span className={`rounded-full px-2 py-0.5 font-label text-caption ${meta.cls}`}>{lang === 'ar' ? meta.ar : meta.en}</span>
+                          <span className="pm-pill" data-tone={meta.tone}>
+                            {lang === 'ar' ? meta.ar : meta.en}
+                          </span>
                         </td>
                         <td>
-                          <Cluster>
+                          <div className="pm-stage-actions">
                             {can('projects.update') && stage.status !== 'completed' ? (
                               <Button
                                 size="sm"
@@ -478,7 +662,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                               </Button>
                             ) : null}
                             {stage.handed_over_at ? <span className="font-caption text-caption text-success">{t('مسلّمة', 'Handed over')}</span> : null}
-                          </Cluster>
+                          </div>
                           {!contracted && stage.status === 'completed' ? (
                             <p className="mt-1 font-caption text-caption text-on-surface-variant">
                               {t('التسليم يتطلب عقداً مؤكداً وصلاحية الاعتماد.', 'Handover requires a confirmed contract and approve permission.')}
@@ -491,29 +675,84 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                 </tbody>
               </table>
             </div>
-          </Surface>
+            <div className="pm-cards">
+              {stages.map((stage) => {
+                const meta = STAGE_LABELS[stage.status] || STAGE_LABELS.pending;
+                return (
+                  <article key={stage.id} className="pm-list-card" data-status={stage.status}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="pm-code" dir="ltr">
+                        {stageCode(stage.sequence_no)}
+                      </span>
+                      <span className="pm-pill" data-tone={meta.tone}>
+                        {lang === 'ar' ? meta.ar : meta.en} {fmtNum(Number(stage.progress || 0))}%
+                      </span>
+                    </div>
+                    <div className="font-semibold text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</div>
+                    <div className="text-[11px] text-on-surface-variant pm-num" dir="ltr">
+                      {isoDay(stage.planned_start) || '—'} → {isoDay(stage.planned_end) || '—'}
+                    </div>
+                    {stage.blocker_note ? <div className="text-[11px] text-danger">{stage.blocker_note}</div> : null}
+                    <div className="pm-progress" data-tone={progressTone(stage.status)}>
+                      <span style={{ width: `${Math.min(100, Number(stage.progress || 0))}%` }} />
+                    </div>
+                    <div className="pm-stage-actions pt-1">
+                      {can('projects.update') && stage.status !== 'completed' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(
+                              () => patchProjectStage(key, stage.id, { status: 'in_progress', progress: Math.max(Number(stage.progress || 0), 1) }),
+                              t('تم تحديث المرحلة', 'Stage updated')
+                            )
+                          }
+                        >
+                          {t('بدء', 'Start')}
+                        </Button>
+                      ) : null}
+                      {can('projects.update') && stage.status !== 'completed' ? (
+                        <Button size="sm" disabled={busy || stage.status === 'blocked'} onClick={() => void run(() => completeProjectStage(key, stage.id), t('اكتملت المرحلة', 'Stage completed'))}>
+                          {t('إكمال', 'Complete')}
+                        </Button>
+                      ) : null}
+                      {can('projects.approve') && stage.status === 'completed' && !stage.handed_over_at ? (
+                        <Button size="sm" disabled={busy || !contracted} onClick={() => void run(() => handoverProjectStage(key, stage.id), t('تم تسليم المرحلة', 'Stage handed over'))}>
+                          {t('تسليم', 'Handover')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
         </Stack>
       ) : null}
 
       {tab === 'team' ? (
         <Stack>
-          <Surface className="overflow-hidden p-0">
-            <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
-              <h2 className="font-headline text-title-lg">{t('الأعضاء المعينون', 'Assigned members')}</h2>
+          <section className="pm-card">
+            <div className="pm-card-head">
+              <h2>
+                {t(`الأعضاء المعينون على المشروع (${members.length} أعضاء)`, `Assigned project members (${members.length})`)}
+              </h2>
+              <span className="font-caption text-caption text-on-surface-variant">{lang === 'ar' ? detail.ar_name : detail.en_name}</span>
             </div>
-            <div className="pm-table-wrap">
+            <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
                   <tr>
                     <th>{t('الاسم', 'Name')}</th>
-                    <th>{t('الدور', 'Role')}</th>
+                    <th>{t('الدور في المشروع', 'Project role')}</th>
                     <th>{t('إجراء', 'Action')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(detail.members || []).map((member) => (
+                  {members.map((member) => (
                     <tr key={member.id}>
-                      <td>{lang === 'ar' ? member.ar_name : member.en_name}</td>
+                      <td className="font-semibold">{lang === 'ar' ? member.ar_name : member.en_name}</td>
                       <td>{lang === 'ar' ? ROLE_LABELS[member.role_code]?.ar || member.role_code : ROLE_LABELS[member.role_code]?.en || member.role_code}</td>
                       <td>
                         {can('projects.update') ? (
@@ -527,23 +766,43 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                 </tbody>
               </table>
             </div>
-          </Surface>
-          <Surface className="overflow-hidden p-0">
-            <div className="flex items-center justify-between border-b border-outline-variant px-4 py-3">
-              <h2 className="font-headline text-title-lg">{t('المهام', 'Tasks')}</h2>
+            <div className="pm-cards">
+              {members.map((member) => (
+                <article key={member.id} className="pm-list-card">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-body-sm">{lang === 'ar' ? member.ar_name : member.en_name}</span>
+                    <span className="pm-pill" data-tone="success">
+                      {t('نشط', 'Active')}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {lang === 'ar' ? ROLE_LABELS[member.role_code]?.ar || member.role_code : ROLE_LABELS[member.role_code]?.en || member.role_code}
+                  </div>
+                  {can('projects.update') ? (
+                    <Button size="sm" variant="outline" onClick={() => void run(() => removeProjectMember(key, member.id), t('أُزيل العضو', 'Member removed'))}>
+                      {t('إزالة', 'Remove')}
+                    </Button>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </section>
+          <section className="pm-card">
+            <div className="pm-card-head">
+              <h2>{t('المهام', 'Tasks')}</h2>
               {can('tasks.assign') ? (
                 <Button size="sm" onClick={() => setTaskOpen(true)}>
                   {t('إسناد مهمة', 'Assign task')}
                 </Button>
               ) : null}
             </div>
-            <div className="pm-table-wrap">
+            <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
                   <tr>
                     <th>{t('المهمة', 'Task')}</th>
                     <th>{t('المسؤول', 'Assignee')}</th>
-                    <th>{t('الموعد', 'Deadline')}</th>
+                    <th className="pm-num">{t('الموعد', 'Deadline')}</th>
                     <th>{t('الحالة', 'Status')}</th>
                     <th>{t('إجراء', 'Action')}</th>
                   </tr>
@@ -556,7 +815,11 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                       <td className="pm-num" dir="ltr">
                         {task.deadline ? fmtDate(String(task.deadline).slice(0, 10)) : '—'}
                       </td>
-                      <td>{task.status === 'done' ? t('منجزة', 'Done') : t('قيد التنفيذ', 'In progress')}</td>
+                      <td>
+                        <span className="pm-pill" data-tone={task.status === 'done' ? 'success' : 'warning'}>
+                          {task.status === 'done' ? t('منجزة', 'Done') : t('قيد التنفيذ', 'In progress')}
+                        </span>
+                      </td>
                       <td>
                         {can('tasks.update') && task.status !== 'done' ? (
                           <Button size="sm" onClick={() => void run(() => completeProjectTask(key, String(task.id)), t('أُنجزت المهمة', 'Task completed'))}>
@@ -569,7 +832,28 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                 </tbody>
               </table>
             </div>
-          </Surface>
+            <div className="pm-cards">
+              {tasks.map((task) => (
+                <article key={String(task.id)} className="pm-list-card">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-body-sm">{lang === 'ar' ? task.ar_title : task.en_title}</span>
+                    <span className="pm-pill" data-tone={task.status === 'done' ? 'success' : 'warning'}>
+                      {task.status === 'done' ? t('منجزة', 'Done') : t('قيد التنفيذ', 'In progress')}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-on-surface-variant">
+                    {lang === 'ar' ? task.assignee_ar || '—' : task.assignee_en || '—'}
+                    {task.deadline ? ` · ${fmtDate(String(task.deadline).slice(0, 10))}` : ''}
+                  </div>
+                  {can('tasks.update') && task.status !== 'done' ? (
+                    <Button size="sm" onClick={() => void run(() => completeProjectTask(key, String(task.id)), t('أُنجزت المهمة', 'Task completed'))}>
+                      {t('إنجاز', 'Complete')}
+                    </Button>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </section>
         </Stack>
       ) : null}
 
@@ -603,19 +887,23 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
           </>
         }
       >
-        <Stack>
-          <TextField label={t('اسم المرحلة', 'Stage name')} value={stageForm.arName} onChange={(event) => setStageForm({ ...stageForm, arName: event.target.value, enName: event.target.value })} />
-          <AssigneeField
-            name="responsibleUserId"
-            label={t('المسؤول', 'Owner')}
-            value={stageForm.responsibleUserId}
-            onChange={(value) => setStageForm({ ...stageForm, responsibleUserId: value })}
-            assignees={assignees}
-            lang={lang}
-          />
-          <TextField type="date" label={t('البداية المخططة', 'Planned start')} value={stageForm.plannedStart} onChange={(event) => setStageForm({ ...stageForm, plannedStart: event.target.value })} />
-          <TextField type="date" label={t('النهاية المخططة', 'Planned end')} value={stageForm.plannedEnd} onChange={(event) => setStageForm({ ...stageForm, plannedEnd: event.target.value })} />
-        </Stack>
+        <div className="pm-form-grid">
+          <div className="pm-span-2">
+            <TextField label={t('اسم المرحلة', 'Stage name')} value={stageForm.arName} onChange={(event) => setStageForm({ ...stageForm, arName: event.target.value, enName: event.target.value })} />
+          </div>
+          <div className="pm-span-2">
+            <AssigneeField
+              name="responsibleUserId"
+              label={t('المهندس المسؤول', 'Responsible engineer')}
+              value={stageForm.responsibleUserId}
+              onChange={(value) => setStageForm({ ...stageForm, responsibleUserId: value })}
+              assignees={assignees}
+              lang={lang}
+            />
+          </div>
+          <TextField type="date" label={t('تاريخ البدء المخطط', 'Planned start date')} value={stageForm.plannedStart} onChange={(event) => setStageForm({ ...stageForm, plannedStart: event.target.value })} />
+          <TextField type="date" label={t('تاريخ الانتهاء المخطط', 'Planned end date')} value={stageForm.plannedEnd} onChange={(event) => setStageForm({ ...stageForm, plannedEnd: event.target.value })} />
+        </div>
       </Drawer>
 
       <Drawer
@@ -641,7 +929,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
           </>
         }
       >
-        <Stack>
+        <div className="pm-form-grid">
           <ComboboxField
             label={t('الموظف', 'Employee')}
             value={memberForm.userId}
@@ -652,12 +940,12 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             emptyText={t('لا نتائج', 'No matches')}
           />
           <SelectField
-            label={t('الدور', 'Role')}
+            label={t('الدور في المشروع', 'Project role')}
             value={memberForm.roleCode}
             onChange={(event) => setMemberForm({ ...memberForm, roleCode: event.target.value })}
             options={Object.entries(ROLE_LABELS).map(([value, labels]) => ({ value, label: lang === 'ar' ? labels.ar : labels.en }))}
           />
-        </Stack>
+        </div>
       </Drawer>
 
       <Drawer
@@ -688,8 +976,10 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
           </>
         }
       >
-        <Stack>
-          <TextField label={t('عنوان المهمة', 'Task title')} value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} />
+        <div className="pm-form-grid">
+          <div className="pm-span-2">
+            <TextField label={t('عنوان المهمة', 'Task title')} value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} />
+          </div>
           <AssigneeField
             name="assigneeUserId"
             label={t('المسؤول', 'Assignee')}
@@ -699,7 +989,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             lang={lang}
           />
           <TextField type="date" label={t('الموعد', 'Deadline')} value={taskForm.deadline} onChange={(event) => setTaskForm({ ...taskForm, deadline: event.target.value })} />
-        </Stack>
+        </div>
       </Drawer>
     </div>
   );
