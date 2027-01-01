@@ -28,9 +28,13 @@ export function LoginScreen({
         <Surface padding="lg" className="w-full max-w-md">
           <form
             className="flex flex-col gap-4"
+            autoComplete="off"
             onSubmit={(event) => {
               event.preventDefault();
-              void onSubmit(username, password);
+              const data = new FormData(event.currentTarget);
+              const nextUsername = String(data.get('username') || username).trim();
+              const nextPassword = String(data.get('password') || password);
+              void onSubmit(nextUsername, nextPassword);
             }}
           >
             <Cluster className="justify-end">
@@ -53,21 +57,27 @@ export function LoginScreen({
               </p>
             </Stack>
             <TextField
+              name="username"
               label={lang === 'ar' ? 'اسم المستخدم' : 'Username'}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               autoComplete="username"
               required
               dir="ltr"
+              data-lpignore="true"
+              data-1p-ignore="true"
             />
             <TextField
+              name="password"
               label={lang === 'ar' ? 'كلمة المرور' : 'Password'}
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
+              autoComplete="off"
               required
               dir="ltr"
+              data-lpignore="true"
+              data-1p-ignore="true"
             />
             {error ? <ErrorState message={error} /> : null}
             <Button type="submit" disabled={busy}>

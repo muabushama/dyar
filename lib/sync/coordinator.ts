@@ -13,7 +13,7 @@ import { NETWORK_LIMITS, remoteSyncMode, type RemoteSyncMode } from './policy';
 import { openStatusAwareSse, type SseConnection, type SseTerminal } from './sse-fetch';
 import { visibleFamiliesSnapshot } from './visible-families';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : '');
+const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000');
 
 export type SyncConnectionState = 'idle' | 'connected' | 'reconnecting' | 'disconnected' | 'authExpired' | 'needsRefresh';
 
