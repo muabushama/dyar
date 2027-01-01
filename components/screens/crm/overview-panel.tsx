@@ -138,7 +138,7 @@ export function OverviewPanel({
             {can('leads.create') ? (
               <Button variant="outline" onClick={() => onOpenTab('leads')}>
                 <CrmIcon name="trending_up" />
-                {t('إضافة فرصة بيع', 'Add sales opportunity')}
+                {t('إضافة طلب عميل', 'Add customer request')}
               </Button>
             ) : null}
             {can('leads.follow_up') ? (
@@ -201,11 +201,11 @@ export function OverviewPanel({
               subvalue={
                 opportunityRate == null
                   ? undefined
-                  : `${t('تحويل الفرص', 'Opportunity conversion')} ${formatPercent(opportunityRate)}`
+                  : `${t('تحويل الطلبات', 'Customer request conversion')} ${formatPercent(opportunityRate)}`
               }
             />
             <MetricCard
-              label={t('فرص المبيعات الجديدة', 'New sales opportunities')}
+              label={t('طلبات العملاء الجديدة', 'New customer requests')}
               icon="work_outline"
               iconTone="warning"
               value={String(pipeline.new || newOpportunities.length || 0)}
@@ -250,7 +250,7 @@ export function OverviewPanel({
             <Surface className="lg:col-span-5" padding="lg">
               <SectionHeader
                 title={t('مسار التحويل البيعي', 'Sales conversion path')}
-                description={t('توزيع المراحل الحالية لكل الفرص الظاهرة، لا معدل التحويل التراكمي.', 'Current-stage share of visible opportunities, not cumulative conversion.')}
+                description={t('توزيع المراحل الحالية لكل الطلبات الظاهرة، لا معدل التحويل التراكمي.', 'Current-stage share of visible customer requests, not cumulative conversion.')}
               />
               <FunnelChart
                 empty={t('لا بيانات مسار', 'No pipeline data')}
@@ -262,7 +262,7 @@ export function OverviewPanel({
           <div className="grid gap-4 lg:grid-cols-12">
             <Surface className="lg:col-span-4" padding="lg">
               <SectionHeader
-                title={t('ملخص فرص المبيعات', 'Sales opportunity summary')}
+                title={t('ملخص طلبات العملاء', 'Customer request summary')}
                 action={
                   <button type="button" className="font-label text-label-sm text-primary hover:underline" onClick={() => onOpenTab('leads')}>
                     {t('عرض المسار', 'View pipeline')}
@@ -282,7 +282,7 @@ export function OverviewPanel({
                       {stageLabel(status, lang, true)}
                     </span>
                     <span className="font-label text-label-md tabular-nums" dir="ltr">
-                      {pipeline[status] || 0} {t('فرصة', 'opps')}
+                      {pipeline[status] || 0} {t('طلب', 'requests')}
                     </span>
                   </button>
                 ))}

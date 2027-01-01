@@ -455,7 +455,7 @@ export function CustomerIntakeDrawer({
       }
       if (!draft.location.trim() || !draft.area.trim() || !draft.finishing) {
         setErrors({
-          [`opp-${draft.key}`]: t('الموقع والمساحة وحالة التشطيب مطلوبة للفرصة', 'Location, area, and finishing are required for the opportunity'),
+          [`opp-${draft.key}`]: t('الموقع والمساحة وحالة التشطيب مطلوبة للطلب', 'Location, area, and finishing are required for the customer request'),
         });
         return;
       }
@@ -519,11 +519,11 @@ export function CustomerIntakeDrawer({
       if (err instanceof MutationReconcileError) {
         onToast(
           err.kind === 'ambiguous'
-            ? t('تعذر تمييز فرصة البيع بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The opportunity could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
-            : t('تعذر التحقق من حفظ فرصة البيع. أعد المحاولة فقط بعد تأكيد أنها لم تُنشأ.', 'The opportunity save could not be verified. Retry only after confirming it was not created.')
+            ? t('تعذر تمييز طلب العميل بعد انقطاع الحفظ. اختر السجل الصحيح أو أكّد أنه لم يُنشأ.', 'The customer request could not be identified after an uncertain save. Choose the matching record or confirm it was not created.')
+            : t('تعذر التحقق من حفظ طلب العميل. أعد المحاولة فقط بعد تأكيد أنه لم يُنشأ.', 'The customer request save could not be verified. Retry only after confirming it was not created.')
         );
       } else {
-        onToast(err instanceof Error ? err.message : t('تعذر حفظ فرصة البيع', 'Unable to save the sales opportunity'));
+        onToast(err instanceof Error ? err.message : t('تعذر حفظ طلب العميل', 'Unable to save the customer request'));
       }
     } finally {
       setBusy(false);
@@ -545,7 +545,7 @@ export function CustomerIntakeDrawer({
       if (scheduleFollow && followUpComplete(follow) && !follow.saved) {
         const lead = opportunities.find((item) => item.key === followLeadKey && item.id) || opportunities.find((item) => item.id);
         if (!lead?.id) {
-          onToast(t('جدولة المتابعة تتطلب فرصة بيع محفوظة', 'Scheduling a follow-up requires a saved opportunity'));
+          onToast(t('جدولة المتابعة تتطلب طلب عميل محفوظ', 'Scheduling a follow-up requires a saved customer request'));
           setSubmitting(false);
           setBusy(false);
           return;
@@ -568,7 +568,7 @@ export function CustomerIntakeDrawer({
         existingCustomer: t('عميل قائم', 'Existing customer'),
         newCustomer: t('عميل جديد', 'New customer'),
         units: t('وحدة', 'units'),
-        opportunities: t('فرصة', 'opportunities'),
+        opportunities: t('طلب', 'customer requests'),
         followScheduled: t('متابعة مجدولة', 'Follow-up scheduled'),
         noFollow: t('بدون متابعة', 'No follow-up'),
       });
@@ -882,7 +882,7 @@ export function CustomerIntakeDrawer({
         ) : null}
 
         {step === 3 ? (
-          <FormSection title={t('طلب العميل / فرصة البيع', 'Customer request / opportunity')} meta={customer?.fullName}>
+          <FormSection title={t('طلب العميل', 'Customer request')} meta={customer?.fullName}>
             {opportunities.map((draft, index) => (
               <div key={draft.key} className="rounded-md border border-outline-variant p-3">
                 <div className="mb-2 flex items-center justify-between">
@@ -936,7 +936,7 @@ export function CustomerIntakeDrawer({
                     disabled={draft.saved}
                   />
                   <ComboboxField
-                    label={t('مصدر فرصة البيع', 'Opportunity acquisition')}
+                    label={t('مصدر الطلب', 'Request acquisition')}
                     hint={optional}
                     value={draft.source}
                     onChange={(value) =>
@@ -953,7 +953,7 @@ export function CustomerIntakeDrawer({
                   {draft.source === 'campaign' ? (
                     <ComboboxField
                       required
-                      label={t('حملة فرصة البيع', 'Opportunity campaign')}
+                      label={t('حملة الطلب', 'Request campaign')}
                       value={draft.campaignId}
                       onChange={(value) => setOpportunities(opportunities.map((item) => (item.key === draft.key ? { ...item, campaignId: value } : item)))}
                       onSearch={searchCampaigns}
@@ -985,7 +985,7 @@ export function CustomerIntakeDrawer({
                   {draft.retryBlocked && !draft.saved ? (
                     <div className="rounded-md border border-warning-container bg-warning-container/30 p-3">
                       <p className="font-label text-label-md">
-                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذه الفرصة', 'This opportunity must be matched manually before saving again')}
+                        {t('يلزم مطابقة يدوية قبل إعادة حفظ هذا الطلب', 'This customer request must be matched manually before saving again')}
                       </p>
                       {(draft.reconcileCandidates || []).map((item) => (
                         <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -1043,17 +1043,17 @@ export function CustomerIntakeDrawer({
                 {units.filter((item) => item.saved).map((item) => `${item.address} (${formatArea(item.areaM2, lang)})`).join('، ') || t('لا وحدات محفوظة', 'No saved units')}
               </p>
               <p>
-                {t('الفرص', 'Opportunities')}: {opportunities.filter((item) => item.saved).length || t('لم تُحفظ فرص', 'No saved opportunities')}
+                {t('الطلبات', 'Customer requests')}: {opportunities.filter((item) => item.saved).length || t('لم تُحفظ طلبات', 'No saved customer requests')}
               </p>
             </div>
             {opportunities.some((item) => item.saved) ? (
               <>
                 <ComboboxField
-                  label={t('فرصة البيع المرتبطة', 'Related opportunity')}
+                  label={t('طلب العميل المرتبط', 'Related customer request')}
                   value={followLeadKey}
                   onChange={setFollowLeadKey}
                   options={opportunities.filter((item) => item.id).map((item) => ({ value: item.key, label: item.location || item.id || item.key }))}
-                  placeholder={t('اختر الفرصة', 'Select opportunity')}
+                  placeholder={t('اختر الطلب', 'Select customer request')}
                   searchPlaceholder={t('بحث', 'Search')}
                   emptyText={t('لا نتائج', 'No matches')}
                 />
@@ -1092,7 +1092,7 @@ export function CustomerIntakeDrawer({
               </>
             ) : (
               <p className="font-body text-body-sm text-on-surface-variant">
-                {t('لا توجد فرصة بيع محفوظة لجدولة متابعة. يمكن إنهاء التسجيل الآن.', 'No saved opportunity is available for a follow-up. You can finish intake now.')}
+                {t('لا يوجد طلب عميل محفوظ لجدولة متابعة. يمكن إنهاء التسجيل الآن.', 'No saved customer request is available for a follow-up. You can finish intake now.')}
               </p>
             )}
             {errors.follow ? <p className="font-body text-body-sm text-danger">{errors.follow}</p> : null}

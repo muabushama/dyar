@@ -331,7 +331,7 @@ export function LeadsPanel({
         followUp: parsed.data.followUp,
         notes: parsed.data.notes,
       });
-      onToast(t('تم تسجيل فرصة البيع', 'Sales opportunity saved'));
+      onToast(t('تم تسجيل طلب العميل', 'Customer request saved'));
       setCreateOpen(false);
       setForm({ ...emptyForm, customerId: presetCustomerId || '' });
       await load();
@@ -359,7 +359,7 @@ export function LeadsPanel({
           unitId: edit.unitId || null,
           followUp: edit.followUp || undefined,
         });
-        onToast(t('تم تحديث فرصة البيع', 'Opportunity updated'));
+        onToast(t('تم تحديث طلب العميل', 'Customer request updated'));
       } else if (kind === 'stage') {
         await stageLead(active.id, { status: stageStatus });
         onToast(t('تم تحديث المرحلة', 'Stage updated'));
@@ -370,10 +370,10 @@ export function LeadsPanel({
           return;
         }
         await stageLead(active.id, { status: 'lost', lostReason: lostReason.trim() });
-        onToast(t('تم إغلاق الفرصة دون تعاقد', 'Opportunity closed without a contract'));
+        onToast(t('تم إغلاق الطلب دون تعاقد', 'Customer request closed without a contract'));
       } else if (kind === 'archive') {
         await archiveLead(active.id);
-        onToast(t('تمت أرشفة فرصة البيع', 'Opportunity archived'));
+        onToast(t('تمت أرشفة طلب العميل', 'Customer request archived'));
       } else if (kind === 'prelim') {
         if (!managerUserId) {
           setErrors({ managerUserId: t('مدير المشروع مطلوب', 'Project manager is required') });
@@ -425,10 +425,10 @@ export function LeadsPanel({
 
   const actionsFor = (row: CrmLead) => (
     <ActionMenu label={t('إجراءات', 'Actions')}>
-      <ActionMenuItem onClick={() => void open(row, 'detail')}>{t('عرض فرصة البيع', 'Open opportunity')}</ActionMenuItem>
-      {can('leads.update') ? <ActionMenuItem onClick={() => void open(row, 'edit')}>{t('تعديل فرصة البيع', 'Edit opportunity')}</ActionMenuItem> : null}
+      <ActionMenuItem onClick={() => void open(row, 'detail')}>{t('عرض طلب العميل', 'Open customer request')}</ActionMenuItem>
+      {can('leads.update') ? <ActionMenuItem onClick={() => void open(row, 'edit')}>{t('تعديل طلب العميل', 'Edit customer request')}</ActionMenuItem> : null}
       {can('leads.update') && row.status !== 'contracted' && row.status !== 'lost' ? (
-        <ActionMenuItem onClick={() => void open(row, 'stage')}>{t('تغيير مرحلة فرصة البيع', 'Change opportunity stage')}</ActionMenuItem>
+        <ActionMenuItem onClick={() => void open(row, 'stage')}>{t('تغيير مرحلة الطلب', 'Change request stage')}</ActionMenuItem>
       ) : null}
       {can('leads.follow_up') ? <ActionMenuItem onClick={() => void open(row, 'follow')}>{t('جدولة متابعة', 'Schedule follow-up')}</ActionMenuItem> : null}
       {can('leads.update') ? <ActionMenuItem onClick={() => void open(row, 'survey')}>{t('طلب معاينة', 'Request survey')}</ActionMenuItem> : null}
@@ -444,17 +444,17 @@ export function LeadsPanel({
         <ActionMenuItem onClick={() => void open(row, 'contract')}>{t('تأكيد التعاقد', 'Confirm contract')}</ActionMenuItem>
       ) : null}
       {can('leads.update') && row.status !== 'contracted' && row.status !== 'lost' ? (
-        <ActionMenuItem onClick={() => void open(row, 'lost')}>{t('إغلاق الفرصة دون تعاقد', 'Close opportunity without contract')}</ActionMenuItem>
+        <ActionMenuItem onClick={() => void open(row, 'lost')}>{t('إغلاق الطلب دون تعاقد', 'Close customer request without contract')}</ActionMenuItem>
       ) : null}
-      {can('leads.archive') ? <ActionMenuItem danger onClick={() => void open(row, 'archive')}>{t('أرشفة فرصة البيع', 'Archive opportunity')}</ActionMenuItem> : null}
+      {can('leads.archive') ? <ActionMenuItem danger onClick={() => void open(row, 'archive')}>{t('أرشفة طلب العميل', 'Archive customer request')}</ActionMenuItem> : null}
     </ActionMenu>
   );
 
   return (
     <Stack>
       <PageIntro
-        title={t('فرص المبيعات', 'Sales opportunities')}
-        count={`${total} ${t('فرصة', 'opportunities')}`}
+        title={t('طلبات العملاء', 'Customer requests')}
+        count={`${total} ${t('طلب', 'customer requests')}`}
         description={t(
           'متابعة مراحل طلبات التشطيب والإنشاءات من الطلب الأولي حتى تأكيد التعاقد والمشروع التمهيدي.',
           'Track finishing and construction requests from first inquiry through contract confirmation and the preliminary project.'
@@ -477,7 +477,7 @@ export function LeadsPanel({
                 }}
               >
                 <CrmIcon name="add" />
-                {t('إضافة فرصة بيع', 'Add sales opportunity')}
+                {t('إضافة طلب عميل', 'Add customer request')}
               </Button>
             ) : null}
           </Cluster>
@@ -488,7 +488,7 @@ export function LeadsPanel({
         <Surface>
           <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-on-surface-variant">
             <button type="button" className="text-primary" onClick={close}>
-              {t('فرص المبيعات', 'Sales opportunities')}
+              {t('طلبات العملاء', 'Customer requests')}
             </button>
             <span>/</span>
             <span>{active.code}</span>
@@ -544,7 +544,7 @@ export function LeadsPanel({
           loading && !pipeline.length ? (
             <MetricSkeleton count={5} />
           ) : (
-          <section aria-label={t('لوحة مراحل فرص المبيعات', 'Sales opportunity pipeline')} className="crm-kanban">
+          <section aria-label={t('لوحة مراحل طلبات العملاء', 'Customer request pipeline')} className="crm-kanban">
             {STAGE_OPTIONS.filter((stage) => stage.value !== 'lost').map((stage) => {
               const items = pipeline.filter((item) => item.status === stage.value);
               const emptyCollapsed = items.length === 0 && collapsedEmpty[stage.value] !== false;
@@ -601,7 +601,7 @@ export function LeadsPanel({
                     </article>
                   )) : (
                     <p className="rounded-md border border-dashed border-outline-variant px-3 py-6 text-center font-body text-body-sm text-on-surface-variant">
-                      {t('لا فرص في هذه المرحلة', 'No opportunities in this stage')}
+                      {t('لا طلبات في هذه المرحلة', 'No customer requests in this stage')}
                     </p>
                   )}
                 </div>
@@ -625,9 +625,9 @@ export function LeadsPanel({
               emptyText={t('لا نتائج', 'No matches')}
             />
           </div>
-          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا فرص بيع', 'No sales opportunities')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
+          <ListState loading={loading} error={error} empty={!rows.length} emptyText={t('لا طلبات عملاء', 'No customer requests')} onRetry={() => void load()} retryLabel={t('إعادة المحاولة', 'Retry')}>
             <DataTable
-              empty={t('لا فرص بيع', 'No sales opportunities')}
+              empty={t('لا طلبات عملاء', 'No customer requests')}
               rowKey={(row) => row.id}
               rows={rows}
               columns={[
@@ -669,9 +669,9 @@ export function LeadsPanel({
         }}
         wide
         icon={<CrmIcon name="add" />}
-        title={t('إضافة فرصة بيع', 'Add sales opportunity')}
+        title={t('إضافة طلب عميل', 'Add customer request')}
         closeLabel={t('إغلاق', 'Close')}
-        footerHint={t('الحقول المطلوبة معلّمة بنجمة. تُحفظ الفرصة على عميل قائم دون اختراع عميل جديد.', 'Required fields are marked with an asterisk. The opportunity is saved on an existing customer without creating a new one.')}
+        footerHint={t('الحقول المطلوبة معلّمة بنجمة. يُحفظ الطلب على عميل قائم دون اختراع عميل جديد.', 'Required fields are marked with an asterisk. The customer request is saved on an existing customer without creating a new one.')}
         footer={
           <>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
@@ -684,7 +684,7 @@ export function LeadsPanel({
         }
       >
         <FieldErrorsProvider errors={errors}>
-          <FormSection title={t('بيانات فرصة البيع', 'Opportunity details')}>
+          <FormSection title={t('بيانات طلب العميل', 'Customer request details')}>
           <div className="grid gap-4 md:grid-cols-2">
             <ComboboxField
               name="customerId"
@@ -714,7 +714,7 @@ export function LeadsPanel({
             <TextField name="finishing" required label={t('الخدمة / التشطيب المطلوب', 'Requested service / finishing')} value={form.finishing} onChange={(event) => setForm({ ...form, finishing: event.target.value })} />
             <ComboboxField
               name="source"
-              label={t('مصدر الفرصة', 'Opportunity source')}
+              label={t('مصدر الطلب', 'Request source')}
               optionalLabel={optional}
               value={form.source}
               onChange={(value) => setForm({ ...form, source: value, campaignId: value === 'campaign' ? form.campaignId : '' })}
@@ -769,11 +769,11 @@ export function LeadsPanel({
         wide
         title={
           kind === 'detail'
-            ? t('تفاصيل فرصة البيع', 'Opportunity details')
+            ? t('تفاصيل الطلب', 'Customer request details')
             : kind === 'edit'
-              ? t('تعديل فرصة البيع', 'Edit opportunity')
+              ? t('تعديل طلب العميل', 'Edit customer request')
               : kind === 'stage'
-                ? t('تغيير مرحلة فرصة البيع', 'Change opportunity stage')
+                ? t('تغيير مرحلة الطلب', 'Change request stage')
                 : kind === 'prelim'
                   ? t('إنشاء مشروع تمهيدي', 'Create preliminary project')
                   : kind === 'contract'
@@ -783,8 +783,8 @@ export function LeadsPanel({
                       : kind === 'survey'
                         ? t('طلب معاينة', 'Request survey')
                         : kind === 'lost'
-                          ? t('إغلاق الفرصة دون تعاقد', 'Close without contract')
-                          : t('أرشفة فرصة البيع', 'Archive opportunity')
+                          ? t('إغلاق الطلب دون تعاقد', 'Close without contract')
+                          : t('أرشفة طلب العميل', 'Archive customer request')
         }
         closeLabel={t('إغلاق', 'Close')}
         footer={

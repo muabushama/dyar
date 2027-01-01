@@ -323,8 +323,8 @@ export function ProjectsScreen({
         wide
         title={t('إنشاء مشروع تمهيدي', 'Create preliminary project')}
         description={t(
-          'اختر عميلاً ووحدة وفرصة بيع عند الحاجة. لا تُطلب قيمة العقد أو التكلفة أو الربح في هذه المرحلة.',
-          'Select an existing customer, unit, and opportunity when relevant. Contract value, cost, and profit are not requested at this stage.'
+          'اختر عميلاً ووحدة وطلب عميل عند الحاجة. لا تُطلب قيمة العقد أو التكلفة أو الربح في هذه المرحلة.',
+          'Select an existing customer, unit, and customer request when relevant. Contract value, cost, and profit are not requested at this stage.'
         )}
         closeLabel={t('إغلاق', 'Close')}
         footer={
@@ -389,7 +389,7 @@ export function ProjectsScreen({
             ) : null}
             <ComboboxField
               name="leadId"
-              label={t('فرصة البيع', 'Sales opportunity')}
+              label={t('طلب العميل', 'Customer request')}
               optionalLabel={t('اختياري', 'Optional')}
               value={form.leadId}
               onChange={(value) => {
@@ -403,9 +403,9 @@ export function ProjectsScreen({
               options={leads
                 .filter((item) => !item.preliminary_project_id && !item.converted_project_id)
                 .map((item) => ({ value: item.id, label: `${item.code} — ${lang === 'ar' ? item.ar_finish : item.en_finish}` }))}
-              placeholder={t('فرص هذا العميل', 'Opportunities for this customer')}
+              placeholder={t('طلبات هذا العميل', 'Customer requests for this customer')}
               searchPlaceholder={t('بحث', 'Search')}
-              emptyText={t('لا فرص متاحة', 'No available opportunities')}
+              emptyText={t('لا طلبات متاحة', 'No available customer requests')}
             />
           </div>
         </FieldErrorsProvider>

@@ -308,8 +308,8 @@ export function CampaignsPanel({
         <PageIntro
           title={campaign ? `${campaign.name} · ${campaign.code}` : t('تفاصيل الحملة', 'Campaign details')}
           description={t(
-            'أعداد العملاء الفريدة منفصلة عن أعداد فرص المبيعات. تكلفة العميل تُحسب من الإنفاق الكلي للحملة.',
-            'Unique customer counts are separate from opportunity counts. Cost metrics use lifetime campaign spend.'
+            'أعداد العملاء الفريدة منفصلة عن أعداد طلبات العملاء. تكلفة العميل تُحسب من الإنفاق الكلي للحملة.',
+            'Unique customer counts are separate from customer request counts. Cost metrics use lifetime campaign spend.'
           )}
           actions={
             <Cluster>
@@ -358,9 +358,9 @@ export function CampaignsPanel({
                     : `${Math.round(Number(performance.customerConversionRate) * 1000) / 10}%`,
                   {},
                 ],
-                [t('فرص المبيعات', 'Sales opportunities'), performance.opportunityCount, { leadStatus: '' }],
-                [t('فرص متعاقدة', 'Converted opportunities'), performance.convertedOpportunities, { leadStatus: 'contracted' }],
-                [t('فرص غير متعاقدة', 'Lost opportunities'), performance.lostOpportunities, { leadStatus: 'lost' }],
+                [t('طلبات العملاء', 'Customer requests'), performance.opportunityCount, { leadStatus: '' }],
+                [t('طلبات متعاقدة', 'Converted customer requests'), performance.convertedOpportunities, { leadStatus: 'contracted' }],
+                [t('طلبات غير متعاقدة', 'Lost customer requests'), performance.lostOpportunities, { leadStatus: 'lost' }],
                 [t('مشاريع تمهيدية', 'Preliminary projects'), performance.preliminaryProjects, {}],
                 [t('مشاريع متعاقدة', 'Contracted projects'), performance.contractedProjects, {}],
                 ...(canFinanceRead
@@ -369,7 +369,7 @@ export function CampaignsPanel({
                       [t('الإنفاق الفعلي', 'Actual spend'), formatCrmMoney(performance.actualSpend, lang), {}],
                       [t('تكلفة العميل المكتسب', 'Cost per acquired customer'), formatCrmMoney(performance.costPerAcquiredCustomer, lang), {}],
                       [t('تكلفة العميل المتعاقد', 'Cost per converted customer'), formatCrmMoney(performance.costPerConvertedCustomer, lang), {}],
-                      [t('تكلفة فرصة البيع', 'Cost per opportunity'), formatCrmMoney(performance.costPerOpportunity, lang), {}],
+                      [t('تكلفة طلب العميل', 'Cost per customer request'), formatCrmMoney(performance.costPerOpportunity, lang), {}],
                     ]
                   : []),
               ].map(([label, value, next]) => (
@@ -425,7 +425,7 @@ export function CampaignsPanel({
               />
               <TextField label={t('الموقع', 'Location')} value={filters.location} onChange={(event) => setFilters({ ...filters, location: event.target.value })} />
               <ComboboxField
-                label={t('مرحلة الفرصة', 'Opportunity stage')}
+                label={t('مرحلة الطلب', 'Request stage')}
                 value={filters.leadStatus}
                 onChange={(value) => setFilters({ ...filters, leadStatus: value })}
                 options={[
@@ -480,9 +480,9 @@ export function CampaignsPanel({
                 { key: 'created_at', header: t('التسجيل', 'Registered'), render: (row) => String(row.created_at || '').slice(0, 10) },
               ]}
             />
-            <h3 className="font-headline text-title-md text-primary">{t('فرص المبيعات المرتبطة', 'Related sales opportunities')}</h3>
+            <h3 className="font-headline text-title-md text-primary">{t('طلبات العملاء المرتبطة', 'Related customer requests')}</h3>
             <DataTable
-              empty={t('لا فرص مرتبطة', 'No related opportunities')}
+              empty={t('لا طلبات مرتبطة', 'No related customer requests')}
               rowKey={(row) => String(row.id)}
               rows={opportunities}
               columns={[
@@ -519,8 +519,8 @@ export function CampaignsPanel({
       <PageIntro
         title={t('الحملات الإعلانية', 'Advertising campaigns')}
         description={t(
-          'إدارة الحملات ومتابعة العملاء والفرص الناتجة عنها.',
-          'Manage campaigns and review the customers and opportunities they generate.'
+          'إدارة الحملات ومتابعة العملاء والطلبات الناتجة عنها.',
+          'Manage campaigns and review the customers and customer requests they generate.'
         )}
         actions={
           can('advertising.manage') ? (
@@ -545,7 +545,7 @@ export function CampaignsPanel({
         <MetricCard icon="play_circle" iconTone="success" label={t('الحملات النشطة', 'Active campaigns')} value={String(activeTotal)} tone="success" hint={t('تعمل الآن', 'Running now')} />
         <MetricCard
           icon="group_add"
-          label={t('فرص مرتبطة بحملات', 'Campaign-attributed opportunities')}
+          label={t('طلبات مرتبطة بحملات', 'Campaign-attributed customer requests')}
           value={
             analytics
               ? String(
@@ -555,12 +555,12 @@ export function CampaignsPanel({
                 )
               : '—'
           }
-          hint={t('لا يشمل العملاء أو الفرص غير المرتبطة بحملة', 'Excludes customers and opportunities not linked to a campaign')}
+          hint={t('لا يشمل العملاء أو الطلبات غير المرتبطة بحملة', 'Excludes customers and customer requests not linked to a campaign')}
         />
         <MetricCard
           icon="handshake"
           iconTone="success"
-          label={t('فرص متعاقدة من الحملات', 'Campaign-converted opportunities')}
+          label={t('طلبات متعاقدة من الحملات', 'Campaign-converted customer requests')}
           value={
             analytics
               ? String(
@@ -575,7 +575,7 @@ export function CampaignsPanel({
         <MetricCard
           icon="percent"
           iconTone="primary"
-          label={t('معدل تحويل فرص الحملات', 'Campaign opportunity conversion')}
+          label={t('معدل تحويل طلبات الحملات', 'Campaign customer request conversion')}
           value={(() => {
             const attributed = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number }>) || []).filter(
               (item) => item.campaignId
@@ -603,7 +603,7 @@ export function CampaignsPanel({
             <div>
               <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('مقارنة أداء الحملات والمنصات', 'Campaign and platform performance')}</h3>
               <p className="mt-1 font-body text-body-sm text-on-surface-variant">
-                {t('فرص مرتبطة بحملة مقابل الفرص المتعاقدة من نفس الحملة. الصفوف بدون حملة مستبعدة.', 'Campaign-attributed opportunities versus contracted opportunities from the same campaign. Rows without a campaign are excluded.')}
+                {t('طلبات مرتبطة بحملة مقابل الطلبات المتعاقدة من نفس الحملة. الصفوف بدون حملة مستبعدة.', 'Campaign-attributed customer requests versus contracted requests from the same campaign. Rows without a campaign are excluded.')}
               </p>
             </div>
             <div className="flex items-center gap-4">
@@ -677,7 +677,7 @@ export function CampaignsPanel({
             },
             {
               key: 'attributed',
-              header: t('فرص مرتبطة / متعاقدة', 'Attributed / converted opportunities'),
+              header: t('طلبات مرتبطة / متعاقدة', 'Attributed / converted customer requests'),
               render: (row) => {
                 const stats = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number }>) || []).find(
                   (item) => item.campaignId === row.id
@@ -688,7 +688,7 @@ export function CampaignsPanel({
             },
             {
               key: 'rate',
-              header: t('نسبة تحويل الفرص', 'Opportunity conversion'),
+              header: t('نسبة تحويل الطلبات', 'Customer request conversion'),
               render: (row) => {
                 const stats = ((analytics?.campaignConversion as Array<{ campaignId: string | null; captured: number; contractedInCohort: number; conversionRate: number | null }>) || []).find(
                   (item) => item.campaignId === row.id

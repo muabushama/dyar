@@ -264,7 +264,7 @@ export function UnitsPanel({
       <PageIntro
         title={t('الوحدات العقارية', 'Property units')}
         count={`${total} ${t('وحدة', 'units')}`}
-        description={t('دليل الوحدات السكنية والتجارية والإدارية، المساحات، حالة التشطيب الحالية، والفرص المرتبطة.', 'Directory of residential, commercial, and administrative units, areas, finishing status, and related opportunities.')}
+        description={t('دليل الوحدات السكنية والتجارية والإدارية، المساحات، حالة التشطيب الحالية، والطلبات المرتبطة.', 'Directory of residential, commercial, and administrative units, areas, finishing status, and related customer requests.')}
         actions={
           can('customers.update') ? (
             <Button
@@ -448,9 +448,9 @@ export function UnitsPanel({
             },
             {
               key: 'related',
-              header: t('الفرص والمشاريع', 'Opportunities and projects'),
+              header: t('الطلبات والمشاريع', 'Customer requests and projects'),
               render: (row) =>
-                `${Number(row.lead_count || 0)} ${t('فرص', 'opps')} • ${Number(row.project_count || 0)} ${t('مشاريع', 'projects')}`,
+                `${Number(row.lead_count || 0)} ${t('طلبات', 'requests')} • ${Number(row.project_count || 0)} ${t('مشاريع', 'projects')}`,
             },
             {
               key: 'actions',

@@ -157,8 +157,8 @@ export function AnalyticsPanel({
       <PageIntro
         title={t('التقارير والتحليلات', 'Reports and analytics')}
         description={t(
-          'تحليلات ذكاء الأعمال لمعدلات التحويل، أداء الحملات، وكفاءة فريق المبيعات. تحويل العملاء منفصل عن تحويل الفرص.',
-          'Business intelligence for conversion rates, campaign performance, and sales-team efficiency. Customer conversion is labeled separately from opportunity conversion.'
+          'تحليلات ذكاء الأعمال لمعدلات التحويل، أداء الحملات، وكفاءة فريق المبيعات. تحويل العملاء منفصل عن تحويل الطلبات.',
+          'Business intelligence for conversion rates, campaign performance, and sales-team efficiency. Customer conversion is labeled separately from customer request conversion.'
         )}
         actions={
           <Cluster>
@@ -286,7 +286,7 @@ export function AnalyticsPanel({
           emptyText={t('لا نتائج', 'No matches')}
         />
         <ComboboxField
-          label={t('مرحلة الفرصة', 'Opportunity stage')}
+          label={t('مرحلة الطلب', 'Request stage')}
           value={filters.leadStatus}
           onChange={(value) => setFilters({ ...filters, leadStatus: value })}
           options={[
@@ -331,7 +331,7 @@ export function AnalyticsPanel({
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
             <MetricCard icon="group" label={t('عملاء فريدون (مدى الحياة)', 'Unique customers (lifetime)')} value={String(data.uniqueCustomers ?? '—')} />
-            <MetricCard icon="handshake" label={t('فرص الفترة', 'Opportunities in period')} value={String(data.totalLeadsInCohort ?? '—')} />
+            <MetricCard icon="handshake" label={t('طلبات الفترة', 'Customer requests in period')} value={String(data.totalLeadsInCohort ?? '—')} />
             <MetricCard
               icon="percent"
               iconTone="success"
@@ -343,9 +343,9 @@ export function AnalyticsPanel({
             <MetricCard
               icon="trending_up"
               iconTone="info"
-              label={t('معدل تحويل الفرص', 'Opportunity conversion rate')}
+              label={t('معدل تحويل الطلبات', 'Customer request conversion rate')}
               value={data.leadConversionRate == null ? '—' : formatPercent(Number(data.leadConversionRate))}
-              hint={t('تعاقدات الفترة ÷ فرص نفس فترة الالتقاط', 'Period contracts ÷ same capture-cohort opportunities')}
+              hint={t('تعاقدات الفترة ÷ طلبات نفس فترة الالتقاط', 'Period contracts ÷ same capture-cohort customer requests')}
             />
             <MetricCard icon="replay" iconTone="primary" label={t('العملاء العائدون', 'Returning customers')} value={String(data.returningCustomers ?? '—')} tone="primary" />
             <MetricCard icon="apartment" iconTone="success" label={t('المشاريع المتعاقدة', 'Contracted projects')} value={String(data.contractedProjectCount ?? '—')} tone="success" />
@@ -354,7 +354,7 @@ export function AnalyticsPanel({
             <Surface>
               <h3 className="font-headline text-title-md text-primary">{t('إنفاق التسويق', 'Marketing spend')}</h3>
               <p className="mt-2 font-body text-body-sm">
-                {t('تكلفة الفرصة مدى الحياة', 'Lifetime cost per opportunity')}: {data.lifetimeCostPerLead == null ? t('غير متاح', 'Unavailable') : formatCrmMoney(data.lifetimeCostPerLead, lang)}
+                {t('تكلفة الطلب مدى الحياة', 'Lifetime cost per customer request')}: {data.lifetimeCostPerLead == null ? t('غير متاح', 'Unavailable') : formatCrmMoney(data.lifetimeCostPerLead, lang)}
               </p>
               <p className="font-body text-body-sm">
                 {t('تكلفة العميل المكتسب مدى الحياة', 'Lifetime cost per acquired customer')}:{' '}
@@ -367,8 +367,8 @@ export function AnalyticsPanel({
           ) : null}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <Surface className="lg:col-span-8">
-              <h3 className="mb-1 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه الاكتساب والفرص والتحويل', 'Acquisition, opportunities, and conversion')}</h3>
-              <p className="mb-3 font-body text-body-sm text-on-surface-variant">{t('مقارنة العملاء الجدد، الفرص، والتعاقدات دون اختراع بيانات تاريخية.', 'Compare new customers, opportunities, and contracts without inventing historical points.')}</p>
+              <h3 className="mb-1 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه الاكتساب والطلبات والتحويل', 'Acquisition, customer requests, and conversion')}</h3>
+              <p className="mb-3 font-body text-body-sm text-on-surface-variant">{t('مقارنة العملاء الجدد، الطلبات، والتعاقدات دون اختراع بيانات تاريخية.', 'Compare new customers, customer requests, and contracts without inventing historical points.')}</p>
               {(() => {
                 const acquisition = ((data.acquisitionTrend as Array<{ bucket: string; count: number }>) || []);
                 const trend = ((data.trend as Array<{ bucket: string; captured: string; periodConversions?: string }>) || []);
@@ -384,7 +384,7 @@ export function AnalyticsPanel({
                         values: categories.map((bucket) => acquisition.find((item) => item.bucket === bucket)?.count || 0),
                       },
                       {
-                        label: t('فرص مبيعات', 'Opportunities'),
+                        label: t('طلبات العملاء', 'Customer requests'),
                         color: 'var(--dyar-chart-1)',
                         values: categories.map((bucket) => Number(trend.find((item) => item.bucket === bucket)?.captured || 0)),
                       },
@@ -416,7 +416,7 @@ export function AnalyticsPanel({
               <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('قمع التحويل', 'Conversion funnel')}</h3>
               <p className="mb-3 font-body text-body-sm text-on-surface-variant">
                 {t(
-                  'توزيع المرحلة الحالية من كل فرص الاكتساب في الفترة. التحويل التراكمي هو المتعاقد ÷ نفس المجموعة.',
+                  'توزيع المرحلة الحالية من كل طلبات الاكتساب في الفترة. التحويل التراكمي هو المتعاقد ÷ نفس المجموعة.',
                   'Current-stage share of the full capture cohort. Cumulative conversion is contracted ÷ the same cohort.'
                 )}
               </p>
@@ -431,7 +431,7 @@ export function AnalyticsPanel({
               />
             </Surface>
             <Surface className="lg:col-span-6">
-              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه فرص المبيعات', 'Sales opportunity trend')}</h3>
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('اتجاه طلبات العملاء', 'Customer request trend')}</h3>
               <LineChart
                 empty={t('لا بيانات', 'No data')}
                 points={((data.trend as Array<{ bucket: string; captured: string }>) || []).map((item) => ({
@@ -445,7 +445,7 @@ export function AnalyticsPanel({
           <Surface>
             <header className="mb-3 border-b border-outline-variant pb-3">
               <h3 className="font-headline text-[18px] font-semibold text-on-surface">{t('أداء فريق المبيعات', 'Sales team performance')}</h3>
-              <p className="font-body text-body-sm text-on-surface-variant">{t('فرص الفترة حسب الموظف المسؤول. التحويل يظهر فقط إذا توفرت التعاقدات لنفس الموظف في هذه المجموعة.', 'Period opportunities by assigned employee. Conversion is shown only when contracted counts exist in this dataset.')}</p>
+              <p className="font-body text-body-sm text-on-surface-variant">{t('طلبات الفترة حسب الموظف المسؤول. التحويل يظهر فقط إذا توفرت التعاقدات لنفس الموظف في هذه المجموعة.', 'Period customer requests by assigned employee. Conversion is shown only when contracted counts exist in this dataset.')}</p>
             </header>
             <DataTable
               empty={t('لا بيانات', 'No data')}
@@ -460,13 +460,13 @@ export function AnalyticsPanel({
               })}
               columns={[
                 { key: 'name', header: t('الموظف المسؤول', 'Assigned employee') },
-                { key: 'n', header: t('الفرص في الفترة', 'Opportunities in period'), numeric: true },
+                { key: 'n', header: t('الطلبات في الفترة', 'Customer requests in period'), numeric: true },
               ]}
             />
           </Surface>
           <div className="grid gap-4 lg:grid-cols-2">
             <Surface>
-              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('مقارنة الحملات (فرص مرتبطة فقط)', 'Campaign comparison (attributed opportunities only)')}</h3>
+              <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('مقارنة الحملات (طلبات مرتبطة فقط)', 'Campaign comparison (attributed customer requests only)')}</h3>
               <GroupedBarChart
                 empty={t('لا بيانات', 'No data')}
                 categories={((data.campaignConversion as Array<{ campaignId: string | null; campaignName: string | null; captured: number; contractedInCohort: number }>) || [])

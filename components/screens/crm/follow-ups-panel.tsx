@@ -211,7 +211,7 @@ export function FollowUpsPanel({
 
   const saveCreate = async () => {
     if (!form.leadId || !form.date || !form.note.trim()) {
-      onToast(t('اختر فرصة البيع والتاريخ والملاحظة', 'Select an opportunity, date, and note'));
+      onToast(t('اختر طلب العميل والتاريخ والملاحظة', 'Select a customer request, date, and note'));
       return;
     }
     setBusy(true);
@@ -324,7 +324,7 @@ export function FollowUpsPanel({
                             </span>
                           </div>
                           <span className="font-body text-body-sm text-on-surface-variant">
-                            {t('فرصة', 'Opportunity')}: {row.lead_code}
+                            {t('طلب', 'Customer request')}: {row.lead_code}
                             {(lang === 'ar' ? row.ar_note || row.en_note : row.en_note || row.ar_note) ? ` — ${lang === 'ar' ? row.ar_note || row.en_note : row.en_note || row.ar_note}` : ''}
                           </span>
                           <span className="font-caption text-[12px] text-on-surface-variant">
@@ -516,13 +516,13 @@ export function FollowUpsPanel({
           />
           <ComboboxField
             required
-            label={t('فرصة البيع', 'Sales opportunity')}
+            label={t('طلب العميل', 'Customer request')}
             value={form.leadId}
             onChange={(value) => setForm({ ...form, leadId: value })}
             options={leads.map((item) => ({ value: item.id, label: `${item.code} — ${lang === 'ar' ? item.ar_name : item.en_name}` }))}
-            placeholder={t('فرص هذا العميل', 'Opportunities for this customer')}
+            placeholder={t('طلبات هذا العميل', 'Customer requests for this customer')}
             searchPlaceholder={t('بحث', 'Search')}
-            emptyText={t('لا فرص لهذا العميل', 'No opportunities for this customer')}
+            emptyText={t('لا طلبات لهذا العميل', 'No customer requests for this customer')}
           />
           <DatePickerField lang={lang} required label={t('التاريخ', 'Date')} value={form.date} onChange={(value) => setForm({ ...form, date: value })} />
           <TimePickerField lang={lang} label={t('الوقت', 'Time')} optionalLabel={t('اختياري', 'Optional')} value={form.time} onChange={(value) => setForm({ ...form, time: value })} />
