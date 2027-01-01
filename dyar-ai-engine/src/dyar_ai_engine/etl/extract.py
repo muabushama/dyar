@@ -320,7 +320,7 @@ def _extract_boq(
         room_name = str(sheet.cell(row, room_c).value or "") if room_c else ""
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         qty_c = layout.contracted_col() or layout.col("qty")
-        qty = calc.observed(qty_c, row)
+        qty = layout.contracted(calc, qty_c, row)
         source = _source(item, doc_id, sheet, cell_a1(qty_c or desc_c, row))
         bundle.contracted_quantities.append(
             ContractedQuantityRow(
@@ -397,7 +397,7 @@ def _extract_certificate(
         executed_c = layout.executed_col()
         qty = calc.observed( executed_c, row)
         source = _source(item, doc_id, sheet, cell_a1(executed_c or desc_c, row))
-        if contract_c:
+        if contract_c or layout.contract_unresolved:
             bundle.contracted_quantities.append(
                 ContractedQuantityRow(
                     line_id=stable_id(
@@ -406,10 +406,10 @@ def _extract_certificate(
                     anon_id=record.anon_id,
                     catalog_key=key,
                     room_id=room_id,
-                    quantity=calc.observed( contract_c, row),
+                    quantity=layout.contracted(calc, contract_c, row),
                     allocation=allocation,
                     split=split,
-                    source=_source(item, doc_id, sheet, cell_a1(contract_c, row)),
+                    source=_source(item, doc_id, sheet, cell_a1(contract_c or desc_c, row)),
                 )
             )
         if executed_c:
