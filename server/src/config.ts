@@ -32,6 +32,11 @@ function loadEnvFiles(): void {
   if (existsSync(localEnvPath)) {
     dotenv.config({ path: localEnvPath, override: true });
   }
+  // Next.js must follow server/.env rather than leftover isolated-test flags
+  // inherited from a parent agent or test process.
+  if (inherited.NEXT_RUNTIME === 'nodejs') {
+    return;
+  }
   for (const key of PRESERVE_FROM_PROCESS) {
     const value = inherited[key];
     if (value !== undefined) process.env[key] = value;
