@@ -63,13 +63,15 @@
 .pm-kpi dd {
   margin: 0;
   min-width: 0;
-  font-family: var(--font-ibm-plex-mono), ui-monospace, monospace;
-  font-size: 18px;
+  min-height: 26px;
+  font-family: var(--font-ibm-plex-mono), ui-monospace, "Cascadia Mono", "Segoe UI", sans-serif;
+  font-size: 22px;
   font-weight: 700;
-  line-height: 26px;
+  line-height: 28px;
   letter-spacing: -0.2px;
   color: var(--dyar-on-surface);
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   direction: ltr;
   unicode-bidi: isolate;
   overflow-wrap: anywhere;

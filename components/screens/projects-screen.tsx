@@ -62,6 +62,10 @@ function moneyOrDash(value: string | number | null | undefined, format: (val: nu
   return format(value);
 }
 
+function pmNum(value: number) {
+  return new Intl.NumberFormat('en-US').format(value);
+}
+
 const emptyForm = { name: '', customerId: '', unitId: '', leadId: '', managerUserId: '' };
 
 export function ProjectsScreen({
@@ -75,7 +79,7 @@ export function ProjectsScreen({
   recordId?: string | null;
   view?: string | null;
 }) {
-  const { lang, session, fmtCurrency, fmtDate, fmtNum, showToast, retryApi } = useDyar();
+  const { lang, session, fmtCurrency, fmtDate, showToast, retryApi } = useDyar();
   const router = useRouter();
   const t = tFor(lang);
   const can = useCallback((code: string) => Boolean(session?.permissions.includes(code)), [session]);
@@ -245,19 +249,19 @@ export function ProjectsScreen({
       <section className="pm-kpis" aria-label={t('مؤشرات المحفظة', 'Portfolio metrics')}>
         <article className="pm-kpi">
           <dt>{t('الإجمالي', 'Total')}</dt>
-          <dd dir="ltr">{fmtNum(totals.total)}</dd>
+          <dd dir="ltr">{pmNum(totals.total)}</dd>
         </article>
         <article className="pm-kpi">
           <dt>{t('نشطة', 'Active')}</dt>
-          <dd dir="ltr">{fmtNum(totals.active)}</dd>
+          <dd dir="ltr">{pmNum(totals.active)}</dd>
         </article>
         <article className="pm-kpi" data-tone="warning">
           <dt>{t('متأخرة', 'Delayed')}</dt>
-          <dd dir="ltr">{fmtNum(totals.delayed)}</dd>
+          <dd dir="ltr">{pmNum(totals.delayed)}</dd>
         </article>
         <article className="pm-kpi" data-tone="success">
           <dt>{t('مكتملة', 'Completed')}</dt>
-          <dd dir="ltr">{fmtNum(totals.completed)}</dd>
+          <dd dir="ltr">{pmNum(totals.completed)}</dd>
         </article>
       </section>
 
@@ -395,7 +399,7 @@ export function ProjectsScreen({
                       <td>{lang === 'ar' ? project.ar_pm : project.en_pm}</td>
                       <td>{lang === 'ar' ? project.current_stage_ar || '—' : project.current_stage_en || '—'}</td>
                       <td className="pm-num" dir="ltr">
-                        {fmtNum(Number(project.completion || 0))}%
+                        {pmNum(Number(project.completion || 0))}%
                       </td>
                       <td className="pm-num" dir="ltr">
                         {project.deadline ? fmtDate(String(project.deadline).slice(0, 10)) : '—'}
@@ -441,7 +445,7 @@ export function ProjectsScreen({
                     <span>
                       {t('الإنجاز', 'Progress')}:{' '}
                       <strong className="pm-num" dir="ltr">
-                        {fmtNum(Number(project.completion || 0))}%
+                        {pmNum(Number(project.completion || 0))}%
                       </strong>
                     </span>
                     <span className="pm-num font-bold" dir="ltr">

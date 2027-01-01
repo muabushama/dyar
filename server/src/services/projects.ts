@@ -179,6 +179,10 @@ export async function listProjectsPage(
   if (bucket === 'delayed') filters.push(`p.status = 'delayed' and p.completion < 100`);
   const where = filters.join(' and ');
   const sort = ['id', 'code', 'deadline', 'status', 'completion'].includes(page.sort) ? page.sort : 'id';
+  const stagesReady = await isProjectManagementSchemaReady();
+  const stageName = stagesReady ? 'ps.ar_name' : 'ps.name';
+  const stageNameEn = stagesReady ? 'ps.en_name' : 'ps.name';
+  const stageOrder = `case ps.status when 'in_progress' then 0 when 'blocked' then 1 when 'pending' then 2 when 'planned' then 2 else 3 end, ps.sequence_no`;
   const total = await query<{ n: string }>(`select count(*)::text as n from public.projects p where ${where}`, params);
   const kpi = await query<{ total: string; active: string; delayed: string; completed: string }>(
     `select count(*)::text as total,
@@ -220,13 +224,13 @@ export async function listProjectsPage(
   }
   const rows = await query(
     `select p.*,
-            (select ps.ar_name from public.project_stages ps
+            (select ${stageName} from public.project_stages ps
               where ps.project_id = p.id
-              order by case ps.status when 'in_progress' then 0 when 'blocked' then 1 when 'pending' then 2 else 3 end, ps.sequence_no
+              order by ${stageOrder}
               limit 1) as current_stage_ar,
-            (select ps.en_name from public.project_stages ps
+            (select ${stageNameEn} from public.project_stages ps
               where ps.project_id = p.id
-              order by case ps.status when 'in_progress' then 0 when 'blocked' then 1 when 'pending' then 2 else 3 end, ps.sequence_no
+              order by ${stageOrder}
               limit 1) as current_stage_en
        from public.projects p
       where ${where}
@@ -348,7 +352,8 @@ export async function getProject(id: string, user: AuthUser = currentUser()) {
   );
   const unit = project.unit_id
     ? await query(
-        `select id, unit_code, address_line, unit_type, area_m2 from public.units where id = $1::uuid`,
+        `select id::text, address as address_line, unit_type, area_m2::text
+           from public.units where id = $1::uuid`,
         [project.unit_id]
       )
     : { rows: [] };
