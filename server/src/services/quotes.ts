@@ -737,12 +737,17 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
   );
   if (!found.rows[0]) throw notFound('Quotation', id);
   const lines = await query(
-    `select l.*, l.id::text, uom.code as uom
+    `select l.*, l.id::text, uom.code as uom,
+            coalesce(pl.discount_amount, 0)::text as discount_amount,
+            coalesce(pl.line_sell, (l.quantity * l.unit_price) - coalesce(pl.discount_amount, 0))::text as line_sell
        from public.customer_quote_lines l
        left join public.units_of_measure uom on uom.id = l.uom_id
+       left join public.pricing_lines pl
+         on pl.boq_line_id is not distinct from l.boq_line_id
+        and pl.version_id = $2::uuid
       where l.quote_id = $1::uuid
       order by l.created_at`,
-    [found.rows[0].id]
+    [found.rows[0].id, found.rows[0].pricing_version_id]
   );
   const comms = await query(
     `select * from public.customer_communications where quote_id = $1::uuid order by occurred_at`,
@@ -765,7 +770,12 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
     lines: lines.rows.map((row) => {
       let lineSell: string | undefined;
       try {
-        lineSell = moneyMul(quantityFromInput(String(row.quantity || '0')), moneyFromInput(String(row.unit_price || '0')));
+        const stored = row.line_sell != null ? moneyFromInput(String(row.line_sell)) : undefined;
+        if (stored != null) lineSell = stored;
+        else {
+          const gross = moneyMul(quantityFromInput(String(row.quantity || '0')), moneyFromInput(String(row.unit_price || '0')));
+          lineSell = moneySub(gross, moneyFromInput(String(row.discount_amount || '0')));
+        }
       } catch {
         lineSell = undefined;
       }
@@ -969,6 +979,30 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
   const addenda = await query(`select * from public.contract_addenda where contract_id = $1::uuid order by addendum_no`, [
     found.rows[0].id,
   ]);
+  const audit = await query<{ action: string; occurred_at: string; actor: string | null }>(
+    `select a.action, a.occurred_at::text as occurred_at,
+            coalesce(u.ar_name, u.en_name, u.username) as actor
+       from public.audit_events a
+       left join public.users u on u.id = a.actor_user_id
+      where a.entity_type = 'contracts' and a.entity_id = $1
+      order by a.occurred_at`,
+    [found.rows[0].id]
+  ).catch(() => ({ rows: [] as Array<{ action: string; occurred_at: string; actor: string | null }> }));
+  const timeline: Array<{ action: string; occurred_at: string | null; actor: string | null }> = [];
+  if (found.rows[0].created_at) {
+    timeline.push({ action: 'contracts.created', occurred_at: String(found.rows[0].created_at), actor: null });
+  }
+  if (found.rows[0].approved_at) {
+    timeline.push({ action: 'contracts.approved', occurred_at: String(found.rows[0].approved_at), actor: null });
+  }
+  if (found.rows[0].confirmed_at) {
+    timeline.push({ action: 'contracts.confirmed', occurred_at: String(found.rows[0].confirmed_at), actor: null });
+  }
+  const byAction = new Map(audit.rows.map((row) => [row.action, row]));
+  const auditEvents = [
+    ...timeline.map((row) => byAction.get(row.action) || row),
+    ...audit.rows.filter((row) => !timeline.some((item) => item.action === row.action)),
+  ];
   const revised = flags.selling
     ? moneyAdd(
         moneyFromInput(found.rows[0].contractual_amount || '0'),
@@ -981,6 +1015,7 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
     milestones: milestones.rows,
     addenda: addenda.rows.map((row) => redactPricing(flags, row)),
     revised_contractual_amount: revised,
+    auditEvents,
     financial: flags,
   };
 }
@@ -1067,10 +1102,16 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
          adjustment_kind, source_quote_line_id
        )
        select $1::uuid, l.description, l.quantity, l.unit_price, l.uom_id, l.tax_amount,
-              (l.quantity * l.unit_price), 0, 0, 'add', l.id
+              coalesce(pl.line_sell, (l.quantity * l.unit_price) - coalesce(pl.discount_amount, 0)),
+              coalesce(pl.unit_cost, 0),
+              coalesce(pl.line_cost, l.quantity * coalesce(pl.unit_cost, 0)),
+              'add', l.id
          from public.customer_quote_lines l
+         left join public.pricing_lines pl
+           on pl.boq_line_id is not distinct from l.boq_line_id
+          and pl.version_id = $3::uuid
         where l.quote_id = $2::uuid`,
-      [inserted.rows[0].id, quote.id]
+      [inserted.rows[0].id, quote.id, quote.pricing_version_id]
     );
     noteCommittedSync({});
     return inserted.rows[0];
@@ -1176,6 +1217,13 @@ async function changeContractStatus(id: string, to: string, user: AuthUser, perm
         where id = $1::uuid`,
       [row.id, to, user.id]
     );
+    await writeAudit({
+      actorUserId: user.id,
+      action: `contracts.${to}`,
+      module: 'contracts',
+      entityType: 'contracts',
+      entityId: row.id,
+    });
     noteCommittedSync({});
     return { id: row.id, status: to };
   });
@@ -1202,6 +1250,21 @@ export async function confirmQuotesContract(id: string, user: AuthUser = current
       `update public.contracts set status = 'confirmed', confirmed_at = now(), confirmed_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
       [row.id, user.id]
     );
+    await client.query(
+      `update public.projects
+          set contract = coalesce(nullif(contract, 0), $2),
+              commercial_status = 'contracted',
+              updated_at = now()
+        where id = $1::bigint`,
+      [row.project_id, row.contractual_amount]
+    );
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'contracts.confirm',
+      module: 'contracts',
+      entityType: 'contracts',
+      entityId: row.id,
+    });
     noteCommittedSync({});
     return { id: row.id, status: 'confirmed', conversion };
   });

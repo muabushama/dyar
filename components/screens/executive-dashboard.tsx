@@ -43,14 +43,17 @@ export function ExecutiveDashboardScreen() {
       }
     };
     const hasContract = baseProjects.some((p) => p.contract != null && p.contract !== '');
+    const hasRevised = baseProjects.some((p) => p.revisedContract != null && p.revisedContract !== '');
     const hasCost = baseProjects.some((p) => p.cost != null && p.cost !== '');
     const hasProfit = baseProjects.some((p) => p.profit != null && p.profit !== '');
     const totalContract = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.contract)), '0');
+    const totalRevised = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.revisedContract ?? p.contract)), '0');
     const actualExpenses = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.cost)), '0');
     const realizedProfit = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.profit)), '0');
     const delayedCount = baseProjects.filter((p) => p.status === 'delayed').length;
     return {
       contract: hasContract ? totalContract : null,
+      revised: hasRevised || hasContract ? totalRevised : null,
       collected: null as string | null,
       outstanding: null as string | null,
       expenses: hasCost ? actualExpenses : null,
@@ -125,8 +128,21 @@ export function ExecutiveDashboardScreen() {
       icon: 'contract',
       tone: 'bg-accent-container text-on-accent-container',
       trend:
-        lang === 'ar' ? 'من المشاريع الظاهرة في النطاق الحالي' : 'From projects in the current scope',
+        lang === 'ar' ? 'القيمة الأصلية المعتمدة للعقد، دون الملاحق' : 'Original confirmed contractual amount, excluding addenda',
       trendColor: 'text-on-success-container',
+      wide: false,
+    },
+    {
+      key: 'revised',
+      label: lang === 'ar' ? 'القيمة المعدّلة بعد الملاحق' : 'Revised contract value',
+      val: totals.revised == null ? unavailableLabel(lang) : fmtCurrency(totals.revised),
+      icon: 'contract',
+      tone: 'bg-primary-container text-on-primary-container',
+      trend:
+        lang === 'ar'
+          ? 'الأصل مضافًا إليه الملاحق المقبولة فقط. ليس إيرادًا ولا تحصيلًا ولا ربحًا'
+          : 'Original plus accepted addenda only. Not revenue, collections, or profit',
+      trendColor: 'text-on-surface-variant',
       wide: false,
     },
     {

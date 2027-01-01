@@ -168,7 +168,11 @@ export function ComboboxField({
                       setActive(0);
                     }}
                     onKeyDown={(event) => {
-                      if (event.key === 'Escape') setOpen(false);
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setOpen(false);
+                      }
                       if (event.key === 'ArrowDown') {
                         event.preventDefault();
                         setActive((current) => Math.min(filtered.length - 1, current + 1));
@@ -183,7 +187,7 @@ export function ComboboxField({
                       }
                     }}
                     placeholder={searchPlaceholder}
-                    className={cn(controlClass(false), 'h-8 min-h-8 rounded-none border-0 border-b bg-surface-subtle pe-10')}
+                    className={cn(controlClass(false), 'h-8 min-h-8 rounded-none border-0 border-b bg-surface-subtle ps-3 pe-10')}
                     autoFocus
                   />
                   </div>

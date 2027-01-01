@@ -228,6 +228,9 @@ async function main() {
   });
   const loadedQuote = await getQuotation(quote.id, me);
   assert.equal(moneyFromInput(String(loadedQuote.discount_total)), '15');
+  const discounted = ((loadedQuote.lines as Array<{ discount_amount?: string; line_sell?: string }>) || [])[0];
+  assert.equal(moneyFromInput(String(discounted?.discount_amount || '0')), '15');
+  assert.ok(discounted?.line_sell);
   assert.equal(moneyFromInput(String(loadedQuote.tax_total)), '10');
   assert.ok(moneyFromInput(String(loadedQuote.selling_total)));
   await savePaymentStages(

@@ -379,7 +379,7 @@ export function TechBoqPanel({
         empty={t('لا مقايسات', 'No BOQs')}
         columns={[
           { key: 'code', header: t('الكود', 'Code'), render: (row) => (
-            <button type="button" className="font-mono text-primary underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
+            <button type="button" className="font-mono text-info underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
           ) },
           { key: 'project_code', header: t('المشروع', 'Project'), render: (row) => row.project_code || '—' },
           { key: 'version_no', header: t('النسخة', 'Version'), render: (row) => String(row.version_no ?? '—') },

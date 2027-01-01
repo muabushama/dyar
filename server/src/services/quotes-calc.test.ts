@@ -39,6 +39,18 @@ assert.equal(
   }).lineSell,
   '20'
 );
+assert.equal(
+  computeAddendumImpact({
+    kind: 'replace',
+    quantity: '2',
+    unitPrice: '4800',
+    costUnitPrice: '4600',
+    sourceQuantity: '2',
+    sourceUnitPrice: '4300',
+    sourceCostUnitPrice: '4300',
+  }).lineCost,
+  '600'
+);
 assert.equal(computeAddendumImpact({ kind: 'qty_adjust', quantity: '-1', unitPrice: '50' }).lineSell, '-50');
 assert.equal(moneyPercentOf('1000', '25'), '250');
 assert.equal(moneyDiv('10', '4', 2), '2.5');

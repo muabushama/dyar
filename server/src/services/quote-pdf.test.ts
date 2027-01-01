@@ -8,8 +8,10 @@ function pdfHas(buffer: Buffer, needle: string): boolean {
 }
 
 async function renderFixture(): Promise<Buffer> {
-  assert.equal(existsSync(FONT_REG), true);
-  assert.equal(existsSync(FONT_BOLD), true);
+  const fontReg = FONT_REG();
+  const fontBold = FONT_BOLD();
+  assert.equal(existsSync(fontReg), true);
+  assert.equal(existsSync(fontBold), true);
   const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true });
   const chunks: Buffer[] = [];
   const done = new Promise<Buffer>((resolve, reject) => {
@@ -17,8 +19,8 @@ async function renderFixture(): Promise<Buffer> {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  doc.registerFont('Cairo', FONT_REG);
-  doc.registerFont('CairoBold', FONT_BOLD);
+  doc.registerFont('Cairo', fontReg);
+  doc.registerFont('CairoBold', fontBold);
   writeShapedText(doc, 'عرض سعر QT-2026-043 — DYAR', 48, 48, {
     width: 500,
     font: 'CairoBold',

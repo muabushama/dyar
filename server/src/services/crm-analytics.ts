@@ -309,7 +309,16 @@ export async function crmAnalytics(raw: Record<string, unknown> = {}, user: Auth
        and ($3::uuid is null or l.campaign_id = $3::uuid)
        ${extraLeadFilters}
        and ${leadDated.sql}
-     group by 1`,
+     group by 1
+     order by case l.status
+       when 'new' then 1
+       when 'visit' then 2
+       when 'drawings' then 3
+       when 'negotiation' then 4
+       when 'contracted' then 5
+       when 'lost' then 6
+       else 9
+     end, l.status`,
     datedLeadParams
   );
   const contractedProjects = await query<{ n: string }>(

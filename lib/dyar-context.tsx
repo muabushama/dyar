@@ -17,6 +17,7 @@ import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState, type ToastTone } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
 import { isAbortError, moduleNeedsErpState } from './erp-state';
+import { BUSINESS_TZ } from './business-time';
 import { moneyFormat } from './money';
 import { API_URL, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setMemorySessionToken } from './dyar-api';
 import {
@@ -382,6 +383,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       if (!parsed) return '—';
       if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
       return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        timeZone: BUSINESS_TZ,
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
@@ -400,6 +402,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         return `${fmtDate(iso)}${/^\d{1,2}:\d{2}/.test(iso) ? ` ${iso.slice(0, 5)}` : ''}`;
       }
       return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+        timeZone: BUSINESS_TZ,
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',

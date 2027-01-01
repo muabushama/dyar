@@ -16,6 +16,7 @@ import { query, withTransaction } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { pageResult, parsePage, type PageResult } from '../paging.js';
 import { moneyFromInput } from '../money.js';
+import { isQuotesSchemaReady } from './quotes-schema.js';
 import {
   assembleState,
   type ApprovalRow,
@@ -141,6 +142,33 @@ export async function getState(user: AuthUser = currentUser()): Promise<DyarErpS
     ),
   ]);
 
+  if (await isQuotesSchemaReady()) {
+    const ids = projects.rows.map((row) => String(row.id));
+    if (ids.length) {
+      const amounts = await query<{ project_id: string; original: string; revised: string }>(
+        `select distinct on (c.project_id)
+                c.project_id::text as project_id,
+                c.contractual_amount::text as original,
+                (c.contractual_amount + coalesce((
+                  select sum(a.selling_amount) from public.contract_addenda a
+                   where a.contract_id = c.id and a.status in ('accepted', 'signed')
+                ), 0))::text as revised
+           from public.contracts c
+          where c.project_id = any($1::bigint[])
+            and c.status in ('confirmed', 'signed', 'approved')
+          order by c.project_id, c.confirmed_at desc nulls last, c.updated_at desc`,
+        [ids]
+      );
+      const byProject = new Map(amounts.rows.map((row) => [row.project_id, row]));
+      for (const row of projects.rows) {
+        const hit = byProject.get(String(row.id));
+        if (!hit) continue;
+        row.contract = hit.original;
+        row.revised_contract = hit.revised;
+      }
+    }
+  }
+
   const state = assembleState({
     projects: projects.rows,
     leads: leads.rows,
@@ -250,6 +278,7 @@ async function assertRowProjectAccess(table: string, code: string, label: string
 export async function getReportSummary(user: AuthUser = currentUser()) {
   assertPermission(user, 'reports.read');
   const canCosts = hasPermission(user, 'finance.costs.read');
+  const canSelling = hasPermission(user, 'finance.selling.read');
   const canProfits = hasPermission(user, 'finance.profits.read');
   const access = await resolveProjectAccess(user);
   const pf = projectFilterSql(access, 'p', 1);
@@ -272,21 +301,24 @@ export async function getReportSummary(user: AuthUser = currentUser()) {
   return {
     projectCount: Number(projects.rows[0]?.n || 0),
     leadCount: Number(leads.rows[0]?.n || 0),
-    contractTotal: canCosts ? projects.rows[0]?.contract || '0' : null,
+    contractTotal: canSelling ? projects.rows[0]?.contract || '0' : null,
     costTotal: canCosts ? projects.rows[0]?.cost || '0' : null,
     profitTotal: canProfits ? projects.rows[0]?.profit || '0' : null,
   };
 }
 
-export function redactProjectFinancials<T extends { contract?: unknown; cost?: unknown; profit?: unknown }>(
+export function redactProjectFinancials<T extends { contract?: unknown; revised_contract?: unknown; revisedContract?: unknown; cost?: unknown; profit?: unknown }>(
   row: T,
   user: AuthUser
 ): T {
   const costs = hasPermission(user, 'finance.costs.read');
+  const selling = hasPermission(user, 'finance.selling.read');
   const profits = hasPermission(user, 'finance.profits.read');
   return {
     ...row,
-    contract: costs ? row.contract ?? null : null,
+    contract: selling ? row.contract ?? null : null,
+    revised_contract: selling ? row.revised_contract ?? null : null,
+    revisedContract: selling ? row.revisedContract ?? null : null,
     cost: costs ? row.cost ?? null : null,
     profit: profits ? row.profit ?? null : null,
   };

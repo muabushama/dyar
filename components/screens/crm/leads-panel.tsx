@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { datetimeLocalToIso } from '@/lib/business-time';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
@@ -409,7 +410,7 @@ export function LeadsPanel({
           setBusy(false);
           return;
         }
-        await requestLeadSurvey(active.id, { scheduledAt: new Date(surveyAt).toISOString(), notes: surveyNotes || undefined });
+        await requestLeadSurvey(active.id, { scheduledAt: datetimeLocalToIso(surveyAt), notes: surveyNotes || undefined });
         onToast(t('تم طلب المعاينة', 'Survey requested'));
       }
       close();

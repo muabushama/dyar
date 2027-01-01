@@ -94,6 +94,7 @@ export interface ProjectItem extends Timestamped {
   arPm: string;
   enPm: string;
   contract: string | number | null;
+  revisedContract?: string | number | null;
   cost: string | number | null;
   profit: string | number | null;
   completion: number;

@@ -95,10 +95,11 @@ export async function scopedQuotation(
     quote_code: string;
     selling_total: string;
     currency: string;
+    pricing_version_id: string | null;
   }>(
     client,
     `select q.id::text, q.status, q.project_id::text, q.customer_id::text, q.lead_id::text,
-            q.quote_code, q.selling_total::text, q.currency
+            q.quote_code, q.selling_total::text, q.currency, q.pricing_version_id::text
        from public.customer_quotes q
        join public.projects p on p.id = q.project_id
       where (q.id::text = $1 or q.quote_code = $1) and ${pf.sql}

@@ -22,6 +22,15 @@ import { clearSessionCookie } from './auth/session.js';
 import { query } from './db.js';
 import { isolatedRuntimeEnabled } from './sync/isolated-identity.js';
 
+function decodeUploadName(header: string | undefined, fallback: string): string {
+  const raw = String(header || fallback);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function createApp() {
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -105,7 +114,7 @@ export function createApp() {
       })(),
     }),
     asyncRoute(async (req, res) => {
-      const filename = String(req.header('x-dyar-filename') || 'drawing.bin');
+      const filename = decodeUploadName(req.header('x-dyar-filename'), 'drawing.bin');
       const mime = String(req.header('content-type') || 'application/octet-stream');
       const notes = typeof req.query.notes === 'string' ? req.query.notes : undefined;
       const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
@@ -141,7 +150,7 @@ export function createApp() {
       })(),
     }),
     asyncRoute(async (req, res) => {
-      const filename = String(req.header('x-dyar-filename') || 'survey.bin');
+      const filename = decodeUploadName(req.header('x-dyar-filename'), 'survey.bin');
       const mime = String(req.header('content-type') || 'application/octet-stream');
       const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
       res.status(201).json(
