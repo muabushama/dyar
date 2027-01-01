@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dyar_ai_engine.config import load_settings
 from dyar_ai_engine.constants import PHASE, __version__
+from dyar_ai_engine.etl.versions import resolve_etl_version
 
 
 def _artifact_root() -> Path:
@@ -15,7 +16,7 @@ def _artifact_root() -> Path:
         candidates.append(Path(settings.artifact_root))
     candidates.append(Path("artifacts"))
     for path in candidates:
-        if (path / "etl" / "v2" / "contracted_quantities.parquet").is_file():
+        if (path / "etl" / resolve_etl_version() / "contracted_quantities.parquet").is_file():
             return path
     return candidates[0]
 
@@ -37,7 +38,7 @@ def render() -> None:
         ("تقدير جديد", "النتائج", "التنزيل", "تقييم النموذج"),
     )
     artifact = _artifact_root()
-    if not (artifact / "etl" / "v2" / "contracted_quantities.parquet").is_file():
+    if not (artifact / "etl" / resolve_etl_version() / "contracted_quantities.parquet").is_file():
         st.error("فهرس البيانات التاريخية غير موجود على هذا الجهاز. راجع DYAR_ARTIFACT_ROOT.")
         return
     if page == "تقدير جديد":

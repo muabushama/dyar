@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 
 from dyar_ai_engine.audit.roles import FileRole
+from dyar_ai_engine.etl.versions import etl_root
 from dyar_ai_engine.mvp.development import collect_development_projects, require_holdout_id
 from dyar_ai_engine.mvp.excel_out import write_comparison
 from dyar_ai_engine.mvp.predict import PredictRun, run_predict
@@ -96,7 +97,7 @@ def run_experiment(
 
 
 def _actual_rows(artifact_root: Path, anon_id: str) -> list[dict[str, object]]:
-    path = artifact_root / "etl" / "v2" / "contracted_quantities.parquet"
+    path = etl_root(artifact_root) / "contracted_quantities.parquet"
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]
     return frame.to_dict("records")
