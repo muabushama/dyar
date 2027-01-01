@@ -7,11 +7,15 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from dyar_ai_engine.etl.taxonomy import classify_family, normalize_description, normalize_unit
 from dyar_ai_engine.schema.values import Presence
+
+if TYPE_CHECKING:
+    from dyar_ai_engine.canonical.mapping import IdentityMap
 
 
 @dataclass
@@ -55,6 +59,7 @@ def load_index(
     *,
     exclude_anon_id: str | None,
     holdout_anon_id: str | None,
+    identity: IdentityMap | None = None,
 ) -> HistoricalIndex:
     root = artifact_root / "etl" / "v2"
     parquet = root / "contracted_quantities.parquet"
@@ -67,6 +72,10 @@ def load_index(
     if "anon_id" in contracted.columns and blocked:
         contracted = contracted[~contracted["anon_id"].isin(blocked)]
         prices = prices[~prices["anon_id"].isin(blocked)]
+    if identity is not None:
+        from dyar_ai_engine.canonical.apply import canonicalize_tables
+
+        contracted, prices, catalog = canonicalize_tables(contracted, prices, catalog, identity)
 
     def _bucket() -> dict[str, object]:
         return {

@@ -34,6 +34,8 @@ HEADERS = (
 def write_prediction_workbooks(result: PredictionResult, directory: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
     suffix = {"v3": "_V3", "v2": "_V2", "v1sel_v2qty": "_V1selV2qty"}.get(result.pipeline, "")
+    if result.pipeline == "v1sel_v2qty_canonical":
+        suffix = "_CANONICAL"
     if result.visual_evidence is not None:
         suffix = "_SEMANTIC" if "semantic" in result.pipeline else "_OPENCV"
     if result.pipeline == "v1":

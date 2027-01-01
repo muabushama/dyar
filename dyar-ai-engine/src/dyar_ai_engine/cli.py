@@ -191,6 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
             "v1sel_v2qty",
             "v1sel_v2qty_opencv",
             "v1sel_v2qty_semantic",
+            "v1sel_v2qty_canonical",
             "v2",
             "v3",
             "baseline",

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
@@ -27,6 +28,10 @@ from dyar_ai_engine.mvp.vision_semantic import (
     VisionEvidence,
 )
 
+if TYPE_CHECKING:
+    from dyar_ai_engine.canonical.mapping import IdentityMap
+
+CANONICAL_PIPELINE = "v1sel_v2qty_canonical"
 VISUAL_PIPELINES = {
     "v1sel_v2qty_opencv": OPENCV_PROVIDER,
     "v1sel_v2qty_semantic": SEMANTIC_PROVIDER,
@@ -54,12 +59,19 @@ def run_predict(
     pipeline: str = "v2",
     emit_excel: bool = True,
     vision: VisionEvidence | None = None,
+    identity: IdentityMap | None = None,
 ) -> PredictRun:
     if drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
     expected_provider = VISUAL_PIPELINES.get(pipeline)
     if expected_provider and (vision is None or vision.provider != expected_provider):
         raise ValueError(f"{pipeline} needs {expected_provider} evidence")
+    if identity is not None and pipeline != CANONICAL_PIPELINE:
+        raise ValueError(f"an identity map only applies to {CANONICAL_PIPELINE}")
+    if pipeline == CANONICAL_PIPELINE and identity is None:
+        from dyar_ai_engine.canonical.apply import load_saved_map
+
+        identity = load_saved_map(artifact_root)
     from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
 
     load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
@@ -68,6 +80,7 @@ def run_predict(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
         holdout_anon_id=holdout_anon_id,
+        identity=identity,
     )
     retrieval_families = ctx.family_set()
     if pipeline == "v1sel_v2qty_semantic_retrieval" and vision is not None:
@@ -186,6 +199,7 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "baseline": ("v1", "v1"),
         "v1": ("v1", "v1"),
         "v1sel_v2qty": ("v1", "v2"),
+        CANONICAL_PIPELINE: ("v1", "v2"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),
         **{name: ("visual", "v2") for name in VISUAL_PIPELINES},
