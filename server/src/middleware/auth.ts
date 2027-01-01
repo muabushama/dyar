@@ -4,7 +4,9 @@ import { assertPermission } from '../auth/authorize.js';
 import { runWithUser } from '../auth/context.js';
 import { loadAuthUser, readSessionToken } from '../auth/session.js';
 import type { AuthUser } from '../auth/types.js';
-import { HttpError, unauthorized } from '../errors.js';
+import { isCoreValuesExemptPath } from '../core-values.js';
+import { coreValuesRequired, HttpError, unauthorized } from '../errors.js';
+import { coreValuesPayload } from '../services/core-values.js';
 
 declare global {
   namespace Express {
@@ -39,6 +41,21 @@ export async function requireSession(req: Request, _res: Response, next: NextFun
       throw unauthorized('Authentication required');
     }
     req.authUser = await loadAuthUser(token);
+    const path = String(req.originalUrl || req.url || '').split('?')[0];
+    const enforceCoreValues =
+      process.env.NODE_ENV === 'production' ||
+      process.env.DYAR_ISOLATED_TEST_DATABASE !== '1' ||
+      process.env.DYAR_TEST_CORE_VALUES === '1';
+    if (enforceCoreValues && !isCoreValuesExemptPath(path)) {
+      const status = await coreValuesPayload(req.authUser.id);
+      if (status.required) {
+        throw coreValuesRequired({
+          businessDate: status.businessDate,
+          valuesVersion: status.valuesVersion,
+          items: status.items,
+        });
+      }
+    }
     runWithUser(req.authUser, () => next());
   } catch (error) {
     next(error);

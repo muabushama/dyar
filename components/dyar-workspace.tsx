@@ -16,6 +16,7 @@ import { SettingsScreen } from '@/components/screens/settings-screen';
 import { ReportsScreen } from '@/components/screens/reports-screen';
 import { ProjectsScreen } from '@/components/screens/projects-screen';
 import { LoginScreen } from '@/components/screens/login-screen';
+import { CoreValuesScreen } from '@/components/screens/core-values-screen';
 import { AdminScreen } from '@/components/screens/admin-screen';
 import { ModuleSkeleton } from '@/components/screens/module-skeleton';
 import { Button, ErrorState, Page } from '@/components/ui';
@@ -115,9 +116,11 @@ function ModuleOutlet() {
 }
 
 export function DyarWorkspace() {
-  const { session, login, lang, toggleLang } = useDyar();
+  const { session, login, logout, lang, toggleLang, coreValues, acknowledgeCoreValues } = useDyar();
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [ackError, setAckError] = useState<string | null>(null);
+  const [ackBusy, setAckBusy] = useState(false);
 
   if (!session) {
     return (
@@ -135,6 +138,30 @@ export function DyarWorkspace() {
             setLoginError(error instanceof Error ? error.message : 'Invalid credentials');
           } finally {
             setLoginBusy(false);
+          }
+        }}
+      />
+    );
+  }
+
+  if (coreValues?.required) {
+    return (
+      <CoreValuesScreen
+        lang={lang}
+        payload={coreValues}
+        busy={ackBusy}
+        error={ackError}
+        onToggleLang={toggleLang}
+        onLogout={logout}
+        onAcknowledge={async (keys) => {
+          setAckBusy(true);
+          setAckError(null);
+          try {
+            await acknowledgeCoreValues(keys);
+          } catch (error) {
+            setAckError(error instanceof Error ? error.message : lang === 'ar' ? 'تعذر حفظ الإقرار' : 'Could not save acknowledgement');
+          } finally {
+            setAckBusy(false);
           }
         }}
       />

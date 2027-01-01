@@ -54,6 +54,13 @@ export class DyarApiError extends Error {
   }
 }
 
+type CoreValuesRequiredListener = (details: Record<string, unknown>) => void;
+let coreValuesRequiredListener: CoreValuesRequiredListener | null = null;
+
+export function setCoreValuesRequiredListener(listener: CoreValuesRequiredListener | null): void {
+  coreValuesRequiredListener = listener;
+}
+
 export function isAccessDenied(error: unknown): boolean {
   return error instanceof DyarApiError && (error.status === 401 || error.status === 403);
 }
@@ -147,8 +154,13 @@ async function sendDyarRequest<T>(path: string, init: RequestInit = {}, attempt 
       await sleep(wait);
       return sendDyarRequest<T>(path, init, attempt + 1);
     }
+    const parsed = body as { error?: string; code?: string } & Record<string, unknown>;
+    if (parsed.code === 'CORE_VALUES_REQUIRED') {
+      const details = { ...parsed, kind };
+      coreValuesRequiredListener?.(details);
+      throw new DyarApiError(response.status, 'CORE_VALUES_REQUIRED', parsed.error || 'Daily core values acknowledgement is required', details);
+    }
     recordRequestFailure(path, kind, retryAfterMs(response));
-    const parsed = body as { error?: string; code?: string };
     throw new DyarApiError(
       response.status,
       kind === 'hostBlock' ? 'HOST_BLOCK' : parsed.code || 'API_ERROR',

@@ -17,9 +17,10 @@ import { AuthSplash } from '@/components/screens/module-skeleton';
 import { Button, ErrorState, type ToastTone } from '@/components/ui';
 import { EMPTY_ERP_STATE, ROLES } from './dyar-data';
 import { isAbortError, moduleNeedsErpState } from './erp-state';
-import { BUSINESS_TZ } from './business-time';
+import { BUSINESS_TZ, cairoBusinessDate } from './business-time';
 import { moneyFormat } from './money';
-import { API_URL, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setMemorySessionToken } from './dyar-api';
+import type { CoreValuesPayload } from './core-values';
+import { API_URL, DyarApiError, dyarFetch, dyarRequest, setApiCacheIdentity, setCoreValuesRequiredListener, setMemorySessionToken } from './dyar-api';
 import {
   AuthSessionUser,
   CheckVal,
@@ -80,8 +81,10 @@ interface DyarContextValue {
   importBackup: (backup: DyarBackup) => void;
   wipeOperationalData: () => void;
   session: AuthSessionUser | null;
+  coreValues: CoreValuesPayload | null;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  acknowledgeCoreValues: (keys: string[]) => Promise<void>;
   hasPermission: (code: string) => boolean;
 }
 
@@ -159,6 +162,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [authNonce, setAuthNonce] = useState(0);
   const [session, setSession] = useState<AuthSessionUser | null>(null);
+  const [coreValues, setCoreValues] = useState<CoreValuesPayload | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [stateReady, setStateReady] = useState(false);
   const [stateError, setStateError] = useState<string | null>(null);
@@ -176,10 +180,11 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     if (opts?.splash !== false) setApiLoading(true);
     setApiError(null);
     try {
-      const me = await dyarRequest<{ user: AuthSessionUser }>('/api/auth/me', { skipCache: true });
+      const me = await dyarRequest<{ user: AuthSessionUser; coreValues?: CoreValuesPayload }>('/api/auth/me', { skipCache: true });
       const identity = sessionCacheIdentity(me.user);
       setApiCacheIdentity(identity);
       setSession(me.user);
+      setCoreValues(me.coreValues || null);
       setAuthChecked(true);
       const code = me.user.roles[0]?.code;
       if (code && ROLES.some((item) => item.id === code)) {
@@ -194,6 +199,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       stopSyncCoordinator();
       setApiCacheIdentity(null);
       setSession(null);
+      setCoreValues(null);
       setAuthChecked(true);
       setState(EMPTY_ERP_STATE);
       setStateReady(false);
@@ -235,6 +241,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         setMemorySessionToken(null);
         setApiCacheIdentity(null);
         setSession(null);
+        setCoreValues(null);
         setState(EMPTY_ERP_STATE);
         setStateReady(false);
         stateReadyRef.current = false;
@@ -248,13 +255,13 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [loadSession]);
 
   useEffect(() => {
-    if (!session?.id) {
+    if (!session?.id || coreValues?.required) {
       stopSyncCoordinator();
       return;
     }
     startSyncCoordinator(session.id);
     return () => stopSyncCoordinator();
-  }, [session?.id]);
+  }, [session?.id, coreValues?.required]);
 
   useEffect(() => {
     if (!session) return;
@@ -273,7 +280,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [needsErpState]);
 
   useEffect(() => {
-    if (!session || !needsErpState) return;
+    if (!session || !needsErpState || coreValues?.required) return;
     if (lastLoadedEpoch.current === stateEpoch && stateReadyRef.current) return;
     const controller = new AbortController();
     void (async () => {
@@ -295,7 +302,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
       }
     })();
     return () => controller.abort();
-  }, [session, needsErpState, stateEpoch]);
+  }, [session, needsErpState, stateEpoch, coreValues?.required]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -716,7 +723,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
   }, [session]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const result = await dyarRequest<{ user: AuthSessionUser; token: string }>('/api/auth/login', {
+    const result = await dyarRequest<{ user: AuthSessionUser; token: string; coreValues?: CoreValuesPayload }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
     });
@@ -724,6 +731,7 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setMemorySessionToken(result.token);
     setApiCacheIdentity(sessionCacheIdentity(result.user));
     setSession(result.user);
+    setCoreValues(result.coreValues || null);
     setAuthChecked(true);
     setApiError(null);
     setApiLoading(false);
@@ -731,7 +739,9 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setStateReady(false);
     stateReadyRef.current = false;
     setState(EMPTY_ERP_STATE);
-    setStateEpoch((value) => value + 1);
+    if (!result.coreValues?.required) {
+      setStateEpoch((value) => value + 1);
+    }
   }, []);
 
   const logout = useCallback(async () => {
@@ -745,12 +755,63 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
     setMemorySessionToken(null);
     setApiCacheIdentity(null);
     setSession(null);
+    setCoreValues(null);
     setState(EMPTY_ERP_STATE);
     setStateReady(false);
     stateReadyRef.current = false;
     lastLoadedEpoch.current = -1;
     setStateError(null);
   }, []);
+
+  const acknowledgeCoreValues = useCallback(async (keys: string[]) => {
+    const result = await dyarRequest<{ ok: boolean; coreValues: CoreValuesPayload }>(
+      '/api/auth/core-values/acknowledge',
+      { method: 'POST', body: JSON.stringify({ keys, valuesVersion: coreValues?.valuesVersion }) }
+    );
+    setCoreValues(result.coreValues);
+    if (!result.coreValues.required) {
+      lastLoadedEpoch.current = -1;
+      setStateEpoch((value) => value + 1);
+    }
+  }, [coreValues?.valuesVersion]);
+
+  useEffect(() => {
+    setCoreValuesRequiredListener((details) => {
+      const items = Array.isArray(details.items) ? (details.items as CoreValuesPayload['items']) : coreValues?.items || [];
+      setCoreValues({
+        required: true,
+        businessDate: String(details.businessDate || coreValues?.businessDate || ''),
+        valuesVersion: String(details.valuesVersion || coreValues?.valuesVersion || ''),
+        acknowledgedAt: null,
+        items,
+      });
+      stopSyncCoordinator();
+    });
+    return () => setCoreValuesRequiredListener(null);
+  }, [coreValues?.businessDate, coreValues?.items, coreValues?.valuesVersion]);
+
+  useEffect(() => {
+    if (!session) return;
+    const rollIfNewCairoDay = () => {
+      const today = cairoBusinessDate();
+      setCoreValues((current) => {
+        if (!current || current.required || !current.businessDate || current.businessDate === today) {
+          return current;
+        }
+        stopSyncCoordinator();
+        return { ...current, required: true, businessDate: today, acknowledgedAt: null };
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') rollIfNewCairoDay();
+    };
+    window.addEventListener('focus', rollIfNewCairoDay);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', rollIfNewCairoDay);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [session]);
 
   const hasPermission = useCallback(
     (code: string) => Boolean(session?.isRoot || session?.permissions.includes(code)),
@@ -805,8 +866,10 @@ export function DyarProvider({ children }: { children: React.ReactNode }) {
         importBackup,
         wipeOperationalData,
         session,
+        coreValues,
         login,
         logout,
+        acknowledgeCoreValues,
         hasPermission,
       }}
     >
