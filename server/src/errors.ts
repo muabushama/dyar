@@ -27,6 +27,15 @@ export function forbidden(message = 'Forbidden'): HttpError {
   return new HttpError(403, 'FORBIDDEN', message);
 }
 
+export function coreValuesRequired(details?: Record<string, unknown>): HttpError {
+  return new HttpError(
+    403,
+    'CORE_VALUES_REQUIRED',
+    'Daily core values acknowledgement is required',
+    details
+  );
+}
+
 export function conflict(message: string, details?: Record<string, unknown>): HttpError {
   return new HttpError(409, 'CONFLICT', message, details);
 }

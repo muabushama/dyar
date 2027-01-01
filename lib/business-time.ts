@@ -72,3 +72,8 @@ export function datetimeLocalToIso(local: string): string {
 export function businessDateTimeFormatOptions(): Intl.DateTimeFormatOptions {
   return { timeZone: BUSINESS_TZ };
 }
+
+export function cairoBusinessDate(now = new Date()): string {
+  const wall = businessWallClock(now);
+  return `${wall.year}-${wall.month}-${wall.day}`;
+}
