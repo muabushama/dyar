@@ -36,11 +36,11 @@ def test_etl_synthetic_skips_holdout_targets(tmp_path: Path) -> None:
     for row in result.bundle.price_history:
         assert row.anon_id != holdout
     assert set(CANONICAL_TABLES).issubset(result.counts)
-    assert (tmp_path / "artifacts" / "etl" / "v1" / "projects.jsonl").is_file()
-    assert (tmp_path / "artifacts" / "etl" / "v1" / "projects.parquet").is_file()
+    assert (tmp_path / "artifacts" / "etl" / "v3" / "projects.jsonl").is_file()
+    assert (tmp_path / "artifacts" / "etl" / "v3" / "projects.parquet").is_file()
     holdout_rooms = [row for row in result.bundle.rooms if row.anon_id == holdout]
     assert holdout_rooms, "holdout room schedules are not target contents"
-    issues_path = tmp_path / "artifacts" / "etl" / "v1" / "validation-issues.json"
+    issues_path = tmp_path / "artifacts" / "etl" / "v3" / "validation-issues.json"
     payload = json.loads(issues_path.read_text(encoding="utf-8"))
     assert payload["holdout_targets_unused"] is True
     assert holdout not in payload["fold_fitted_projects"]

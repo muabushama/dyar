@@ -26,6 +26,7 @@ from dyar_ai_engine.etl.headers import (
     find_column,
     header_map,
     header_row,
+    repeated_header_policy,
 )
 from dyar_ai_engine.etl.ids import stable_id
 from dyar_ai_engine.etl.layout import SheetLayout, classify_row, detect_layout
@@ -154,6 +155,7 @@ def extract_workbooks(
     bundle: CanonicalBundle,
     guard: HoldoutGuard,
 ) -> None:
+    bundle.repeated_headers = repeated_header_policy()
     catalog: dict[str, BoqCatalogRow] = {}
     rooms_index: dict[tuple[str, str], str] = {}
     role_order = {FileRole.SCHEDULE: 0, FileRole.BOQ: 1, FileRole.XLSX_CERTIFICATE: 2}

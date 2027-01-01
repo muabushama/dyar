@@ -46,6 +46,8 @@ class CanonicalBundle:
     skipped_holdout_targets: int = 0
     holdout_anon_id: str | None = None
     synthetic: bool = False
+    # How repeated quantity titles were read. Decides which etl/ labels may hold these rows.
+    repeated_headers: str | None = None
 
     def counts(self) -> dict[str, int]:
         payload = {name: len(getattr(self, name)) for name in CANONICAL_TABLES}

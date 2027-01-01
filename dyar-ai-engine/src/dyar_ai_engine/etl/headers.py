@@ -32,7 +32,14 @@ MATERIAL = ("تكلفه خامه", "تكلفة الخامات", "material")
 LABOR = ("تكلفه مصنعيه", "مصنعيات", "labor")
 # DYAR_ETL_REPEATED_HEADERS=last regenerates the pre-fix etl/v2 tables exactly.
 REPEATED_POLICY_ENV = "DYAR_ETL_REPEATED_HEADERS"
+LEGACY_HEADERS = "last"
+SETTLED_HEADERS = "settled"
 UNRESOLVED_PREFIX = "__unresolved__"
+
+
+def repeated_header_policy() -> str:
+    legacy = os.environ.get(REPEATED_POLICY_ENV, "") == LEGACY_HEADERS
+    return LEGACY_HEADERS if legacy else SETTLED_HEADERS
 
 
 def header_map(sheet: Any) -> dict[str, int]:
@@ -56,7 +63,7 @@ def header_map(sheet: Any) -> dict[str, int]:
         if value is None:
             continue
         mapping[normalize_header(str(value))] = index
-    if os.environ.get(REPEATED_POLICY_ENV, "") != "last":
+    if repeated_header_policy() == SETTLED_HEADERS:
         _settle_repeated_quantities(sheet, best_row, mapping)
     mapping["__header_row__"] = best_row
     return mapping
