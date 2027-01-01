@@ -35,10 +35,32 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  webpack: (config, {dev}) => {
+  webpack: (config, {dev, isServer}) => {
     config.resolve.extensionAlias = {
       '.js': ['.ts', '.js'],
     };
+    if (isServer) {
+      const pdfExternals = (
+        {request}: {request?: string},
+        callback: (error?: Error | null, result?: string) => void
+      ) => {
+        if (!request) return callback();
+        const normalized = request.replaceAll('\\', '/');
+        const pkg = ['pdfkit', 'fontkit'].find(
+          (name) =>
+            request === name ||
+            request.startsWith(`${name}/`) ||
+            normalized.includes(`/node_modules/${name}/`) ||
+            normalized.endsWith(`/node_modules/${name}`)
+        );
+        if (pkg) return callback(null, `import ${pkg}`);
+        callback();
+      };
+      const previous = config.externals;
+      if (Array.isArray(previous)) previous.push(pdfExternals);
+      else if (previous) config.externals = [previous, pdfExternals];
+      else config.externals = [pdfExternals];
+    }
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
     if (dev && process.env.DISABLE_HMR === 'true') {

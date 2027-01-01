@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import bidiFactory from 'bidi-js';
+import type PDFDocument from 'pdfkit';
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { query } from '../db.js';
@@ -74,35 +74,35 @@ export function resolvePdfKitPath(): string | undefined {
     const file = resolveInNodeModules(rel);
     if (file) return file;
   }
-  for (const source of [path.join(HERE, 'load-pdfkit.js'), path.join(process.cwd(), 'package.json')]) {
-    try {
-      return createRequire(source).resolve('pdfkit');
-    } catch {
-      /* Hostinger Next chunks are not next to server/node_modules; keep searching. */
-    }
-  }
   return undefined;
 }
 
-async function importPdfKit(specifier: string): Promise<typeof import('pdfkit')> {
+type PdfKitCtor = typeof PDFDocument;
+
+async function importPdfKit(specifier: string): Promise<PdfKitCtor> {
   const mod = (await import(/* webpackIgnore: true */ specifier)) as {
-    default?: typeof import('pdfkit');
-  } & Partial<typeof import('pdfkit')>;
-  const loaded = (mod.default ?? mod) as typeof import('pdfkit');
+    default?: PdfKitCtor;
+  } & Partial<PdfKitCtor>;
+  const loaded = (mod.default ?? mod) as PdfKitCtor;
   if (typeof loaded !== 'function') {
     throw new Error('pdfkit module missing next to the API or repository root');
   }
   return loaded;
 }
 
-async function loadPdfKit(): Promise<typeof import('pdfkit')> {
+async function loadPdfKit(): Promise<PdfKitCtor> {
+  try {
+    const mod = (await import(/* webpackIgnore: true */ 'pdfkit')) as {
+      default?: PdfKitCtor;
+    } & Partial<PdfKitCtor>;
+    const loaded = (mod.default ?? mod) as PdfKitCtor;
+    if (typeof loaded === 'function') return loaded;
+  } catch {
+    /* Resolve from disk when Next cannot see nested server/node_modules. */
+  }
   const file = resolvePdfKitPath();
   if (file) return importPdfKit(pathToFileURL(file).href);
-  try {
-    return await importPdfKit('pdfkit');
-  } catch {
-    throw new Error('pdfkit module missing next to the API or repository root');
-  }
+  throw new Error('pdfkit module missing next to the API or repository root');
 }
 
 function resolveFontFile(name: string): string {
@@ -138,7 +138,7 @@ const FONT_DIR = 'server/assets/fonts';
 const BODY = 'Cairo';
 const HEADING = 'CairoBold';
 
-type PdfDoc = InstanceType<typeof import('pdfkit')>;
+type PdfDoc = InstanceType<PdfKitCtor>;
 
 type TextRun = { text: string; rtl: boolean };
 
