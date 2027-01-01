@@ -29,7 +29,7 @@ export type ProjectStage = {
   status: 'pending' | 'in_progress' | 'completed' | 'blocked';
   planned_start: string | null;
   planned_end: string | null;
-  progress: string | number;
+  progress: string | number | null;
   blocker_note: string | null;
   notes: string | null;
   completed_at: string | null;
@@ -68,6 +68,7 @@ export type ProjectWorkspace = ProjectListItem & {
   addenda: Array<{ id: string; status: string; sellingAmount: string | null }>;
   boq: { id: string; version_no: number; status: string } | null;
   paymentStages: ProjectPaymentStage[];
+  schemaReady?: boolean;
 };
 
 export type ProjectListPage = PageResult<ProjectListItem> & {
@@ -78,6 +79,7 @@ export type ProjectListPage = PageResult<ProjectListItem> & {
     completed: number;
     contractValue: string | null;
   };
+  schemaReady?: boolean;
 };
 
 export function listProjectsPage(
@@ -144,7 +146,7 @@ export function listProjectTasks(projectId: string, init: DyarRequestInit = {}) 
   return dyarRequest<{ items: ProjectTask[] }>(`/api/projects/${encodeURIComponent(projectId)}/tasks${toQuery({})}`, init);
 }
 
-export function createProjectTask(projectId: string, body: { title: string; assigneeUserId?: string; deadline: string }) {
+export function createProjectTask(projectId: string, body: { title: string; assigneeUserId: string; deadline: string }) {
   return dyarRequest<{ items: ProjectTask[] }>(`/api/projects/${encodeURIComponent(projectId)}/tasks`, {
     method: 'POST',
     body: JSON.stringify(body),

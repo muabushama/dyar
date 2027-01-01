@@ -45,7 +45,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px;
+  padding: 8px 12px;
   background: var(--dyar-surface);
   border: 1px solid var(--dyar-outline-variant);
   border-radius: var(--pm-radius);
@@ -65,9 +65,9 @@
   min-width: 0;
   min-height: 26px;
   font-family: var(--font-ibm-plex-mono), ui-monospace, "Cascadia Mono", "Segoe UI", sans-serif;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 28px;
+  line-height: 26px;
   letter-spacing: -0.2px;
   color: var(--dyar-on-surface);
   font-variant-numeric: tabular-nums;
@@ -398,6 +398,9 @@
 }
 
 .pm-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -574,6 +577,18 @@
   border-inline-end: 1px solid var(--dyar-outline-variant);
 }
 
+.pm-gantt-head > span:first-child,
+.pm-gantt-row > span:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--dyar-surface);
+}
+
+.pm-gantt-head > span:first-child {
+  background: var(--dyar-surface-subtle);
+}
+
 .pm-gantt-bar {
   height: 24px;
   border-radius: 6px;
@@ -709,5 +724,44 @@
   .pm-gantt-head,
   .pm-gantt-row {
     grid-template-columns: 8rem repeat(var(--pm-weeks, 8), minmax(3.5rem, 1fr));
+  }
+}
+
+.pm-banner {
+  padding: 12px 16px;
+  border-radius: var(--pm-radius);
+  border: 1px solid var(--dyar-outline-variant);
+  background: var(--dyar-surface-subtle);
+  font-family: var(--font-ibm-plex-arabic);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dyar-on-surface);
+}
+
+.pm-banner[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--dyar-warning) 50%, var(--dyar-outline-variant));
+  background: color-mix(in srgb, var(--dyar-warning-container) 55%, transparent);
+}
+
+.pm-banner[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--dyar-info, #175cd3) 40%, var(--dyar-outline-variant));
+}
+
+.crm-drawer-root[data-compact="true"] .crm-drawer-panel {
+  inset-block: auto;
+  top: max(10vh, 40px);
+  max-height: min(76vh, 640px);
+  max-width: 420px;
+  border-start-start-radius: 12px;
+  border-end-start-radius: 12px;
+}
+
+@media (max-width: 767px) {
+  .crm-drawer-root[data-compact="true"] .crm-drawer-panel {
+    top: auto;
+    bottom: 0;
+    max-width: none;
+    max-height: 88vh;
+    border-radius: 12px 12px 0 0;
   }
 }

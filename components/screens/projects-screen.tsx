@@ -92,6 +92,7 @@ export function ProjectsScreen({
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<ProjectListItem[]>([]);
   const [totals, setTotals] = useState({ total: 0, active: 0, delayed: 0, completed: 0, contractValue: null as string | null });
+  const [schemaReady, setSchemaReady] = useState(true);
   const [total, setTotal] = useState(0);
   const [assignees, setAssignees] = useState<CrmAssignee[]>([]);
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
@@ -129,6 +130,7 @@ export function ProjectsScreen({
       if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
       setTotal(page.total);
+      setSchemaReady(page.schemaReady !== false);
       if (page.totals) setTotals({ ...page.totals, contractValue: page.totals.contractValue ?? null });
     } catch (err) {
       if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
@@ -233,6 +235,14 @@ export function ProjectsScreen({
 
   return (
     <Page className="pm-workspace">
+      {!schemaReady ? (
+        <p className="pm-banner" data-tone="warning">
+          {t(
+            'مخطط إدارة المشاريع (الهجرة 018) غير مطبّق. القائمة والقراءة متاحتان، أما حفظ التقدّم والمسؤول والمعوقات والتسليم فسيبقى غير متاح حتى تُطبَّق الهجرة على القاعدة المعزولة.',
+            'Project Management schema (migration 018) is not applied. The list remains readable, but saving progress, owners, blockers, and handover stays unavailable until the isolated database is migrated.'
+          )}
+        </p>
+      ) : null}
       <PageIntro
         title={t('جميع المشاريع (محفظة التنفيذ)', 'All projects (execution portfolio)')}
         description={t(

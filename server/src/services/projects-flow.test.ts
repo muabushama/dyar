@@ -108,6 +108,7 @@ async function main() {
   const listed = await listProjectsPage({ q: RUN }, me);
   assert.ok(listed.items.some((row) => String(row.code) === `PRJ-${RUN}`));
   assert.ok(listed.totals.total >= 1);
+  assert.equal(listed.schemaReady, true);
 
   const byUid = await getProject(project.rows[0].uid, me);
   assert.equal(String(byUid.code), `PRJ-${RUN}`);
@@ -122,6 +123,26 @@ async function main() {
     return true;
   });
 
+  const managed = await patchProject(project.rows[0].uid, { managerUserId: userId }, me);
+  assert.equal((managed.members as Array<Record<string, unknown>>).length, 1);
+  assert.equal(String(managed.ar_pm), 'م');
+  assert.equal(String(managed.en_pm), 'T');
+
+  await assert.rejects(
+    () =>
+      createStage(
+        project.rows[0].uid,
+        { arName: 'خارج الفريق', enName: 'Outsider', responsibleUserId: outsider.rows[0].id },
+        me
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      assert.match(err.message, /project member/i);
+      return true;
+    }
+  );
+
   const stages = await createStage(
     project.rows[0].uid,
     {
@@ -135,24 +156,72 @@ async function main() {
   );
   const stageId = stages.items[0].id as string;
   assert.equal(String(stages.items[0].responsible_user_id), userId);
-  await patchStage(project.rows[0].uid, stageId, { status: 'in_progress', progress: 40 }, me);
+  assert.equal(Number(stages.items[0].progress), 0);
+  assert.equal(stages.items[0].status, 'pending');
+
+  await assert.rejects(() => patchStage(project.rows[0].uid, stageId, { status: 'in_progress' }, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    assert.match(err.message, /confirmed commercial contract/i);
+    return true;
+  });
+  await assert.rejects(() => patchStage(project.rows[0].uid, stageId, { progress: 40 }, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
+  await assert.rejects(
+    () => patchStage(project.rows[0].uid, stageId, { status: 'blocked', blockerNote: 'مواد ناقصة' }, me),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+  await assert.rejects(() => completeStage(project.rows[0].uid, stageId, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    return true;
+  });
+
+  const planned = await patchStage(
+    project.rows[0].uid,
+    stageId,
+    { arName: 'تأسيس معدّل', enName: 'Foundation updated', plannedEnd: '2027-02-15' },
+    me
+  );
+  assert.equal(planned.items[0].ar_name, 'تأسيس معدّل');
+  assert.equal(planned.items[0].status, 'pending');
+  assert.equal(Number(planned.items[0].progress), 0);
+
+  const historic = await query<{ id: string }>(
+    `insert into public.project_stages (
+       project_id, sequence_no, name, ar_name, en_name, status, planned_start, planned_end, progress
+     ) values ($1::bigint, 9, 'تاريخي', 'تاريخي', 'Historical', 'completed', '2026-01-01', '2026-01-10', 0)
+     returning id::text`,
+    [project.rows[0].id]
+  );
+  const historicId = historic.rows[0].id;
+  const historicView = await getProject(project.rows[0].uid, me);
+  const historicStage = (historicView.stages as Array<Record<string, unknown>>).find((item) => item.id === historicId);
+  assert.equal(historicStage?.status, 'completed');
+  assert.equal(Number(historicStage?.progress), 100);
+  const historicStored = await query<{ progress: string; status: string }>(
+    `select progress::text, status from public.project_stages where id = $1::uuid`,
+    [historicId]
+  );
+  assert.equal(Number(historicStored.rows[0].progress), 0);
+  assert.equal(historicStored.rows[0].status, 'completed');
 
   const updater = actor(userId);
-  await assert.rejects(() => handoverStage(project.rows[0].uid, stageId, updater), (err: unknown) => {
+  await assert.rejects(() => handoverStage(project.rows[0].uid, historicId, updater), (err: unknown) => {
     assert.ok(err instanceof HttpError);
     assert.equal(err.status, 403);
     return true;
   });
 
   const approver = actor(userId, ['projects.approve']);
-  await assert.rejects(() => handoverStage(project.rows[0].uid, stageId, approver), (err: unknown) => {
-    assert.ok(err instanceof HttpError);
-    assert.equal(err.status, 400);
-    return true;
-  });
-
-  await completeStage(project.rows[0].uid, stageId, me);
-  await assert.rejects(() => handoverStage(project.rows[0].uid, stageId, approver), (err: unknown) => {
+  await assert.rejects(() => handoverStage(project.rows[0].uid, historicId, approver), (err: unknown) => {
     assert.ok(err instanceof HttpError);
     assert.equal(err.status, 400);
     assert.match(err.message, /confirmed commercial contract/i);
@@ -160,16 +229,17 @@ async function main() {
   });
 
   await query(`update public.projects set commercial_status = 'contracted' where id = $1::bigint`, [project.rows[0].id]);
+  await patchStage(project.rows[0].uid, stageId, { status: 'in_progress', progress: 40 }, me);
+  await completeStage(project.rows[0].uid, stageId, me);
   const handed = await handoverStage(project.rows[0].uid, stageId, approver);
-  assert.ok(handed.items[0].handed_over_at);
+  const handedStage = handed.items.find((item) => item.id === stageId);
+  assert.ok(handedStage?.handed_over_at);
+  assert.equal(Number(handedStage?.progress), 100);
 
   const afterPatch = await patchProject(project.rows[0].uid, { status: 'delayed' }, me);
   assert.equal(afterPatch.status, 'delayed');
   assert.equal(String((afterPatch as Record<string, unknown>).commercial_status), 'contracted');
-
-  const renamed = await patchProject(project.rows[0].uid, { managerUserId: userId }, me);
-  assert.equal(String(renamed.ar_pm), 'م');
-  assert.equal(String(renamed.en_pm), 'T');
+  assert.ok(((afterPatch.members as Array<unknown>) || []).length >= 1);
 
   await assert.rejects(
     () => createStage(project.rows[0].uid, { arName: '  ', enName: '  ' }, me),
@@ -204,17 +274,27 @@ async function main() {
   assert.equal(Number(clearedStage?.progress), 70);
   assert.ok(Number(cleared.completion) > 0);
 
-  const membered = await addMember(project.rows[0].uid, { userId, roleCode: 'pm' }, me);
-  assert.equal((membered.members as Array<Record<string, unknown>>).length, 1);
-  const memberId = String((membered.members as Array<{ id: string }>)[0].id);
-  const demembered = await removeMember(project.rows[0].uid, memberId, me);
-  assert.equal((demembered.members as Array<unknown>).length, 0);
+  await assert.rejects(
+    () => createProjectTask(project.rows[0].uid, { title: `Task ${RUN}`, assigneeUserId: outsider.rows[0].id, deadline: '2027-02-01' }, me),
+    (err: unknown) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+
+  const membered = await addMember(project.rows[0].uid, { userId: outsider.rows[0].id, roleCode: 'site_eng' }, me);
+  assert.ok(((membered.members as Array<unknown>) || []).length >= 2);
+  const outsiderMember = (membered.members as Array<{ id: string; user_id: string }>).find(
+    (item) => item.user_id === outsider.rows[0].id
+  );
+  assert.ok(outsiderMember);
 
   const tasksBefore = await listProjectTasks(project.rows[0].uid, me);
   assert.ok(Array.isArray(tasksBefore.items));
   const createdTasks = await createProjectTask(
     project.rows[0].uid,
-    { title: `Task ${RUN}`, assigneeUserId: userId, deadline: '2027-02-01' },
+    { title: `Task ${RUN}`, assigneeUserId: outsider.rows[0].id, deadline: '2027-02-01' },
     me
   );
   assert.equal(createdTasks.items.length, 1);
@@ -223,8 +303,19 @@ async function main() {
     [createdTasks.items[0].code]
   );
   assert.equal(persistedTask.rows[0].n, '1');
+  await assert.rejects(() => removeMember(project.rows[0].uid, outsiderMember.id, me), (err: unknown) => {
+    assert.ok(err instanceof HttpError);
+    assert.equal(err.status, 400);
+    assert.match(err.message, /in-progress task/i);
+    return true;
+  });
   const done = await completeProjectTask(project.rows[0].uid, String(createdTasks.items[0].id), me);
   assert.equal(done.items[0].status, 'done');
+  const demembered = await removeMember(project.rows[0].uid, outsiderMember.id, me);
+  assert.equal(
+    (demembered.members as Array<{ user_id: string }>).some((item) => item.user_id === outsider.rows[0].id),
+    false
+  );
   const reopened = await getProject(project.rows[0].uid, me);
   assert.equal(String(reopened.status), 'delayed');
   const hidden = actor(userId);
@@ -232,6 +323,9 @@ async function main() {
   assert.equal(redacted.contract, null);
 
   await query(`delete from public.tasks where code = $1`, [createdTasks.items[0].code]);
+  await query(`delete from public.project_members where project_id = any($1::bigint[])`, [
+    [project.rows[0].id, other.rows[0].id],
+  ]);
 
   if (await isQuotesSchemaReady()) {
     const contract = await query<{ id: string }>(

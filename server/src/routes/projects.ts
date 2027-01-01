@@ -66,7 +66,7 @@ const memberSchema = z.object({
 
 const taskSchema = z.object({
   title: z.string().min(1),
-  assigneeUserId: z.string().uuid().optional(),
+  assigneeUserId: z.string().uuid(),
   deadline: z.string().min(1),
 });
 

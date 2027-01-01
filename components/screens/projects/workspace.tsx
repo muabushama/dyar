@@ -13,7 +13,7 @@ import {
   Stack,
   TextField,
 } from '@/components/ui';
-import { isAccessDenied } from '@/lib/dyar-api';
+import { DyarApiError, isAccessDenied } from '@/lib/dyar-api';
 import { useDyar } from '@/lib/dyar-context';
 import { hrefForModule, hrefForProject, hrefForQuotesTab, hrefForTechTab } from '@/lib/nav/routes';
 import {
@@ -28,6 +28,7 @@ import {
   patchProject,
   patchProjectStage,
   removeProjectMember,
+  type ProjectMember,
   type ProjectStage,
   type ProjectTask,
   type ProjectWorkspace,
@@ -89,6 +90,41 @@ function moneyOrDash(value: string | number | null | undefined, format: (val: nu
   return format(value);
 }
 
+function durationDays(start: string | null | undefined, end: string | null | undefined): number {
+  if (!start || !end) return 0;
+  const a = Date.parse(`${start}T00:00:00Z`);
+  const b = Date.parse(`${end}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 0;
+  return Math.floor((b - a) / 86_400_000) + 1;
+}
+
+function formatProgress(progress: string | number | null | undefined, fmtNum: (value: number) => string) {
+  if (progress == null || progress === '') return '—';
+  const value = Number(progress);
+  if (!Number.isFinite(value)) return '—';
+  return `${fmtNum(value)}%`;
+}
+
+function saveError(err: unknown, t: Translate) {
+  if (err instanceof DyarApiError && err.code === 'NOT_CONFIGURED') {
+    return t(
+      'إجراءات التنفيذ غير متاحة حتى تُطبَّق الهجرة 018 على قاعدة البيانات المعزولة.',
+      'Execution actions are unavailable until migration 018 is applied on the isolated database.'
+    );
+  }
+  return err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed');
+}
+
+function memberAssignees(members: ProjectMember[]): CrmAssignee[] {
+  return members.map((member) => ({
+    id: member.user_id,
+    arName: member.ar_name,
+    enName: member.en_name,
+    roleAr: ROLE_LABELS[member.role_code]?.ar || member.role_code,
+    roleEn: ROLE_LABELS[member.role_code]?.en || member.role_code,
+  }));
+}
+
 function isoDay(value: string | null | undefined) {
   return value ? String(value).slice(0, 10) : '';
 }
@@ -136,83 +172,75 @@ function barStyle(stage: ProjectStage, weeks: string[]) {
   };
 }
 
-function StageTimeline({ stages, lang, t, overall }: { stages: ProjectStage[]; lang: 'ar' | 'en'; t: Translate; overall: number }) {
+function StageTimeline({
+  stages,
+  lang,
+  t,
+  overall,
+  fmtNum,
+}: {
+  stages: ProjectStage[];
+  lang: 'ar' | 'en';
+  t: Translate;
+  overall: number | null;
+  fmtNum: (value: number) => string;
+}) {
   const weeks = useMemo(() => weeksCovering(stages), [stages]);
-  if (!stages.length) return <EmptyState message={t('لا مراحل مخططة', 'No planned stages')} />;
+  if (!stages.length || !weeks.length) return null;
   return (
-    <Stack>
-      <section className="pm-card">
-        <div className="pm-card-head">
-          <h2>
-            {t(`الخط الزمني المختصر للمراحل (${stages.length} مراحل)`, `Compact stage timeline (${stages.length} stages)`)}
-          </h2>
-          <span className="pm-num font-caption text-caption text-on-surface-variant" dir="ltr">
-            {t('الإنجاز العام', 'Overall progress')}: {overall}%
+    <section className="pm-card pm-desktop-only">
+      <div className="pm-card-head">
+        <h2>{t('الجدول الزمني الأسبوعي', 'Weekly timeline')}</h2>
+        <span className="pm-num font-caption text-caption text-on-surface-variant" dir="ltr">
+          {t('الإنجاز العام', 'Overall progress')}: {overall == null ? '—' : `${fmtNum(overall)}%`}
+        </span>
+      </div>
+      <div className="pm-gantt-legend">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="pm-gantt-legend-item">
+            <span className="pm-gantt-swatch" data-status="completed" />
+            {t('مكتمل', 'Completed')}
+          </span>
+          <span className="pm-gantt-legend-item">
+            <span className="pm-gantt-swatch" data-status="in_progress" />
+            {t('قيد التنفيذ', 'In progress')}
+          </span>
+          <span className="pm-gantt-legend-item">
+            <span className="pm-gantt-swatch" data-status="blocked" />
+            {t('محظور', 'Blocked')}
+          </span>
+          <span className="pm-gantt-legend-item">
+            <span className="pm-gantt-swatch" data-status="pending" />
+            {t('مجدول', 'Scheduled')}
           </span>
         </div>
-        <div className="pm-card-body">
-          <div className="pm-stage-strip">
-            {stages.map((stage) => (
-              <article key={stage.id} className="pm-stage-chip" data-status={stage.status}>
-                <span className="pm-code" dir="ltr">
-                  {stageCode(stage.sequence_no)} · {Number(stage.progress || 0)}%
-                </span>
-                <span className="font-label text-caption truncate">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
-              </article>
+      </div>
+      <div className="pm-gantt">
+        <div className="pm-gantt-grid" style={{ ['--pm-weeks' as string]: weeks.length }}>
+          <div className="pm-gantt-head">
+            <span className="font-label text-label-sm text-on-surface-variant">{t('المرحلة', 'Stage')}</span>
+            {weeks.map((week) => (
+              <span key={week} className="font-mono text-caption text-on-surface-variant text-center pm-num" dir="ltr">
+                {week.slice(5)}
+              </span>
             ))}
           </div>
-        </div>
-      </section>
-      {weeks.length ? (
-        <section className="pm-card pm-desktop-only">
-          <div className="pm-gantt-legend">
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="pm-gantt-legend-item">
-                <span className="pm-gantt-swatch" data-status="completed" />
-                {t('مكتمل', 'Completed')}
+          {stages.map((stage) => (
+            <div key={stage.id} className="pm-gantt-row">
+              <span className="truncate">
+                <span className="pm-code">{stageCode(stage.sequence_no)}</span>{' '}
+                <span className="font-body text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
               </span>
-              <span className="pm-gantt-legend-item">
-                <span className="pm-gantt-swatch" data-status="in_progress" />
-                {t('قيد التنفيذ', 'In progress')}
-              </span>
-              <span className="pm-gantt-legend-item">
-                <span className="pm-gantt-swatch" data-status="blocked" />
-                {t('محظور', 'Blocked')}
-              </span>
-              <span className="pm-gantt-legend-item">
-                <span className="pm-gantt-swatch" data-status="pending" />
-                {t('مجدول', 'Scheduled')}
-              </span>
-            </div>
-          </div>
-          <div className="pm-gantt">
-            <div className="pm-gantt-grid" style={{ ['--pm-weeks' as string]: weeks.length }}>
-              <div className="pm-gantt-head">
-                <span className="font-label text-label-sm text-on-surface-variant">{t('المرحلة', 'Stage')}</span>
-                {weeks.map((week) => (
-                  <span key={week} className="font-mono text-caption text-on-surface-variant text-center pm-num" dir="ltr">
-                    {week.slice(5)}
-                  </span>
-                ))}
-              </div>
-              {stages.map((stage) => (
-                <div key={stage.id} className="pm-gantt-row">
-                  <span className="truncate">
-                    <span className="pm-code">{stageCode(stage.sequence_no)}</span>{' '}
-                    <span className="font-body text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
-                  </span>
-                  <div className="relative" style={{ gridColumn: '2 / -1' }}>
-                    <div className="pm-gantt-bar" data-status={stage.status} style={barStyle(stage, weeks)} dir="ltr">
-                      {Number(stage.progress || 0)}%
-                    </div>
-                  </div>
+              <div className="relative" style={{ gridColumn: '2 / -1' }}>
+                <div className="pm-gantt-bar" data-status={stage.status} style={barStyle(stage, weeks)} dir="ltr">
+                  {formatProgress(stage.progress, fmtNum)}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
-        </section>
-      ) : null}
-    </Stack>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -303,7 +331,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       setEditOpen(false);
       await load(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'), 'danger');
+      showToast(saveError(err, t), 'danger');
     } finally {
       setBusy(false);
     }
@@ -318,7 +346,12 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
   const commercial = detail.commercial_status === 'contracted' ? t('متعاقد', 'Contracted') : t('تمهيدي', 'Preliminary');
   const stages = detail.stages || [];
   const contracted = detail.commercial_status === 'contracted';
+  const schemaReady = detail.schemaReady === true;
   const members = detail.members || [];
+  const teamAssignees = memberAssignees(members);
+  const canPlan = schemaReady && can('projects.update');
+  const canExecute = canPlan && contracted;
+  const overallProgress = schemaReady ? Number(detail.completion || 0) : null;
   const unitLabel = [detail.unit?.unit_type, detail.unit?.address_line, detail.unit?.area_m2 ? `${detail.unit.area_m2} م²` : null]
     .filter(Boolean)
     .join(' — ');
@@ -393,31 +426,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               {moneyOrDash(detail.approvedContract?.revisedAmount ?? detail.contract, fmtCurrency)}
             </span>
           </div>
-          {can('projects.update') ? (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const current = stages.find((stage) => stage.status !== 'completed') || stages[0];
-                  setProgressForm({ stageId: current?.id || '', progress: String(Number(current?.progress || 0)) });
-                  setProgressOpen(true);
-                }}
-              >
-                {t('تحديث التقدم', 'Update progress')}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const current = stages.find((stage) => stage.status !== 'completed') || stages[0];
-                  setBlockerForm({ stageId: current?.id || '', note: current?.blocker_note || '' });
-                  setBlockerOpen(true);
-                }}
-              >
-                {t('تسجيل معوق', 'Record blocker')}
-              </Button>
-            </>
-          ) : null}
-          {can('projects.update') && tab === 'stages' ? (
+          {canPlan && tab === 'stages' ? (
             <Button onClick={() => setStageOpen(true)}>{t('+ إضافة مرحلة تنفيذ', '+ Add execution stage')}</Button>
           ) : null}
           {can('projects.update') && tab === 'team' ? (
@@ -425,6 +434,23 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
           ) : null}
         </div>
       </section>
+
+      {!schemaReady ? (
+        <p className="pm-banner" data-tone="warning">
+          {t(
+            'مخطط إدارة المشاريع (الهجرة 018) غير مطبّق. يمكن عرض المراحل التاريخية وتعيين الفريق، لكن إضافة المراحل وتحديث التقدّم والمعوقات والتسليم غير متاحة حتى تُطبَّق الهجرة على القاعدة المعزولة.',
+            'Project Management schema (migration 018) is not applied. Historical stages and team assignment remain visible, but adding stages, progress, blockers, and handover stay unavailable until the isolated database is migrated.'
+          )}
+        </p>
+      ) : null}
+      {schemaReady && !contracted ? (
+        <p className="pm-banner" data-tone="info">
+          {t(
+            'هذا مشروع تمهيدي: التخطيط متاح (أسماء المراحل والتواريخ والفريق والمهام). بدء التنفيذ وتحديث التقدّم وتسجيل المعوقات وإكمال المراحل والتسليم تتطلب عقداً مؤكداً.',
+            'This is a preliminary project: planning is available (stage names, dates, team, and tasks). Starting execution, updating progress, recording blockers, completing stages, and handover require a confirmed contract.'
+          )}
+        </p>
+      ) : null}
 
       <nav className="pm-tabs" aria-label={t('أقسام المشروع', 'Project sections')}>
         {TABS.map((item) => (
@@ -443,9 +469,9 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       {tab === 'summary' ? (
         <Stack>
           <section className="pm-kpis" aria-label={t('ملخص التنفيذ', 'Execution summary')}>
-            <article className="pm-kpi" data-tone={Number(detail.completion || 0) < 100 && detail.status === 'delayed' ? 'warning' : undefined}>
+            <article className="pm-kpi" data-tone={overallProgress != null && overallProgress < 100 && detail.status === 'delayed' ? 'warning' : undefined}>
               <dt>{t('التقدم الفعلي', 'Actual progress')}</dt>
-              <dd dir="ltr">{fmtNum(Number(detail.completion || 0))}%</dd>
+              <dd dir="ltr">{overallProgress == null ? '—' : `${fmtNum(overallProgress)}%`}</dd>
             </article>
             <article className="pm-kpi">
               <dt>{t('التسليم المتوقع', 'Expected handover')}</dt>
@@ -491,7 +517,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                             </td>
                             <td>{lang === 'ar' ? stage.responsible_ar || '—' : stage.responsible_en || '—'}</td>
                             <td className="pm-num" dir="ltr">
-                              {fmtNum(Number(stage.progress || 0))}%
+                              {formatProgress(stage.progress, fmtNum)}
                             </td>
                             <td>
                               <span className="pm-pill" data-tone={meta.tone}>
@@ -519,7 +545,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                         </div>
                         <div className="font-semibold text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</div>
                         <div className="pm-progress" data-tone={progressTone(stage.status)}>
-                          <span style={{ width: `${Math.min(100, Number(stage.progress || 0))}%` }} />
+                          <span style={{ width: `${Math.min(100, Number(stage.progress ?? 0))}%` }} />
                         </div>
                       </article>
                     );
@@ -638,19 +664,19 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
 
       {tab === 'stages' ? (
         <Stack>
-          <StageTimeline stages={stages} lang={lang} t={t} overall={Number(detail.completion || 0)} />
           <section className="pm-card">
             <div className="pm-card-head">
               <h2>{t('جدول مراحل التنفيذ والجاهزية', 'Execution stages and readiness')}</h2>
             </div>
+            {!stages.length ? <EmptyState message={t('لا مراحل مخططة', 'No planned stages')} /> : null}
             <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
                   <tr>
-                    <th>{t('الكود', 'Code')}</th>
                     <th>{t('اسم المرحلة', 'Stage name')}</th>
                     <th>{t('المهندس المسؤول', 'Responsible engineer')}</th>
                     <th>{t('التواريخ', 'Dates')}</th>
+                    <th className="pm-num">{t('المدة', 'Duration')}</th>
                     <th className="pm-num">{t('التقدم', 'Progress')}</th>
                     <th>{t('الحالة', 'Status')}</th>
                     <th>{t('إجراء', 'Action')}</th>
@@ -662,12 +688,10 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                     return (
                       <tr key={stage.id} className={stage.status === 'blocked' ? 'bg-danger-container/10' : stage.status === 'in_progress' ? 'bg-warning-container/10' : undefined}>
                         <td>
-                          <span className="pm-code" dir="ltr">
-                            {stageCode(stage.sequence_no)}
-                          </span>
-                        </td>
-                        <td>
                           <div className="flex flex-col gap-0.5">
+                            <span className="pm-code" dir="ltr">
+                              {stageCode(stage.sequence_no)}
+                            </span>
                             <span className="font-medium">{lang === 'ar' ? stage.ar_name : stage.en_name}</span>
                             {stage.blocker_note ? <span className="font-caption text-caption text-danger">{stage.blocker_note}</span> : null}
                           </div>
@@ -676,8 +700,11 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                         <td className="pm-num font-caption text-caption" dir="ltr">
                           {isoDay(stage.planned_start) || '—'} → {isoDay(stage.planned_end) || '—'}
                         </td>
+                        <td className="pm-num" dir="ltr">
+                          {durationDays(isoDay(stage.planned_start), isoDay(stage.planned_end)) || '—'}
+                        </td>
                         <td className="pm-num font-bold" dir="ltr">
-                          {fmtNum(Number(stage.progress || 0))}%
+                          {formatProgress(stage.progress, fmtNum)}
                         </td>
                         <td>
                           <span className="pm-pill" data-tone={meta.tone}>
@@ -686,7 +713,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                         </td>
                         <td>
                           <div className="pm-stage-actions">
-                            {can('projects.update') && stage.status !== 'completed' ? (
+                            {canExecute && stage.status === 'pending' ? (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -701,7 +728,20 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                                 {t('بدء', 'Start')}
                               </Button>
                             ) : null}
-                            {can('projects.update') && stage.status === 'blocked' ? (
+                            {canExecute && stage.status === 'in_progress' ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setProgressForm({ stageId: stage.id, progress: String(Number(stage.progress || 0)) });
+                                  setProgressOpen(true);
+                                }}
+                              >
+                                {t('تقدّم', 'Progress')}
+                              </Button>
+                            ) : null}
+                            {canExecute && stage.status === 'blocked' ? (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -716,32 +756,32 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                                 {t('حل المعوق', 'Clear blocker')}
                               </Button>
                             ) : null}
-                            {can('projects.update') && stage.status !== 'completed' && stage.status !== 'blocked' ? (
+                            {canExecute && (stage.status === 'pending' || stage.status === 'in_progress') ? (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 disabled={busy}
                                 onClick={() => {
-                                  setBlockerForm({ stageId: stage.id, note: '' });
+                                  setBlockerForm({ stageId: stage.id, note: stage.blocker_note || '' });
                                   setBlockerOpen(true);
                                 }}
                               >
                                 {t('معوق', 'Blocker')}
                               </Button>
                             ) : null}
-                            {can('projects.update') && stage.status !== 'completed' ? (
+                            {canExecute && stage.status === 'in_progress' ? (
                               <Button
                                 size="sm"
-                                disabled={busy || stage.status === 'blocked'}
+                                disabled={busy}
                                 onClick={() => void run(() => completeProjectStage(key, stage.id), t('اكتملت المرحلة', 'Stage completed'))}
                               >
                                 {t('إكمال', 'Complete')}
                               </Button>
                             ) : null}
-                            {can('projects.approve') && stage.status === 'completed' && !stage.handed_over_at ? (
+                            {can('projects.approve') && schemaReady && contracted && stage.status === 'completed' && !stage.handed_over_at ? (
                               <Button
                                 size="sm"
-                                disabled={busy || !contracted}
+                                disabled={busy}
                                 onClick={() => void run(() => handoverProjectStage(key, stage.id), t('تم تسليم المرحلة', 'Stage handed over'))}
                               >
                                 {t('تسليم', 'Handover')}
@@ -749,11 +789,6 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                             ) : null}
                             {stage.handed_over_at ? <span className="font-caption text-caption text-success">{t('مسلّمة', 'Handed over')}</span> : null}
                           </div>
-                          {!contracted && stage.status === 'completed' ? (
-                            <p className="mt-1 font-caption text-caption text-on-surface-variant">
-                              {t('التسليم يتطلب عقداً مؤكداً وصلاحية الاعتماد.', 'Handover requires a confirmed contract and approve permission.')}
-                            </p>
-                          ) : null}
                         </td>
                       </tr>
                     );
@@ -771,19 +806,22 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                         {stageCode(stage.sequence_no)}
                       </span>
                       <span className="pm-pill" data-tone={meta.tone}>
-                        {lang === 'ar' ? meta.ar : meta.en} {fmtNum(Number(stage.progress || 0))}%
+                        {lang === 'ar' ? meta.ar : meta.en} {formatProgress(stage.progress, fmtNum)}
                       </span>
                     </div>
                     <div className="font-semibold text-body-sm">{lang === 'ar' ? stage.ar_name : stage.en_name}</div>
                     <div className="text-[11px] text-on-surface-variant pm-num" dir="ltr">
                       {isoDay(stage.planned_start) || '—'} → {isoDay(stage.planned_end) || '—'}
+                      {durationDays(isoDay(stage.planned_start), isoDay(stage.planned_end))
+                        ? ` · ${durationDays(isoDay(stage.planned_start), isoDay(stage.planned_end))}d`
+                        : ''}
                     </div>
                     {stage.blocker_note ? <div className="text-[11px] text-danger">{stage.blocker_note}</div> : null}
                     <div className="pm-progress" data-tone={progressTone(stage.status)}>
-                      <span style={{ width: `${Math.min(100, Number(stage.progress || 0))}%` }} />
+                      <span style={{ width: `${Math.min(100, Number(stage.progress ?? 0))}%` }} />
                     </div>
                     <div className="pm-stage-actions pt-1">
-                      {can('projects.update') && stage.status !== 'completed' ? (
+                      {canExecute && stage.status === 'pending' ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -798,7 +836,20 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                           {t('بدء', 'Start')}
                         </Button>
                       ) : null}
-                      {can('projects.update') && stage.status === 'blocked' ? (
+                      {canExecute && stage.status === 'in_progress' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setProgressForm({ stageId: stage.id, progress: String(Number(stage.progress || 0)) });
+                            setProgressOpen(true);
+                          }}
+                        >
+                          {t('تقدّم', 'Progress')}
+                        </Button>
+                      ) : null}
+                      {canExecute && stage.status === 'blocked' ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -813,26 +864,26 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                           {t('حل المعوق', 'Clear blocker')}
                         </Button>
                       ) : null}
-                      {can('projects.update') && stage.status !== 'completed' && stage.status !== 'blocked' ? (
+                      {canExecute && (stage.status === 'pending' || stage.status === 'in_progress') ? (
                         <Button
                           size="sm"
                           variant="outline"
                           disabled={busy}
                           onClick={() => {
-                            setBlockerForm({ stageId: stage.id, note: '' });
+                            setBlockerForm({ stageId: stage.id, note: stage.blocker_note || '' });
                             setBlockerOpen(true);
                           }}
                         >
                           {t('معوق', 'Blocker')}
                         </Button>
                       ) : null}
-                      {can('projects.update') && stage.status !== 'completed' ? (
-                        <Button size="sm" disabled={busy || stage.status === 'blocked'} onClick={() => void run(() => completeProjectStage(key, stage.id), t('اكتملت المرحلة', 'Stage completed'))}>
+                      {canExecute && stage.status === 'in_progress' ? (
+                        <Button size="sm" disabled={busy} onClick={() => void run(() => completeProjectStage(key, stage.id), t('اكتملت المرحلة', 'Stage completed'))}>
                           {t('إكمال', 'Complete')}
                         </Button>
                       ) : null}
-                      {can('projects.approve') && stage.status === 'completed' && !stage.handed_over_at ? (
-                        <Button size="sm" disabled={busy || !contracted} onClick={() => void run(() => handoverProjectStage(key, stage.id), t('تم تسليم المرحلة', 'Stage handed over'))}>
+                      {can('projects.approve') && schemaReady && contracted && stage.status === 'completed' && !stage.handed_over_at ? (
+                        <Button size="sm" disabled={busy} onClick={() => void run(() => handoverProjectStage(key, stage.id), t('تم تسليم المرحلة', 'Stage handed over'))}>
                           {t('تسليم', 'Handover')}
                         </Button>
                       ) : null}
@@ -842,6 +893,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               })}
             </div>
           </section>
+          <StageTimeline stages={stages} lang={lang} t={t} overall={overallProgress} fmtNum={fmtNum} />
         </Stack>
       ) : null}
 
@@ -854,6 +906,14 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               </h2>
               <span className="font-caption text-caption text-on-surface-variant">{lang === 'ar' ? detail.ar_name : detail.en_name}</span>
             </div>
+            {!members.length ? (
+              <EmptyState
+                message={t(
+                  'لا أعضاء في فريق المشروع. احفظ مدير المشروع أو عيّن عضواً قبل إسناد المهام.',
+                  'No project team members. Save the project manager or assign a member before creating tasks.'
+                )}
+              />
+            ) : null}
             <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
@@ -904,12 +964,26 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
           <section className="pm-card">
             <div className="pm-card-head">
               <h2>{t('المهام', 'Tasks')}</h2>
-              {can('tasks.assign') ? (
-                <Button size="sm" onClick={() => setTaskOpen(true)}>
+              {can('tasks.assign') && schemaReady ? (
+                <Button size="sm" disabled={!members.length} onClick={() => setTaskOpen(true)}>
                   {t('إسناد مهمة', 'Assign task')}
                 </Button>
               ) : null}
             </div>
+            {!schemaReady ? (
+              <p className="px-4 pb-3 font-body text-body-sm text-on-surface-variant">
+                {t('إسناد المهام غير متاح قبل الهجرة 018.', 'Task assignment is unavailable until migration 018.')}
+              </p>
+            ) : null}
+            {!tasks.length ? (
+              <EmptyState
+                message={
+                  members.length
+                    ? t('لا مهام مسندة على هذا المشروع.', 'No tasks assigned on this project.')
+                    : t('أضف أعضاء للفريق أولاً ثم أسند المهام إليهم.', 'Add team members first, then assign tasks to them.')
+                }
+              />
+            ) : null}
             <div className="pm-table-wrap pm-desktop-only">
               <table className="pm-table">
                 <thead>
@@ -974,14 +1048,20 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={stageOpen}
         onClose={() => setStageOpen(false)}
+        compact
         title={t('إضافة مرحلة تنفيذ', 'Add execution stage')}
+        description={
+          members.length
+            ? undefined
+            : t('احفظ مدير المشروع أو عيّن عضواً قبل اختيار مهندس مسؤول.', 'Save the project manager or assign a member before choosing a responsible engineer.')
+        }
         footer={
           <>
             <Button variant="outline" onClick={() => setStageOpen(false)}>
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button
-              disabled={busy}
+              disabled={busy || !stageForm.arName.trim()}
               onClick={() =>
                 void run(
                   () =>
@@ -1011,7 +1091,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               label={t('المهندس المسؤول', 'Responsible engineer')}
               value={stageForm.responsibleUserId}
               onChange={(value) => setStageForm({ ...stageForm, responsibleUserId: value })}
-              assignees={assignees}
+              assignees={teamAssignees}
               lang={lang}
             />
           </div>
@@ -1023,6 +1103,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={memberOpen}
         onClose={() => setMemberOpen(false)}
+        compact
         title={t('تعيين عضو', 'Assign member')}
         footer={
           <>
@@ -1030,7 +1111,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button
-              disabled={busy}
+              disabled={busy || !memberForm.userId}
               onClick={() =>
                 void run(
                   () => addProjectMember(key, { userId: memberForm.userId, roleCode: memberForm.roleCode }),
@@ -1065,20 +1146,22 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={taskOpen}
         onClose={() => setTaskOpen(false)}
+        compact
         title={t('إسناد مهمة', 'Assign task')}
+        description={t('المهام تُسند فقط لأعضاء فريق المشروع.', 'Tasks can be assigned only to project team members.')}
         footer={
           <>
             <Button variant="outline" onClick={() => setTaskOpen(false)}>
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button
-              disabled={busy}
+              disabled={busy || !taskForm.title.trim() || !taskForm.assigneeUserId || !taskForm.deadline}
               onClick={() =>
                 void run(
                   () =>
                     createProjectTask(key, {
                       title: taskForm.title,
-                      assigneeUserId: taskForm.assigneeUserId || undefined,
+                      assigneeUserId: taskForm.assigneeUserId,
                       deadline: taskForm.deadline,
                     }),
                   t('أُسندت المهمة', 'Task assigned')
@@ -1099,7 +1182,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             label={t('المسؤول', 'Assignee')}
             value={taskForm.assigneeUserId}
             onChange={(value) => setTaskForm({ ...taskForm, assigneeUserId: value })}
-            assignees={assignees}
+            assignees={teamAssignees}
             lang={lang}
           />
           <TextField type="date" label={t('الموعد', 'Deadline')} value={taskForm.deadline} onChange={(event) => setTaskForm({ ...taskForm, deadline: event.target.value })} />
@@ -1109,6 +1192,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={blockerOpen}
         onClose={() => setBlockerOpen(false)}
+        compact
         title={t('تسجيل معوق', 'Record blocker')}
         footer={
           <>
@@ -1116,7 +1200,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button
-              disabled={busy}
+              disabled={busy || !blockerForm.stageId || !blockerForm.note.trim()}
               onClick={() =>
                 void run(
                   () =>
@@ -1135,19 +1219,6 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       >
         <div className="pm-form-grid">
           <div className="pm-span-2">
-            <SelectField
-              label={t('المرحلة', 'Stage')}
-              value={blockerForm.stageId}
-              onChange={(event) => setBlockerForm({ ...blockerForm, stageId: event.target.value })}
-              options={stages
-                .filter((stage) => stage.status !== 'completed')
-                .map((stage) => ({
-                  value: stage.id,
-                  label: `${stageCode(stage.sequence_no)} · ${lang === 'ar' ? stage.ar_name : stage.en_name}`,
-                }))}
-            />
-          </div>
-          <div className="pm-span-2">
             <TextField
               label={t('وصف المعوق', 'Blocker note')}
               value={blockerForm.note}
@@ -1160,6 +1231,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={progressOpen}
         onClose={() => setProgressOpen(false)}
+        compact
         title={t('تحديث التقدم', 'Update progress')}
         footer={
           <>
@@ -1167,7 +1239,13 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
               {t('إلغاء', 'Cancel')}
             </Button>
             <Button
-              disabled={busy}
+              disabled={
+                busy ||
+                !progressForm.stageId ||
+                !Number.isFinite(Number(progressForm.progress)) ||
+                Number(progressForm.progress) < 0 ||
+                Number(progressForm.progress) > 100
+              }
               onClick={() =>
                 void run(
                   () =>
@@ -1185,19 +1263,6 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
         }
       >
         <div className="pm-form-grid">
-          <div className="pm-span-2">
-            <SelectField
-              label={t('المرحلة', 'Stage')}
-              value={progressForm.stageId}
-              onChange={(event) => setProgressForm({ ...progressForm, stageId: event.target.value })}
-              options={stages
-                .filter((stage) => stage.status !== 'completed')
-                .map((stage) => ({
-                  value: stage.id,
-                  label: `${stageCode(stage.sequence_no)} · ${lang === 'ar' ? stage.ar_name : stage.en_name}`,
-                }))}
-            />
-          </div>
           <TextField
             type="number"
             label={t('نسبة الإنجاز', 'Progress %')}
@@ -1210,6 +1275,7 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
       <Drawer
         open={editOpen}
         onClose={() => setEditOpen(false)}
+        compact
         title={t('تعديل بيانات المشروع', 'Edit project details')}
         footer={
           <>
@@ -1223,8 +1289,8 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
                 if (editForm.managerUserId) body.managerUserId = editForm.managerUserId;
                 if (editForm.status) body.status = editForm.status;
                 if (editForm.deadline) body.deadline = editForm.deadline;
-                if (editForm.plannedStart) body.plannedStart = editForm.plannedStart;
-                if (editForm.plannedEnd) body.plannedEnd = editForm.plannedEnd;
+                if (schemaReady && editForm.plannedStart) body.plannedStart = editForm.plannedStart;
+                if (schemaReady && editForm.plannedEnd) body.plannedEnd = editForm.plannedEnd;
                 void run(() => patchProject(key, body), t('تم تحديث المشروع', 'Project updated'));
               }}
             >
@@ -1260,18 +1326,22 @@ export function ProjectWorkspaceScreen({ recordId, view }: { recordId: string; v
             value={editForm.deadline}
             onChange={(event) => setEditForm({ ...editForm, deadline: event.target.value })}
           />
-          <TextField
-            type="date"
-            label={t('البدء المخطط', 'Planned start')}
-            value={editForm.plannedStart}
-            onChange={(event) => setEditForm({ ...editForm, plannedStart: event.target.value })}
-          />
-          <TextField
-            type="date"
-            label={t('الانتهاء المخطط', 'Planned end')}
-            value={editForm.plannedEnd}
-            onChange={(event) => setEditForm({ ...editForm, plannedEnd: event.target.value })}
-          />
+          {schemaReady ? (
+            <>
+              <TextField
+                type="date"
+                label={t('البدء المخطط', 'Planned start')}
+                value={editForm.plannedStart}
+                onChange={(event) => setEditForm({ ...editForm, plannedStart: event.target.value })}
+              />
+              <TextField
+                type="date"
+                label={t('الانتهاء المخطط', 'Planned end')}
+                value={editForm.plannedEnd}
+                onChange={(event) => setEditForm({ ...editForm, plannedEnd: event.target.value })}
+              />
+            </>
+          ) : null}
         </div>
       </Drawer>
     </div>
