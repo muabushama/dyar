@@ -1,5 +1,17 @@
 import type {NextConfig} from 'next';
 
+const pdfRuntimeIncludes = [
+  './node_modules/pdfkit/**/*',
+  './node_modules/fontkit/**/*',
+  './node_modules/linebreak/**/*',
+  './node_modules/png-js/**/*',
+  './node_modules/@noble/ciphers/**/*',
+  './node_modules/@noble/hashes/**/*',
+  './node_modules/fflate/**/*',
+  './server/assets/fonts/**/*',
+  './server/assets/branding/dyar-logo.png',
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   eslint: {
@@ -26,15 +38,15 @@ const nextConfig: NextConfig = {
     ],
   },
   transpilePackages: ['motion'],
+  // Hostinger injects standalone for Framework=Next.js. Set it here so local
+  // production builds match the runtime Hostinger actually starts.
+  output: 'standalone',
   serverExternalPackages: ['pg', 'pdfkit', 'fontkit', 'arabic-reshaper', 'bidi-js'],
   outputFileTracingIncludes: {
-    '/api/[...path]': [
-      './node_modules/pdfkit/**/*',
-      './node_modules/fontkit/**/*',
-      './node_modules/linebreak/**/*',
-      './node_modules/png-js/**/*',
-      './server/assets/fonts/**/*',
-    ],
+    // Hostinger standalone traces by route. webpackIgnore + dynamic import
+    // hide pdfkit from NFT, so include the runtime files on every route.
+    '/*': pdfRuntimeIncludes,
+    '/api/[...path]': pdfRuntimeIncludes,
   },
   async headers() {
     return [

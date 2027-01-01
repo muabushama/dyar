@@ -273,14 +273,17 @@ function registerArabicFonts(doc: PdfDoc): void {
 }
 
 function resolveLogoFile(): string {
-  const cwd = process.cwd();
-  const found = firstExisting([
-    path.resolve(HERE, '../../assets/branding/dyar-logo.png'),
-    path.resolve(HERE, '../../../server/assets/branding/dyar-logo.png'),
-    path.join(cwd, 'server/assets/branding/dyar-logo.png'),
-    path.join(cwd, 'assets/branding/dyar-logo.png'),
-    path.join(cwd, 'public/dyar-logo.png'),
-  ]);
+  const found = firstExisting(
+    appRoots().flatMap((root) => [
+      path.join(root, 'vendor', 'branding', 'dyar-logo.png'),
+      path.join(root, 'server', 'assets', 'branding', 'dyar-logo.png'),
+      path.join(root, 'assets', 'branding', 'dyar-logo.png'),
+      path.join(root, 'public', 'dyar-logo.png'),
+    ]).concat([
+      path.resolve(HERE, '../../assets/branding/dyar-logo.png'),
+      path.resolve(HERE, '../../../server/assets/branding/dyar-logo.png'),
+    ])
+  );
   if (!found) {
     throw new Error('Official DYAR logo is required: server/assets/branding/dyar-logo.png');
   }

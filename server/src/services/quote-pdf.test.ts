@@ -91,6 +91,29 @@ if (existsSync(path.join(process.cwd(), '.next/server/vendor'))) {
     true,
     'pdfkit must be staged under .next/server/vendor for Hostinger'
   );
+  assert.equal(
+    existsSync(path.join(process.cwd(), '.next/server/vendor/branding/dyar-logo.png')),
+    true,
+    'DYAR logo must be staged under .next/server/vendor for Hostinger'
+  );
+}
+const standaloneRoot = path.join(process.cwd(), '.next/standalone');
+if (existsSync(standaloneRoot)) {
+  assert.equal(
+    existsSync(path.join(standaloneRoot, 'node_modules/pdfkit/js/pdfkit.node.mjs')),
+    true,
+    'pdfkit must ship inside Hostinger standalone node_modules'
+  );
+  assert.equal(
+    existsSync(path.join(standaloneRoot, '.next/server/vendor/fonts/Cairo-Regular.ttf')),
+    true,
+    'Cairo must ship inside Hostinger standalone vendor'
+  );
+  assert.equal(
+    existsSync(path.join(standaloneRoot, 'server/assets/branding/dyar-logo.png')),
+    true,
+    'DYAR logo must ship inside Hostinger standalone assets'
+  );
 }
 
 const buffer = await renderFixture();
