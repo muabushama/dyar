@@ -43,6 +43,7 @@ class ProjectMetrics:
     arithmetic_ok: bool = True
     layout_knowledge_leak: bool = True
     comparable_cost_wape: float | None = None
+    quantity_coverage: float | None = None
 
 
 def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: str | None):
@@ -148,6 +149,7 @@ def score_run(
         wape_by_unit={k: round(v, 4) for k, v in wape_by_unit.items()},
         unresolved=sum(1 for line in lines if line.review_status == "unresolved"),
         comparable_cost_wape=cost_wape,
+        quantity_coverage=round(n_cmp / len(actual_qty), 4) if actual_qty else None,
         arithmetic_ok=all(
             line.line_total is None
             or (
@@ -165,6 +167,21 @@ def actual_rows(artifact_root: Path, anon_id: str) -> list[dict[str, object]]:
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]
     return frame.to_dict("records")
+
+
+def load_price_map(artifact_root: Path) -> dict[tuple[str, str], Decimal]:
+    price_path = artifact_root / "etl" / "v2" / "price_history.parquet"
+    price_map: dict[tuple[str, str], Decimal] = {}
+    if price_path.is_file():
+        prices = pd.read_parquet(price_path)
+        for row in prices.to_dict("records"):
+            if str(row.get("amount.presence")) != "present":
+                continue
+            if row.get("amount.value") in (None, ""):
+                continue
+            key = (str(row["anon_id"]), str(row["catalog_key"]))
+            price_map[key] = Decimal(str(row["amount.value"]))
+    return price_map
 
 
 def _inputs(target):
@@ -186,17 +203,7 @@ def run_lopo(
     candidates = development_candidates(data_root, drive_folder_id, holdout_id)
     if not candidates:
         raise RuntimeError("no development project available")
-    price_path = artifact_root / "etl" / "v2" / "price_history.parquet"
-    price_map: dict[tuple[str, str], Decimal] = {}
-    if price_path.is_file():
-        prices = pd.read_parquet(price_path)
-        for row in prices.to_dict("records"):
-            if str(row.get("amount.presence")) != "present":
-                continue
-            if row.get("amount.value") in (None, ""):
-                continue
-            key = (str(row["anon_id"]), str(row["catalog_key"]))
-            price_map[key] = Decimal(str(row["amount.value"]))
+    price_map = load_price_map(artifact_root)
     rows: list[dict[str, object]] = []
     micro = {name: Counter() for name in strategies}
     fn_families: Counter[str] = Counter()

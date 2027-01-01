@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.retrieve import HistoricalIndex, HistoricalItem, select_items
 from dyar_ai_engine.mvp.types import InclusionStatus
+from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
 
 AREA_FAMILIES = {
     "paint",
@@ -92,6 +93,44 @@ def select_items_v1(index: HistoricalIndex) -> list[SelectedItem]:
         )
         for item in items
     ]
+
+
+def select_items_visual(
+    index: HistoricalIndex, ctx: InferenceContext, evidence: VisionEvidence
+) -> list[SelectedItem]:
+    """V1 items adjusted by render evidence. Vision alone never makes an item required."""
+    text = ctx.family_set()
+    nearest = nearest_projects(index, text | evidence.families(), k=3)
+    nearest_keys = {key for anon in nearest for key in index.project_keys.get(anon, set())}
+    chosen: list[SelectedItem] = []
+    taken: set[str] = set()
+    for row in select_items_v1(index):
+        family = row.item.family
+        taken.add(row.item.catalog_key)
+        if family in evidence.not_seen and family not in text:
+            row = SelectedItem(item=row.item, inclusion="confirm", reason="not-seen-in-renders")
+        elif family in evidence.present:
+            row.reason += f" {_pages(evidence, family)}"
+        chosen.append(row)
+    for item in index.items:
+        if item.catalog_key in taken or item.catalog_key not in nearest_keys:
+            continue
+        if item.family in evidence.present:
+            chosen.append(
+                SelectedItem(
+                    item=item,
+                    inclusion="optional",
+                    reason=f"visual-candidate-comparable-project {_pages(evidence, item.family)}",
+                )
+            )
+    return chosen
+
+
+def _pages(evidence: VisionEvidence, family: str) -> str:
+    pages = evidence.present[family]
+    shown = ",".join(str(page) for page in pages[:5])
+    more = f"+{len(pages) - 5}" if len(pages) > 5 else ""
+    return f"render_pages={shown}{more}"
 
 
 def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[SelectedItem]:

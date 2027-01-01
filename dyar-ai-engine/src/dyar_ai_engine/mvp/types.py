@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
+
 QtyMethod = Literal[
     "verified_measurement",
     "engineering_calculation",
@@ -66,4 +68,5 @@ class PredictionResult(BaseModel):
     sources_checked: list[str] = Field(default_factory=list)
     training: bool = False
     pipeline: str = "v2"
+    visual_evidence: VisionEvidence | None = None
     banner: str = "مستخلص متوقع — غير معتمد للصرف"

@@ -57,6 +57,10 @@ def _new(artifact: Path) -> None:
     drawing = st.file_uploader("مخطط هندسي ثنائي الأبعاد (PDF)", type=["pdf"])
     design = st.file_uploader("ملف التصميم الداخلي الحالي (PDF)", type=["pdf"])
     price_book = st.file_uploader("دفتر أسعار معتمد (اختياري)", type=["xlsx", "sqlite"])
+    semantic = st.checkbox(
+        "إضافة مرشحات بصرية من التصميم (تجريبي)",
+        help="يتطلب تحليل ملف التصميم مسبقاً على هذا الجهاز. المرشحات للمراجعة وليست نطاقاً مؤكداً.",
+    )
     if st.button("توليد التقدير"):
         if drawing is None and design is None and info is None:
             st.error("يلزم ملف مخطط أو تصميم أو بيانات مشروع.")
@@ -78,13 +82,22 @@ def _new(artifact: Path) -> None:
             path.write_bytes(upload.getvalue())
             return path
 
+        design_path = _save(design, "design.pdf")
+        vision = None
+        if semantic:
+            vision = _cached_evidence(artifact, design_path)
+            if vision is None:
+                st.error("لا توجد أدلة بصرية محفوظة لهذا الملف. شغّل predict من سطر الأوامر أولاً.")
+                return
         try:
             run = run_predict(
                 artifact_root=artifact,
                 drawing=_save(drawing, "drawing.pdf"),
-                design=_save(design, "design.pdf"),
+                design=design_path,
                 info=_save(info, "info.txt"),
                 price_book=_save(price_book, "price-book.xlsx") if price_book else None,
+                pipeline="v1sel_v2qty_semantic" if vision else "v1sel_v2qty",
+                vision=vision,
             )
         except FileNotFoundError as exc:
             st.error(f"تعذر القراءة: {exc}")
@@ -94,6 +107,19 @@ def _new(artifact: Path) -> None:
             return
         st.session_state["mvp_run"] = run
         st.success(f"تم حفظ التقدير: {run.result.run_id}. افتح قائمة النتائج.")
+
+
+def _cached_evidence(artifact: Path, design: Path | None):
+    """Interactive runs never start an hour of CPU inference; they reuse saved evidence."""
+    from dyar_ai_engine.mvp.render_pages import load_render_deck
+    from dyar_ai_engine.mvp.vision_compare import semantic_evidence
+
+    if design is None:
+        return None
+    try:
+        return semantic_evidence(load_render_deck(design), artifact, run_missing=False)
+    except RuntimeError:
+        return None
 
 
 def _results() -> None:
@@ -129,6 +155,24 @@ def _results() -> None:
     else:
         st.warning(f"إجمالي جزئي: {result.project_total}")
     st.write("نواقص", result.missing_information)
+    if result.visual_evidence is not None:
+        st.subheader("أدلة بصرية — مرشحات للمراجعة")
+        st.dataframe(
+            [
+                {
+                    "المكان": room.label,
+                    "الصفحات": ", ".join(str(page) for page in room.pages),
+                    "ظاهر": ", ".join(
+                        name for name, level in room.features.items() if level == "present"
+                    ),
+                    "غير مؤكد": ", ".join(
+                        name for name, level in room.features.items() if level == "uncertain"
+                    ),
+                }
+                for room in result.visual_evidence.rooms
+            ],
+            use_container_width=True,
+        )
     st.caption(result.banner)
 
 
@@ -139,6 +183,16 @@ def _download(artifact: Path) -> None:
     if run is not None:
         st.subheader("تشغيل الجلسة الحالية")
         _download_run(run.files, run.directory)
+    phase7d = artifact / "mvp" / "phase7d"
+    for title, suffix in (("الافتراضي", "V1selV2qty"), ("مع المرشحات البصرية", "SEMANTIC")):
+        files = {
+            "boq": str(phase7d / f"DYAR_Predicted_BOQ_{suffix}.xlsx"),
+            "certificate": str(phase7d / f"DYAR_Forecast_Final_Certificate_{suffix}.xlsx"),
+            "audit": str(phase7d / f"DYAR_Calculation_Audit_{suffix}.xlsx"),
+        }
+        if Path(files["boq"]).is_file():
+            st.subheader(f"المرحلة 7D — {title}")
+            _download_run(files, phase7d, key=suffix)
     v3 = artifact / "mvp" / "phase7c"
     if not v3.is_dir():
         v3 = artifact / "mvp" / "phase7a1"
@@ -168,25 +222,25 @@ def _download(artifact: Path) -> None:
             "audit": str(experiment / "DYAR_Calculation_Audit.xlsx"),
         }
         _download_run(files, experiment)
-    if run is None and not experiment.is_dir() and not v3.is_dir():
+    if run is None and not any(path.is_dir() for path in (experiment, v3, phase7d)):
         st.info("لا توجد ملفات للتنزيل.")
 
 
-def _download_run(files: dict[str, str], directory: Path) -> None:
+def _download_run(files: dict[str, str], directory: Path, *, key: str = "") -> None:
     import streamlit as st
 
-    for label, key in (
+    for label, kind in (
         ("بنود الكميات المتوقعة", "boq"),
         ("المستخلص المتوقع", "certificate"),
         ("تدقيق الحسابات", "audit"),
     ):
-        path = Path(files.get(key, ""))
+        path = Path(files.get(kind, ""))
         if path.is_file():
             st.download_button(
                 label,
                 data=path.read_bytes(),
                 file_name=path.name,
-                key=f"dl-{directory.name}-{key}",
+                key=f"dl-{directory.name}-{key}-{kind}",
             )
     for label, name in (
         ("تقرير المقارنة", "DYAR_Prediction_Comparison.xlsx"),
@@ -199,7 +253,7 @@ def _download_run(files: dict[str, str], directory: Path) -> None:
                 label,
                 data=comparison.read_bytes(),
                 file_name=comparison.name,
-                key=f"dl-{directory.name}-{name}",
+                key=f"dl-{directory.name}-{key}-{name}",
             )
 
 

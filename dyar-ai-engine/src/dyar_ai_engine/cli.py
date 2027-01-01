@@ -186,7 +186,15 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument(
         "--pipeline",
         default="v1sel_v2qty",
-        choices=("v1", "v1sel_v2qty", "v2", "v3", "baseline"),
+        choices=(
+            "v1",
+            "v1sel_v2qty",
+            "v1sel_v2qty_opencv",
+            "v1sel_v2qty_semantic",
+            "v2",
+            "v3",
+            "baseline",
+        ),
         help="Item/quantity strategy (default v1sel_v2qty: V1 items + V2 quantities)",
     )
 
@@ -197,6 +205,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "mvp-evaluate",
         help="Phase 7A.1 LOPO strategies A–D; holdout stays sealed",
+    )
+    semantic = sub.add_parser(
+        "vision-semantic",
+        help="Local open-weight vision on development renders (no remote API)",
+    )
+    semantic.add_argument("--pilot", action="store_true", help="Five renders only")
+    sub.add_parser(
+        "vision-compare",
+        help="LOPO: default vs OpenCV vs semantic vision; holdout stays sealed",
     )
     ext = sub.add_parser(
         "external-ingest",
@@ -591,6 +608,21 @@ def cmd_predict(
         artifact_root = out
     lock = load_holdout_lock(artifact_root)
     holdout_id = str(lock["anon_id"]) if lock else None
+    vision = None
+    if pipeline.endswith(("_opencv", "_semantic")):
+        from dyar_ai_engine.mvp.render_pages import load_render_deck
+        from dyar_ai_engine.mvp.vision_compare import semantic_evidence
+        from dyar_ai_engine.mvp.vision_semantic import summarize_opencv
+
+        deck = load_render_deck(design) if design is not None else None
+        if deck is None or not deck.renders:
+            print(f"{pipeline} needs --design with interior renders", file=sys.stderr)
+            return 2
+        vision = (
+            summarize_opencv(deck)
+            if pipeline.endswith("_opencv")
+            else semantic_evidence(deck, artifact_root, run_missing=True)
+        )
     run = run_predict(
         artifact_root=artifact_root,
         drawing=drawing,
@@ -599,6 +631,7 @@ def cmd_predict(
         price_book=price_book,
         holdout_anon_id=holdout_id,
         pipeline=pipeline,
+        vision=vision,
     )
     payload = {
         "run_id": run.result.run_id,
@@ -681,6 +714,40 @@ def cmd_mvp_evaluate() -> int:
         )
     except Exception as exc:
         payload["vision_pilot"] = {"error": str(exc), "remote_api_called": False}
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_vision_semantic(*, pilot: bool) -> int:
+    from dyar_ai_engine.mvp.vision_compare import run_inference
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    payload = run_inference(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+        pilot=pilot,
+    )
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if not payload["failed"] else 1
+
+
+def cmd_vision_compare() -> int:
+    from dyar_ai_engine.mvp.vision_compare import run_comparison
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    payload = run_comparison(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+    )
+    payload.pop("projects")
     print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
     return 0
 
@@ -815,6 +882,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_mvp_experiment()
     if args.command == "mvp-evaluate":
         return cmd_mvp_evaluate()
+    if args.command == "vision-semantic":
+        return cmd_vision_semantic(pilot=args.pilot)
+    if args.command == "vision-compare":
+        return cmd_vision_compare()
     if args.command == "external-ingest":
         return cmd_external_ingest(external_root=args.external_root)
     if args.command == "external-evaluate":
