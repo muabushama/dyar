@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from dyar_ai_engine.etl.headers import cell_a1, header_map, header_row
+from dyar_ai_engine.etl.headers import UNRESOLVED_PREFIX, cell_a1, header_map, header_row
 from dyar_ai_engine.etl.textnorm import normalize_header
+from dyar_ai_engine.schema.values import ObservedDecimal, Presence
 
 RowKind = Literal["item", "section", "subtotal", "grand_total", "skip"]
 
@@ -48,6 +49,7 @@ _ROLE_PATTERNS: tuple[tuple[str, tuple[str, ...], int], ...] = (
     ("total", ("الاجمالي", "اجمالي", "المجموع", "total", "amount"), 4),
 )
 
+_CONTRACT_PATTERNS = next(row[1] for row in _ROLE_PATTERNS if row[0] == "contract_qty")
 _SUBTOTAL = ("اجمالي", "الاجمالي", "مجموع", "subtotal", "total")
 _GRAND = ("الاجمالي النهائي", "الصافي", "المستحق", "grand total", "net")
 _SECTION = ("اعمال", "أعمال", "بند رقم")
@@ -58,6 +60,7 @@ class SheetLayout:
     header_idx: int
     columns: dict[str, int] = field(default_factory=dict)
     header_names: dict[int, str] = field(default_factory=dict)
+    contract_unresolved: bool = False
 
     def col(self, role: str) -> int | None:
         return self.columns.get(role)
@@ -70,6 +73,11 @@ class SheetLayout:
 
     def contracted_col(self) -> int | None:
         return self.col("contract_qty")
+
+    def contracted(self, calc: Any, column: int | None, row: int) -> ObservedDecimal:
+        if self.contract_unresolved:
+            return ObservedDecimal(presence=Presence.UNKNOWN, original="repeated-quantity-header")
+        return calc.observed(column, row)
 
     def executed_col(self) -> int | None:
         contracted = self.contracted_col()
@@ -91,6 +99,10 @@ def detect_layout(sheet: Any) -> SheetLayout:
     layout = SheetLayout(header_idx=header_row(headers))
     scored: dict[str, tuple[int, int]] = {}
     for name, column in headers.items():
+        if name.startswith(UNRESOLVED_PREFIX):
+            layout.contract_unresolved |= _header_matches(
+                name.removeprefix(UNRESOLVED_PREFIX), _CONTRACT_PATTERNS, "contract_qty"
+            )
         if name.startswith("__"):
             continue
         folded = normalize_header(name)
