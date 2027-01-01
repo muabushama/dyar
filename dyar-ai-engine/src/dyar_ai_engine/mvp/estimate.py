@@ -76,9 +76,10 @@ def _quantity(
     qty_mode: str = "v2",
 ) -> tuple[Decimal | None, QtyMethod]:
     unit = item.unit
-    if qty_mode == "v1":
+    if qty_mode in {"v1", "median"}:
         if (
-            ctx.indoor_area_m2 is not None
+            qty_mode == "v1"
+            and ctx.indoor_area_m2 is not None
             and unit == "m2"
             and item.family in AREA_FAMILIES
         ):
@@ -87,7 +88,8 @@ def _quantity(
             evidence.append("v1 qty_per_area indoor_area_m2")
             return qty, "qty_per_area"
         if item.qty_median is not None:
-            evidence.append(f"v1_historical_median projects={item.project_count}")
+            label = "historical_median" if qty_mode == "median" else "v1_historical_median"
+            evidence.append(f"{label} projects={item.project_count}")
             return item.qty_median, "historical_retrieval"
         missing.append("no_historical_qty")
         return None, "unknown"

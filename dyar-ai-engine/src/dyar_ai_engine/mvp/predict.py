@@ -190,6 +190,7 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "baseline": ("v1", "v1"),
         "v1": ("v1", "v1"),
         "v1sel_v2qty": ("v1", "v2"),
+        "v1sel_median": ("v1", "median"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),
         **{name: ("visual", "v2") for name in VISUAL_PIPELINES},
