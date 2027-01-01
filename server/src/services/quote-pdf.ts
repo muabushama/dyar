@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import bidiFactory from 'bidi-js';
@@ -24,32 +25,93 @@ const SUBTLE = '#F9FAFB';
 const SUCCESS = '#067647';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PDFKIT_ENTRIES = ['pdfkit/js/pdfkit.node.mjs', 'pdfkit/js/pdfkit.js'] as const;
+
+function walkParents(start: string, depth = 8): string[] {
+  const dirs: string[] = [];
+  let dir = path.resolve(start);
+  for (let i = 0; i < depth; i += 1) {
+    dirs.push(dir);
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return dirs;
+}
+
+function appRoots(): string[] {
+  const cwd = process.cwd();
+  return [
+    ...walkParents(HERE),
+    ...walkParents(cwd),
+    path.join(cwd, 'server'),
+    path.join(cwd, '.next', 'server'),
+  ];
+}
 
 function firstExisting(candidates: string[]): string | undefined {
-  return candidates.find((file) => existsSync(file));
+  const seen = new Set<string>();
+  for (const file of candidates) {
+    const resolved = path.resolve(file);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    if (existsSync(resolved)) return resolved;
+  }
+  return undefined;
+}
+
+function resolveInNodeModules(rel: string): string | undefined {
+  return firstExisting(
+    appRoots().flatMap((root) => [
+      path.join(root, 'node_modules', rel),
+      path.join(root, 'server', 'node_modules', rel),
+    ])
+  );
+}
+
+export function resolvePdfKitPath(): string | undefined {
+  for (const rel of PDFKIT_ENTRIES) {
+    const file = resolveInNodeModules(rel);
+    if (file) return file;
+  }
+  for (const source of [path.join(HERE, 'load-pdfkit.js'), path.join(process.cwd(), 'package.json')]) {
+    try {
+      return createRequire(source).resolve('pdfkit');
+    } catch {
+      /* Hostinger Next chunks are not next to server/node_modules; keep searching. */
+    }
+  }
+  return undefined;
+}
+
+async function importPdfKit(specifier: string): Promise<typeof import('pdfkit')> {
+  const mod = (await import(/* webpackIgnore: true */ specifier)) as {
+    default?: typeof import('pdfkit');
+  } & Partial<typeof import('pdfkit')>;
+  const loaded = (mod.default ?? mod) as typeof import('pdfkit');
+  if (typeof loaded !== 'function') {
+    throw new Error('pdfkit module missing next to the API or repository root');
+  }
+  return loaded;
 }
 
 async function loadPdfKit(): Promise<typeof import('pdfkit')> {
-  const cwd = process.cwd();
-  const file = firstExisting([
-    path.resolve(HERE, '../../node_modules/pdfkit/js/pdfkit.node.mjs'),
-    path.resolve(HERE, '../../../node_modules/pdfkit/js/pdfkit.node.mjs'),
-    path.join(cwd, 'server/node_modules/pdfkit/js/pdfkit.node.mjs'),
-    path.join(cwd, 'node_modules/pdfkit/js/pdfkit.node.mjs'),
-  ]);
-  if (!file) throw new Error('pdfkit module missing next to the API or repository root');
-  const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as { default: typeof import('pdfkit') };
-  return mod.default;
+  const file = resolvePdfKitPath();
+  if (file) return importPdfKit(pathToFileURL(file).href);
+  try {
+    return await importPdfKit('pdfkit');
+  } catch {
+    throw new Error('pdfkit module missing next to the API or repository root');
+  }
 }
 
 function resolveFontFile(name: string): string {
-  const cwd = process.cwd();
-  const found = firstExisting([
-    path.resolve(HERE, '../../assets/fonts', name),
-    path.resolve(HERE, '../../../server/assets/fonts', name),
-    path.join(cwd, 'server/assets/fonts', name),
-    path.join(cwd, 'assets/fonts', name),
-  ]);
+  const found = firstExisting(
+    appRoots().flatMap((root) => [
+      path.join(root, 'server', 'assets', 'fonts', name),
+      path.join(root, 'assets', 'fonts', name),
+    ])
+  );
   if (!found) {
     throw new Error(`Arabic font missing: ${name}. Cairo (or Tajawal) is required.`);
   }

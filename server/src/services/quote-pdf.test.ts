@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 import PDFDocument from 'pdfkit';
-import { FONT_BOLD, FONT_REG, shapeArabic, writePdfFixture, writeShapedText } from './quote-pdf.ts';
+import { FONT_BOLD, FONT_REG, resolvePdfKitPath, shapeArabic, writePdfFixture, writeShapedText } from './quote-pdf.ts';
 
 function pdfHas(buffer: Buffer, needle: string): boolean {
   return buffer.includes(Buffer.from(needle, 'utf8')) || buffer.toString('latin1').includes(needle);
@@ -65,6 +66,20 @@ assert.match(shaped, /EGP/);
 assert.match(shaped, /Kitchen/);
 assert.doesNotMatch(shaped, /05\.005,21/);
 assert.doesNotMatch(shapeArabic('المبلغ 12500.50 ج.م'), /05\.00521/);
+
+const pdfkitPath = resolvePdfKitPath();
+assert.ok(pdfkitPath, 'pdfkit module missing next to the API or repository root');
+assert.equal(existsSync(pdfkitPath), true);
+const fromNextChunk = path.resolve(
+  process.cwd(),
+  '.next/server/chunks',
+  '../../../node_modules/pdfkit/js/pdfkit.node.mjs'
+);
+assert.equal(
+  existsSync(fromNextChunk),
+  true,
+  'pdfkit must be installed at the app root so Hostinger Next chunks can load it'
+);
 
 const buffer = await renderFixture();
 assert.ok(buffer.subarray(0, 5).toString() === '%PDF-');
