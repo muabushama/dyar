@@ -10,6 +10,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from dyar_ai_engine.mvp.types import PredictionResult
+from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
 
 BANNER = "مستخلص متوقع — غير معتمد للصرف"
 HEADERS = (
@@ -33,6 +34,8 @@ HEADERS = (
 def write_prediction_workbooks(result: PredictionResult, directory: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
     suffix = {"v3": "_V3", "v2": "_V2", "v1sel_v2qty": "_V1selV2qty"}.get(result.pipeline, "")
+    if result.visual_evidence is not None:
+        suffix = "_SEMANTIC" if "semantic" in result.pipeline else "_OPENCV"
     if result.pipeline == "v1":
         suffix = "_V1"
     paths = {
@@ -200,10 +203,37 @@ def _write_boq(result: PredictionResult, path: Path, banner: str | None) -> None
     total_row = last + 2
     sheet.cell(total_row, 2, "إجمالي جزئي" if not result.project_total_complete else "الإجمالي")
     if result.lines:
-        sheet.cell(total_row, 11, f"=SUM(K{data_start}:K{last})")
+        # Optional and unconfirmed rows are listed for review but are not forecast scope.
+        sheet.cell(
+            total_row, 11, f'=SUMIF(N{data_start}:N{last},"required",K{data_start}:K{last})'
+        )
     sheet.cell(total_row + 1, 2, result.banner)
     _style(sheet, len(HEADERS))
+    if result.visual_evidence is not None:
+        _write_visual_sheet(book, result.visual_evidence)
     book.save(path)
+
+
+def _write_visual_sheet(book: Workbook, evidence: VisionEvidence) -> None:
+    sheet = book.create_sheet("أدلة بصرية")
+    sheet.sheet_view.rightToLeft = True
+    sheet.append(["أدلة مرئية من التصميم — مرشحات للمراجعة وليست نطاقاً مؤكداً", evidence.provider])
+    sheet.append(["المكان", "مصدر التسمية", "الصفحات", "ظاهر", "غير مؤكد"])
+    for room in evidence.rooms:
+        sheet.append(
+            [
+                room.label,
+                "عنوان في الملف" if room.label_source == "document_divider" else "تصنيف النموذج",
+                ", ".join(str(page) for page in room.pages),
+                ", ".join(name for name, level in room.features.items() if level == "present"),
+                ", ".join(name for name, level in room.features.items() if level == "uncertain"),
+            ]
+        )
+    sheet.append([])
+    sheet.append(["الفئة المرشحة", "", "صفحات الدليل"])
+    for family, pages in evidence.present.items():
+        sheet.append([family, "", ", ".join(str(page) for page in pages)])
+    _style(sheet, 5)
 
 
 def _write_audit(result: PredictionResult, path: Path) -> None:

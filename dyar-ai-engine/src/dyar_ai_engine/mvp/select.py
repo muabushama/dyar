@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.retrieve import HistoricalIndex, HistoricalItem, select_items
 from dyar_ai_engine.mvp.types import InclusionStatus
+from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
 
 AREA_FAMILIES = {
     "paint",
@@ -94,14 +95,53 @@ def select_items_v1(index: HistoricalIndex) -> list[SelectedItem]:
     ]
 
 
+def select_items_visual(
+    index: HistoricalIndex, ctx: InferenceContext, evidence: VisionEvidence
+) -> list[SelectedItem]:
+    """V1 items adjusted by render evidence. Vision alone never makes an item required."""
+    text = ctx.family_set()
+    nearest = nearest_projects(index, text | evidence.families(), k=3)
+    nearest_keys = {key for anon in nearest for key in index.project_keys.get(anon, set())}
+    chosen: list[SelectedItem] = []
+    taken: set[str] = set()
+    for row in select_items_v1(index):
+        family = row.item.family
+        taken.add(row.item.catalog_key)
+        if family in evidence.not_seen and family not in text:
+            row = SelectedItem(item=row.item, inclusion="confirm", reason="not-seen-in-renders")
+        elif family in evidence.present:
+            row.reason += f" {_pages(evidence, family)}"
+        chosen.append(row)
+    for item in index.items:
+        if item.catalog_key in taken or item.catalog_key not in nearest_keys:
+            continue
+        if item.family in evidence.present:
+            chosen.append(
+                SelectedItem(
+                    item=item,
+                    inclusion="optional",
+                    reason=f"visual-candidate-comparable-project {_pages(evidence, item.family)}",
+                )
+            )
+    return chosen
+
+
+def _pages(evidence: VisionEvidence, family: str) -> str:
+    pages = evidence.present[family]
+    shown = ",".join(str(page) for page in pages[:5])
+    more = f"+{len(pages) - 5}" if len(pages) > 5 else ""
+    return f"render_pages={shown}{more}"
+
+
 def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[SelectedItem]:
     """V1 required set plus scoped rare candidates. Does not drop design-service BOQ lines."""
     inferred = ctx.family_set()
+    vision = ctx.vision_families()
     for room in ctx.room_types:
         inferred |= ROOM_FAMILY.get(room, set())
     if ctx.property_type == "villa":
         inferred |= {"waterproofing", "plaster", "paint"}
-    nearest = nearest_projects(index, inferred, k=3) if inferred else []
+    nearest = nearest_projects(index, inferred | vision, k=3) if (inferred or vision) else []
     nearest_keys: set[str] = set()
     for anon in nearest:
         nearest_keys |= index.project_keys.get(anon, set())
@@ -114,12 +154,21 @@ def select_items_v3(index: HistoricalIndex, ctx: InferenceContext) -> list[Selec
         if item.project_count != 1:
             continue
         matches = family_compatible(item.family, inferred) if inferred else False
+        vision_hit = family_compatible(item.family, vision) if vision else False
         in_nearest = item.catalog_key in nearest_keys
         if matches and in_nearest:
             chosen[item.catalog_key] = SelectedItem(
                 item=item, inclusion="required", reason="v3-rare-scope-nearest"
             )
-        elif matches or in_nearest:
+        elif vision_hit and matches:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="required", reason="v3-rare-text-and-vision"
+            )
+        elif vision_hit:
+            chosen[item.catalog_key] = SelectedItem(
+                item=item, inclusion="optional", reason="v3-vision-candidate"
+            )
+        elif matches:
             chosen[item.catalog_key] = SelectedItem(
                 item=item, inclusion="optional", reason="v3-rare-candidate"
             )

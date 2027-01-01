@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
 from dyar_ai_engine.schema.values import ObservedDecimal, Presence, parse_observed
@@ -43,6 +43,10 @@ _FUNCS = frozenset(
         "N",
         "VALUE",
         "IFERROR",
+        "IFNA",
+        "ROUNDUP",
+        "ROUNDDOWN",
+        "ISERROR",
     }
 )
 
@@ -311,7 +315,7 @@ class Parser:
         name = self.text[start : self.pos]
         if self._peek() == "(":
             self._get()
-            if name.upper() == "IFERROR":
+            if name.upper() in {"IFERROR", "IFNA"}:
                 return self._iferror()
             args = self._args()
             if self._get() != ")":
@@ -437,6 +441,20 @@ def _call(name: str, args: list[Decimal | list[Decimal]]) -> Decimal:
         return min(flat) if flat else Decimal("0")
     if name == "MAX":
         return max(flat) if flat else Decimal("0")
+    if name in {"ROUNDUP", "ROUNDDOWN"}:
+        if len(flat) == 1:
+            value, digits = flat[0], 0
+        elif len(flat) == 2:
+            value, digits = flat[0], int(flat[1])
+        else:
+            raise FormulaError("round-args")
+        quant = Decimal("1").scaleb(-digits)
+        mode = ROUND_CEILING if name == "ROUNDUP" else ROUND_FLOOR
+        if value < 0:
+            mode = ROUND_FLOOR if name == "ROUNDUP" else ROUND_CEILING
+        return value.quantize(quant, rounding=mode)
+    if name == "ISERROR":
+        return Decimal("0")
     if name == "ROUND":
         if len(flat) == 1:
             digits = 0

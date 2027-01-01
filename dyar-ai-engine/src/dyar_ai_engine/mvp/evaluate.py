@@ -42,6 +42,8 @@ class ProjectMetrics:
     unresolved: int = 0
     arithmetic_ok: bool = True
     layout_knowledge_leak: bool = True
+    comparable_cost_wape: float | None = None
+    quantity_coverage: float | None = None
 
 
 def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: str | None):
@@ -60,7 +62,12 @@ def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: st
 
 
 def score_run(
-    run: PredictRun, actual: list[dict[str, object]], *, required_only: bool
+    run: PredictRun,
+    actual: list[dict[str, object]],
+    *,
+    required_only: bool,
+    price_map: dict[tuple[str, str], Decimal] | None = None,
+    anon_id: str = "",
 ) -> ProjectMetrics:
     required = [
         line
@@ -111,6 +118,17 @@ def score_run(
         for unit in unit_act
         if unit_act[unit]
     }
+    cost_abs = Decimal("0")
+    cost_act = Decimal("0")
+    if price_map and anon_id:
+        for line in lines:
+            rate = price_map.get((anon_id, line.item_code))
+            if line.item_code not in actual_qty or line.quantity is None or rate is None:
+                continue
+            other, _unit = actual_qty[line.item_code]
+            cost_abs += abs((line.quantity * (line.unit_rate or rate)) - (other * rate))
+            cost_act += abs(other * rate)
+    cost_wape = float(cost_abs / cost_act) if cost_act else None
     return ProjectMetrics(
         anon_id=run.result.target_anon_id or "",
         pipeline=run.result.pipeline,
@@ -130,6 +148,8 @@ def score_run(
         quantity_wape=wape,
         wape_by_unit={k: round(v, 4) for k, v in wape_by_unit.items()},
         unresolved=sum(1 for line in lines if line.review_status == "unresolved"),
+        comparable_cost_wape=cost_wape,
+        quantity_coverage=round(n_cmp / len(actual_qty), 4) if actual_qty else None,
         arithmetic_ok=all(
             line.line_total is None
             or (
@@ -147,6 +167,21 @@ def actual_rows(artifact_root: Path, anon_id: str) -> list[dict[str, object]]:
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]
     return frame.to_dict("records")
+
+
+def load_price_map(artifact_root: Path) -> dict[tuple[str, str], Decimal]:
+    price_path = artifact_root / "etl" / "v2" / "price_history.parquet"
+    price_map: dict[tuple[str, str], Decimal] = {}
+    if price_path.is_file():
+        prices = pd.read_parquet(price_path)
+        for row in prices.to_dict("records"):
+            if str(row.get("amount.presence")) != "present":
+                continue
+            if row.get("amount.value") in (None, ""):
+                continue
+            key = (str(row["anon_id"]), str(row["catalog_key"]))
+            price_map[key] = Decimal(str(row["amount.value"]))
+    return price_map
 
 
 def _inputs(target):
@@ -168,17 +203,7 @@ def run_lopo(
     candidates = development_candidates(data_root, drive_folder_id, holdout_id)
     if not candidates:
         raise RuntimeError("no development project available")
-    price_path = artifact_root / "etl" / "v2" / "price_history.parquet"
-    price_map: dict[tuple[str, str], Decimal] = {}
-    if price_path.is_file():
-        prices = pd.read_parquet(price_path)
-        for row in prices.to_dict("records"):
-            if str(row.get("amount.presence")) != "present":
-                continue
-            if row.get("amount.value") in (None, ""):
-                continue
-            key = (str(row["anon_id"]), str(row["catalog_key"]))
-            price_map[key] = Decimal(str(row["amount.value"]))
+    price_map = load_price_map(artifact_root)
     rows: list[dict[str, object]] = []
     micro = {name: Counter() for name in strategies}
     fn_families: Counter[str] = Counter()
@@ -211,7 +236,13 @@ def run_lopo(
                 run_id=f"lopo-{name}-{target.anon_id[:8]}",
                 emit_excel=name == "v3" and first_v3 is None,
             )
-            metrics = score_run(run, actual, required_only=True)
+            metrics = score_run(
+                run,
+                actual,
+                required_only=True,
+                price_map=price_map,
+                anon_id=target.anon_id,
+            )
             fold[name] = asdict(metrics)
             pred = {
                 line.item_code
@@ -254,7 +285,7 @@ def run_lopo(
         rows.append(fold)
     if first_v3 is None or first_v1 is None or first_actual is None:
         raise RuntimeError("no evaluable development project")
-    comparison_dir = artifact_root / "mvp" / "phase7a1"
+    comparison_dir = artifact_root / "mvp" / "phase7c"
     comparison_dir.mkdir(parents=True, exist_ok=True)
     write_baseline_vs_v2(first_v1.result, first_v3.result, first_actual, comparison_dir)
     write_comparison(first_v3.result, first_actual, comparison_dir)
@@ -325,7 +356,14 @@ def _micro(counts: Counter) -> dict[str, float]:
 
 
 def _macro(rows: list[dict[str, object]], strategies: tuple[str, ...]) -> dict[str, object]:
-    fields = ("precision", "recall", "f1", "predicted_only", "actual_only", "optional_coverage")
+    fields = (
+        "precision",
+        "recall",
+        "f1",
+        "predicted_only",
+        "actual_only",
+        "optional_coverage",
+    )
     out: dict[str, object] = {}
     for name in strategies:
         bucket = {}
@@ -341,5 +379,14 @@ def _macro(rows: list[dict[str, object]], strategies: tuple[str, ...]) -> dict[s
             bucket["quantity_wape"] = round(sum(float(v) for v in wapes) / len(wapes), 4)
         else:
             bucket["quantity_wape"] = None
+        costs = [
+            row[name].get("comparable_cost_wape")
+            for row in rows
+            if row[name].get("comparable_cost_wape") is not None
+        ]
+        if costs:
+            bucket["comparable_cost_wape"] = round(sum(float(v) for v in costs) / len(costs), 4)
+        else:
+            bucket["comparable_cost_wape"] = None
         out[name] = bucket
     return out

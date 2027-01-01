@@ -68,6 +68,14 @@ def _etl(root: Path) -> None:
                 "match_status": "unmatched",
             },
             {
+                "catalog_key": "marble|nospec|m2|d:mrb",
+                "family": "marble",
+                "spec": "",
+                "description_normalized": "رخام",
+                "unit": "m2",
+                "match_status": "unmatched",
+            },
+            {
                 "catalog_key": "design|nospec|ls|d:3d",
                 "family": "other",
                 "spec": "",
@@ -126,6 +134,12 @@ def _etl(root: Path) -> None:
                 "catalog_key": "ceramic_tile|60x60|m2|d:c60",
                 "quantity.presence": "present",
                 "quantity.value": "35",
+            },
+            {
+                "anon_id": "anon-c",
+                "catalog_key": "marble|nospec|m2|d:mrb",
+                "quantity.presence": "present",
+                "quantity.value": "8",
             },
             {
                 "anon_id": "anon-c",
@@ -270,6 +284,7 @@ def test_sensitivity_changes_predictions(tmp_path: Path) -> None:
     result = run_sensitivity(tmp_path, holdout_anon_id="anon-hold")
     assert result["passed"] is True
     assert result["quantities_changed"] is True
+    assert result["vision_changes_optional_candidates"] is True
 
 
 def test_v3_keeps_design_service_and_does_not_require_all_rare(tmp_path: Path) -> None:
@@ -346,6 +361,37 @@ def test_v1_quantity_mode_uses_median_not_knn(tmp_path: Path) -> None:
     assert "historical_retrieval" in methods or "qty_per_area" in methods
 
 
+def test_vision_families_are_optional_not_required_dump(tmp_path: Path) -> None:
+    _etl(tmp_path)
+    index = load_index(tmp_path, exclude_anon_id="anon-target", holdout_anon_id="anon-hold")
+    from dyar_ai_engine.mvp.infer import InferenceContext
+
+    kitchen = InferenceContext(scope_families=["kitchen"], room_types=["kitchen"])
+    vision = InferenceContext(
+        scope_families=["kitchen"],
+        room_types=["kitchen"],
+        design_families=["marble"],
+    )
+    kit = select_items_v3(index, kitchen)
+    vis = select_items_v3(index, vision)
+    kit_opt = {row.item.catalog_key for row in kit if row.inclusion == "optional"}
+    vis_opt = {row.item.catalog_key for row in vis if row.inclusion == "optional"}
+    vis_req = {row.item.catalog_key for row in vis if row.inclusion == "required"}
+    assert "marble|nospec|m2|d:mrb" not in vis_req
+    assert "marble|nospec|m2|d:mrb" in vis_opt
+    assert vis_opt != kit_opt
+
+
+def test_gemini_pilot_stays_disabled_and_has_budget() -> None:
+    from dyar_ai_engine.mvp.vision_gemini import prepare_pilot, remote_authorized
+
+    assert remote_authorized() is False
+    plan = prepare_pilot(image_count=18, artifact_root=Path("."))
+    assert plan["remote_api_called"] is False
+    assert plan["proposed_model"] == "gemini-3.5-flash-lite"
+    assert plan["cost"]["within_cap"] is True
+
+
 def test_iferror_and_average() -> None:
     book = Workbook()
     sheet = book.active
@@ -353,7 +399,11 @@ def test_iferror_and_average() -> None:
     sheet["B1"] = 0
     sheet["C1"] = "=IFERROR(A1/B1,3)"
     sheet["D1"] = "=AVERAGE(A1,6)"
+    sheet["E1"] = "=ROUNDUP(1.1,0)"
+    sheet["F1"] = "=IFNA(A1/B1,4)"
     calc = SheetCalc(sheet)
     assert calc.observed(3, 1).presence is Presence.PRESENT
     assert calc.observed(3, 1).value == Decimal("3")
     assert calc.observed(4, 1).value == Decimal("8")
+    assert calc.observed(5, 1).value == Decimal("2")
+    assert calc.observed(6, 1).value == Decimal("4")

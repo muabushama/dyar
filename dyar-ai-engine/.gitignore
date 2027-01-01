@@ -71,6 +71,8 @@ runs/
 *.pt
 *.pth
 *.onnx
+*.gguf
+*.safetensors
 *.h5
 *.sqlite
 *.db

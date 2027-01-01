@@ -8,7 +8,7 @@ from pathlib import Path
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.retrieve import load_index
-from dyar_ai_engine.mvp.select import nearest_projects, select_items_v2
+from dyar_ai_engine.mvp.select import nearest_projects, select_items_v3
 
 
 def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict[str, object]:
@@ -36,11 +36,23 @@ def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict
             room_count=1,
             scope_families=["kitchen"],
         ),
+        "kitchen_plus_vision_marble": InferenceContext(
+            indoor_area_m2=Decimal("40"),
+            property_type="apartment",
+            room_types=["kitchen"],
+            room_count=1,
+            scope_families=["kitchen"],
+            design_families=["marble"],
+        ),
     }
     snapshots: dict[str, dict[str, object]] = {}
+    full_required: dict[str, set[str]] = {}
+    full_optional: dict[str, set[str]] = {}
     for name, ctx in variants.items():
-        selected = select_items_v2(index, ctx)
-        neighbors = nearest_projects(index, ctx.family_set(), k=3)
+        selected = select_items_v3(index, ctx)
+        neighbors = nearest_projects(index, ctx.family_set() | ctx.vision_families(), k=3)
+        required = [row for row in selected if row.inclusion == "required"]
+        optional = [row for row in selected if row.inclusion in {"optional", "confirm"}]
         lines = [
             estimate_line(
                 row.item,
@@ -49,11 +61,13 @@ def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict
                 inclusion=row.inclusion,
                 reason=row.reason,
             )
-            for row in selected
-            if row.inclusion == "required"
+            for row in required
         ]
+        full_required[name] = {row.item.catalog_key for row in required}
+        full_optional[name] = {row.item.catalog_key for row in optional}
         snapshots[name] = {
-            "n_required": len(lines),
+            "n_required": len(required),
+            "n_optional": len(optional),
             "families": sorted({line.category for line in lines}),
             "qty_sum": str(
                 sum((line.quantity or Decimal("0") for line in lines), Decimal("0"))
@@ -66,15 +80,15 @@ def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict
             ),
             "keys_sample": sorted(line.item_code for line in lines)[:12],
         }
-    keys = {
-        name: set(str(item) for item in snap["keys_sample"])  # type: ignore[index]
-        for name, snap in snapshots.items()
-    }
-    names = list(keys)
+    names = list(variants)
     pairwise_item_change = any(
-        keys[names[i]] != keys[names[j]]
+        full_required[names[i]] != full_required[names[j]]
+        or full_optional[names[i]] != full_optional[names[j]]
         for i in range(len(names))
         for j in range(i + 1, len(names))
+    )
+    vision_changes_optional = (
+        full_optional["kitchen_only"] != full_optional["kitchen_plus_vision_marble"]
     )
     qty_change = len({snapshots[name]["qty_sum"] for name in names}) > 1
     family_change = len({tuple(snapshots[name]["families"]) for name in names}) > 1
@@ -82,11 +96,13 @@ def run_sensitivity(artifact_root: Path, *, holdout_anon_id: str | None) -> dict
     return {
         "passed": passed,
         "item_selection_changed": pairwise_item_change,
+        "vision_changes_optional_candidates": vision_changes_optional,
         "quantities_changed": qty_change,
         "families_changed": family_change,
         "variants": snapshots,
         "note": (
             "Variants use authorized feature dimensions on the development index; "
-            "they are sensitivity probes, not extra evaluation projects."
+            "they are sensitivity probes, not extra evaluation projects. "
+            "Vision families affect optional candidates, not a dump of every historical key."
         ),
     }

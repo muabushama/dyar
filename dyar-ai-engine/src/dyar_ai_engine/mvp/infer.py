@@ -31,10 +31,14 @@ class InferenceContext:
     blob: str = ""
     sources_checked: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    observations: list[object] = field(default_factory=list)
 
     def family_set(self) -> set[str]:
         """Text/scope families only. Colour heuristics stay evidence, not exclusive scope."""
         return set(self.scope_families)
+
+    def vision_families(self) -> set[str]:
+        return set(self.design_families)
 
 
 def extract_inference(
@@ -73,7 +77,7 @@ def extract_inference(
 
 def _from_vision(ctx: InferenceContext, path: Path) -> None:
     try:
-        from dyar_ai_engine.mvp.vision_local import candidate_families_from_pdf
+        from dyar_ai_engine.mvp.vision_local import observe_pdf
         from dyar_ai_engine.mvp.vision_providers import load_vision_provider
 
         provider = load_vision_provider()
@@ -81,7 +85,20 @@ def _from_vision(ctx: InferenceContext, path: Path) -> None:
         if not provider.enabled or not provider.local_only:
             ctx.sources_checked.append("vision:remote-disabled")
             return
-        ctx.design_families = candidate_families_from_pdf(path)
+        observations = observe_pdf(path, provider, source_document=path.name)
+        ctx.observations = observations
+        families: set[str] = set()
+        for obs in observations:
+            families.update(obs.families)
+            if obs.floor_finish:
+                families.add(obs.floor_finish)
+            if obs.wall_finish:
+                families.add(obs.wall_finish)
+            if obs.gypsum_board:
+                families.add("gypsum_board")
+            if obs.kitchen_cabinetry:
+                families.add("kitchen")
+        ctx.design_families = sorted(families)
     except Exception:
         ctx.design_families = []
 

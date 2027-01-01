@@ -71,7 +71,9 @@ def dyar_catalog_coverage(artifact_root: Path) -> dict[str, object]:
     if not catalog.is_file():
         raise FileNotFoundError(catalog)
     frame = pd.read_parquet(catalog)
-    descriptions = frame.get("description_normalized", frame.get("description", pd.Series(dtype=str)))
+    descriptions = frame.get(
+        "description_normalized", frame.get("description", pd.Series(dtype=str))
+    )
     set_extra_synonyms([])
     before = descriptions.astype(str).map(classify_family)
     syn = Path(artifact_root) / "external" / "extra_synonyms.json"

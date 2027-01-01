@@ -49,6 +49,10 @@ def run_etl(
     extract_projects(audit.projects, bundle)
     extract_documents(audit.projects, bundle)
     extract_workbooks(audit.projects, bundle, guard)
+    if not (synthetic or audit.synthetic):
+        from dyar_ai_engine.etl.formula_audit import audit_formulas
+
+        audit_formulas(audit.projects, guard, artifact_root)
     reconcile(bundle)
     issues = validation_issues(bundle)
     texts: dict[str, list[str]] = {}

@@ -18,8 +18,20 @@ from dyar_ai_engine.mvp.select import (
     select_items_v1,
     select_items_v2,
     select_items_v3,
+    select_items_visual,
 )
 from dyar_ai_engine.mvp.types import PredictionResult
+from dyar_ai_engine.mvp.vision_semantic import (
+    OPENCV_PROVIDER,
+    SEMANTIC_PROVIDER,
+    VisionEvidence,
+)
+
+VISUAL_PIPELINES = {
+    "v1sel_v2qty_opencv": OPENCV_PROVIDER,
+    "v1sel_v2qty_semantic": SEMANTIC_PROVIDER,
+    "v1sel_v2qty_semantic_retrieval": SEMANTIC_PROVIDER,
+}
 
 
 @dataclass
@@ -41,9 +53,13 @@ def run_predict(
     run_id: str | None = None,
     pipeline: str = "v2",
     emit_excel: bool = True,
+    vision: VisionEvidence | None = None,
 ) -> PredictRun:
     if drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
+    expected_provider = VISUAL_PIPELINES.get(pipeline)
+    if expected_provider and (vision is None or vision.provider != expected_provider):
+        raise ValueError(f"{pipeline} needs {expected_provider} evidence")
     from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
 
     load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
@@ -53,12 +69,18 @@ def run_predict(
         exclude_anon_id=exclude_anon_id,
         holdout_anon_id=holdout_anon_id,
     )
-    neighbors = nearest_projects(index, ctx.family_set(), k=3)
+    retrieval_families = ctx.family_set()
+    if pipeline == "v1sel_v2qty_semantic_retrieval" and vision is not None:
+        retrieval_families |= vision.families()
+    neighbors = nearest_projects(index, retrieval_families, k=3)
     models_trained: list[str] = []
     baselines = ["historical_median", "historical_retrieval"]
     select_mode, qty_mode = _strategy(pipeline)
     if select_mode == "v1":
         selected = select_items_v1(index)
+    elif select_mode == "visual" and vision is not None:
+        selected = select_items_visual(index, ctx, vision)
+        baselines.append("visual_evidence_selection")
     elif select_mode == "v3":
         selected = select_items_v3(index, ctx)
         baselines.append("v3_hybrid_selection")
@@ -130,6 +152,7 @@ def run_predict(
         sources_checked=ctx.sources_checked,
         training=False,
         pipeline=pipeline,
+        visual_evidence=vision if expected_provider else None,
     )
     if ctx.indoor_area_m2 is not None:
         result.baselines_used.append("qty_per_area")
@@ -165,5 +188,6 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "v1sel_v2qty": ("v1", "v2"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),
+        **{name: ("visual", "v2") for name in VISUAL_PIPELINES},
     }
     return mapping.get(pipeline, ("v2", "v2"))
