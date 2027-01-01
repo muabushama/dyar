@@ -17,6 +17,7 @@ from dyar_ai_engine.canonical.projects import (
     write_json,
 )
 from dyar_ai_engine.config import load_settings
+from dyar_ai_engine.etl.versions import resolve_etl_version
 
 DECISIONS_FILE = Path("canonical") / "owner-decisions.json"
 REVIEW_FILE = Path("canonical") / "DYAR_Canonical_Item_Review.xlsx"
@@ -58,8 +59,9 @@ def cmd_evaluate(root: Path, data_root: Path, folder: str) -> dict[str, object]:
         identity=load_saved_map(root),
         approved=resolve_approvals(_context(root)["pairs"], _decisions(root))[0],
     )
-    write_json(root / "canonical" / "evaluation.json", payload)
-    return {key: payload[key] for key in ("macro", "micro", "held_out_influence", "arithmetic_ok")}
+    write_json(root / "canonical" / f"evaluation-{payload['etl_version']}.json", payload)
+    shown = ("etl_version", "macro", "micro", "held_out_influence", "arithmetic_ok")
+    return {key: payload[key] for key in shown}
 
 
 def cmd_review_export(root: Path, limit: int) -> dict[str, object]:
@@ -115,7 +117,7 @@ def cmd_external(root: Path, external_root: Path, boq: Path | None) -> dict[str,
 
 
 def cmd_datasets(
-    root: Path, data_root: Path, folder: str, external_root: Path | None, quantity_source: str
+    root: Path, data_root: Path, folder: str, external_root: Path | None
 ) -> dict[str, object]:
     from dyar_ai_engine.canonical import datasets as ds
     from dyar_ai_engine.canonical.terminology import parallel_names
@@ -176,7 +178,7 @@ def cmd_datasets(
             ),
             {
                 **versions,
-                "quantity_source": quantity_source,
+                "quantity_source": f"etl/{resolve_etl_version()}",
                 "vision_projects": len(evidence),
                 "vision_views": sum(map(len, observations.values())),
             },
@@ -207,7 +209,6 @@ def main(argv: list[str] | None = None) -> int:
     external.add_argument("--boq", type=Path, default=None)
     tables = sub.add_parser("datasets", help="Write matching and applicability datasets")
     tables.add_argument("--external-root", type=Path, default=None)
-    tables.add_argument("--quantity-source", required=True, help="ETL commit of the quantities")
     args = parser.parse_args(argv)
     settings = load_settings()
     if settings.artifact_root_path is None:
@@ -232,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
         result = cmd_external(root, args.external_root, args.boq)
     else:
         result = cmd_datasets(
-            root, data_root, folder, args.external_root, args.quantity_source
+            root, data_root, folder, args.external_root
         )
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0

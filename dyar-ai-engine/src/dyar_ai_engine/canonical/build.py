@@ -30,6 +30,7 @@ from dyar_ai_engine.canonical.projects import (
     read_table,
     write_json,
 )
+from dyar_ai_engine.etl.versions import resolve_etl_version
 
 VECTORS = Path("canonical") / "embeddings.npz"
 
@@ -142,6 +143,7 @@ def build(
             "normalization": identity.normalization_version,
             "lexicon": identity.lexicon_version,
         },
+        "etl_version": resolve_etl_version(),
         "projects": len(identity.built_from),
         "embeddings_used": cosine is not None,
         "states_all_identities": dict(Counter(state.values())),

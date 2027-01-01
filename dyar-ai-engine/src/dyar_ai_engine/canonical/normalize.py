@@ -34,6 +34,7 @@ _TOKEN = re.compile(
 _PREFIXES = ("وال", "بال", "فال", "كال", "لل", "ال", "و", "ب", "ل")
 _SPELLING = {variant: word for word, row in lexicon.SPELLING.items() for variant in row}
 _SYNONYM = {variant: word for word, row in lexicon.SYNONYMS.items() for variant in row}
+_KNOWN = frozenset(_SYNONYM) | frozenset(lexicon.SYNONYMS)
 
 
 def fold_letters(text: str) -> str:
@@ -98,7 +99,15 @@ def unit_class(unit: str | None) -> str:
 
 
 def stem(token: str) -> str:
-    """Drop one attached conjunction/preposition/article. Used for similarity, never identity."""
+    """Drop one attached conjunction/preposition/article. Used for similarity, never identity.
+
+    A lexicon word is kept whole, so the first letter of لوحه or وزره is not read as a prefix.
+    """
+    if token in _KNOWN:
+        return token
+    for prefix in _PREFIXES:
+        if token.startswith(prefix) and token[len(prefix) :] in _KNOWN:
+            return token[len(prefix) :]
     for prefix in _PREFIXES:
         if token.startswith(prefix) and len(token) - len(prefix) >= 3:
             return token[len(prefix) :]

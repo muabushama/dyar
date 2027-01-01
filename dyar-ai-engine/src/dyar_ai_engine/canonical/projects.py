@@ -10,28 +10,27 @@ import pandas as pd
 
 from dyar_ai_engine.audit.identity import ProjectRecord, anonymous_project_id, collect_project
 from dyar_ai_engine.audit.split import load_holdout_lock
-
-DATASET_ID = "drive-real"
+from dyar_ai_engine.etl.versions import etl_root
+from dyar_ai_engine.mvp.development import DATASET_ID, require_holdout_id
 
 
 def development_ids(artifact_root: Path) -> tuple[str, ...]:
-    lock = load_holdout_lock(artifact_root)
-    if not lock:
-        raise RuntimeError("holdout lock missing")
-    chosen = tuple(sorted(str(item) for item in lock["development_anon_ids"]))  # type: ignore[union-attr]
-    if str(lock["anon_id"]) in chosen or not chosen:
+    holdout_id = require_holdout_id(artifact_root)
+    listed = (load_holdout_lock(artifact_root) or {}).get("development_anon_ids") or []
+    chosen = tuple(sorted(str(item) for item in listed))  # type: ignore[union-attr]
+    if holdout_id in chosen or not chosen:
         raise RuntimeError("development list is empty or contains the locked project")
     return chosen
 
 
 def read_table(artifact_root: Path, name: str, ids: Sequence[str]) -> pd.DataFrame:
     """Rows of the given projects only, filtered while reading."""
-    path = Path(artifact_root) / "etl" / "v2" / f"{name}.parquet"
+    path = etl_root(artifact_root) / f"{name}.parquet"
     return pd.read_parquet(path, filters=[("anon_id", "in", list(ids))])
 
 
 def read_catalog(artifact_root: Path, contracted: pd.DataFrame) -> pd.DataFrame:
-    path = Path(artifact_root) / "etl" / "v2" / "boq_catalog.parquet"
+    path = etl_root(artifact_root) / "boq_catalog.parquet"
     keys = sorted(set(contracted["catalog_key"]))
     return pd.read_parquet(path, filters=[("catalog_key", "in", keys)])
 

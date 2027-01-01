@@ -7,7 +7,7 @@ so no fold's held-out text shaped it. Entries are single tokens already folded b
 
 from __future__ import annotations
 
-LEXICON_VERSION = "1.0.0"
+LEXICON_VERSION = "1.1.0"
 
 # Spellings of one word. Applied before the strict signature, so keep meanings identical.
 SPELLING: dict[str, tuple[str, ...]] = {
@@ -39,7 +39,7 @@ SPELLING: dict[str, tuple[str, ...]] = {
 
 # Different words that usually name the same thing. These only ever propose a candidate.
 SYNONYMS: dict[str, tuple[str, ...]] = {
-    "دهان": ("طلاء", "بويه", "دهانات"),
+    "دهان": ("طلا", "بويه", "دهانات"),
     "محاره": ("بياض", "لياسه"),
     "جبس": ("جبسوم", "جبسيه"),
     "شباك": ("نافذه", "شبابيك", "نوافذ"),
@@ -106,7 +106,7 @@ CONTRASTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "temperature": (("ساخن", "ساخنه", "سخن"), ("بارد", "بارده")),
     "rank": (("رييسي", "رييسيه", "عمومي", "عموميه"), ("فرعي", "فرعيه")),
     "ways": (("مفرد", "مفرده", "سنجل"), ("مزدوج", "مزدوجه", "دبل")),
-    "insulation": (("حراري", "حراريه"), ("مايي", "مايه", "رطوبه"), ("صوت", "صوتي")),
+    "insulation": (("حراري", "حراريه"), ("مايي", "ماييه", "رطوبه"), ("صوت", "صوتي")),
     "pipework": (("صرف",), ("تغذيه",)),
     "stage": (("تاسيس",), ("تشطيب", "تشطيبات")),
     "ordinal": (
@@ -157,7 +157,7 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "supply": ("توريد",),
     "install": ("تركيب",),
     "remove": ("فك", "ازاله", "تكسير", "هدم"),
-    "paint": ("دهان", "طلاء"),
+    "paint": ("دهان", "طلا"),
     "move": ("نقل",),
     "maintain": ("صيانه", "اصلاح"),
     "clean": ("تنظيف",),
@@ -168,7 +168,11 @@ WITHOUT = ("بدون", "عدا", "غير", "without")
 
 # Connective words that carry no scope.
 FILLER = frozenset(
-    ["من", "في", "علي", "الي", "عن", "مع", "او", "كل", "كامل", "كامله", "حسب", "طبقا", "نوع", "مقاس", "لزوم", "شامل", "شامله", "جميع", "the", "of", "and", "for", "with"]
+    (
+        *("من", "في", "علي", "الي", "عن", "مع", "او", "كل", "كامل", "كامله", "حسب", "طبقا"),
+        *("نوع", "مقاس", "لزوم", "شامل", "شامله", "جميع"),
+        *("the", "of", "and", "for", "with"),
+    )
 )
 
 # Extends etl.taxonomy.normalize_unit. "مط" is the undotted form of "م.ط" (linear metre).

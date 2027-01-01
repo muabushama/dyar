@@ -9,12 +9,12 @@ import random
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
+from decimal import Decimal
 from pathlib import Path
 from statistics import mean
 
 import pandas as pd
 
-from dyar_ai_engine.audit.split import load_holdout_lock
 from dyar_ai_engine.canonical.apply import (
     canonicalize_contracted,
     canonicalize_prices,
@@ -29,6 +29,8 @@ from dyar_ai_engine.canonical.projects import (
     read_table,
 )
 from dyar_ai_engine.drive.sync import dataset_tree_root
+from dyar_ai_engine.etl.versions import resolve_etl_version
+from dyar_ai_engine.mvp.development import require_holdout_id
 from dyar_ai_engine.mvp.evaluate import _inputs, _macro, _micro, load_price_map, score_run
 from dyar_ai_engine.mvp.predict import CANONICAL_PIPELINE, PredictRun, run_predict
 
@@ -224,8 +226,6 @@ def _target(contracted: pd.DataFrame, prices: pd.DataFrame, anon: str, identity:
     mine = contracted[contracted["anon_id"] == anon]
     paid = canonicalize_prices(prices[prices["anon_id"] == anon], identity, mine)
     paid = paid[paid["amount.presence"].astype(str) == "present"]
-    from decimal import Decimal
-
     rates = {
         (anon, str(row["catalog_key"])): Decimal(str(row["amount.value"]))
         for row in paid.to_dict("records")
@@ -243,10 +243,7 @@ def run_evaluation(
     approved: Sequence[tuple[str, str]] = (),
 ) -> dict[str, object]:
     """Five arms on the eight folds. The last one rebuilds the map without the held-out project."""
-    lock = load_holdout_lock(artifact_root)
-    if not lock:
-        raise RuntimeError("holdout lock missing")
-    holdout_id = str(lock["anon_id"])
+    holdout_id = require_holdout_id(artifact_root)
     ids = development_ids(artifact_root)
     contracted = read_table(artifact_root, "contracted_quantities", ids)
     prices = read_table(artifact_root, "price_history", ids)
@@ -323,6 +320,7 @@ def run_evaluation(
         folds.append(fold)
     return {
         "holdout_sealed": True,
+        "etl_version": resolve_etl_version(),
         "projects_selected_by": "explicit development list",
         "n_projects": len(folds),
         "macro": {
