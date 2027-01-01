@@ -515,9 +515,9 @@ export function CustomersPanel({
             },
             {
               key: 'related',
-              header: t('الوحدات / الفرص', 'Units / opportunities'),
+              header: t('الوحدات / الطلبات', 'Units / customer requests'),
               render: (row) =>
-                `${row.unitCount ?? 0} ${t('وحدة', 'units')} • ${row.leadCount ?? 0} ${t('فرص', 'opps')}`,
+                `${row.unitCount ?? 0} ${t('وحدة', 'units')} • ${row.leadCount ?? 0} ${t('طلبات', 'requests')}`,
             },
             { key: 'latestFollowUp', header: t('آخر متابعة', 'Latest follow-up'), render: (row) => row.latestFollowUp || '—' },
             {

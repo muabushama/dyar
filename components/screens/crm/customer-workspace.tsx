@@ -216,7 +216,7 @@ export function CustomerWorkspace({
               {lead.area ? ` · ${formatArea(lead.area, lang)}` : ''}
             </p>
           </div>
-          <ActionMenu label={t('إجراءات الطلب', 'Opportunity actions')}>
+          <ActionMenu label={t('إجراءات الطلب', 'Customer request actions')}>
             <ActionMenuItem onClick={() => setCtx({ kind: 'lead', leadId: lead.id, unitId: lead.unit_id || undefined })}>
               {t('عرض التفاصيل', 'View details')}
             </ActionMenuItem>
@@ -354,7 +354,7 @@ export function CustomerWorkspace({
 
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('الوحدات', 'Units')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{profile.units.length}</p></article>
-        <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('فرص البيع', 'Opportunities')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{profile.leads.length}</p></article>
+        <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('طلبات العملاء', 'Customer requests')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{profile.leads.length}</p></article>
         <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('مشاريع تمهيدية', 'Preliminary')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{prelimProjects.length}</p></article>
         <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('مشاريع متعاقدة', 'Contracted')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{contractedProjects.length}</p></article>
         <article className="crm-metric"><p className="font-label text-label-sm text-on-surface-variant">{t('متابعات قادمة', 'Upcoming')}</p><p className="font-headline text-[22px] font-bold tabular-nums">{upcomingFollowUps.length}</p></article>
@@ -381,7 +381,7 @@ export function CustomerWorkspace({
                       {' · '}
                       {formatArea(unit.area_m2, lang)}
                       {' · '}
-                      {t('فرص', 'opps')} {leads.length}
+                      {t('طلبات', 'requests')} {leads.length}
                       {' · '}
                       {t('مشاريع', 'projects')} {profile.projects.filter((project) => projectUnitId(project) === unit.id).length}
                     </p>
@@ -401,7 +401,7 @@ export function CustomerWorkspace({
                       ) : null}
                     </div>
                     {leads.length ? leads.map(opportunityBlock) : (
-                      <p className="px-4 py-3 font-body text-body-sm text-on-surface-variant">{t('لا فرص مرتبطة بهذه الوحدة', 'No opportunities linked to this unit')}</p>
+                      <p className="px-4 py-3 font-body text-body-sm text-on-surface-variant">{t('لا طلبات مرتبطة بهذه الوحدة', 'No customer requests linked to this unit')}</p>
                     )}
                   </div>
                 ) : null}
@@ -421,7 +421,7 @@ export function CustomerWorkspace({
         ) : null}
         {grouped.unlinkedProjects.length ? (
           <section className="mt-4 px-1">
-            <h4 className="font-label text-label-md">{t('مشاريع غير مرتبطة بوحدة أو فرصة ظاهرة', 'Projects not linked to a visible unit or opportunity')}</h4>
+            <h4 className="font-label text-label-md">{t('مشاريع غير مرتبطة بوحدة أو طلب ظاهر', 'Projects not linked to a visible unit or customer request')}</h4>
             {grouped.unlinkedProjects.map((project) => (
               <p key={String(project.id)} className="mt-1 font-body text-body-sm">
                 <span className="font-mono" dir="ltr">{String(project.code)}</span>
@@ -584,7 +584,7 @@ export function CustomerWorkspace({
         open={ctx?.kind === 'lead'}
         onClose={closeCtx}
         wide
-        title={ctx && 'leadId' in ctx && ctx.leadId ? t('فرصة البيع', 'Sales opportunity') : t('إضافة طلب', 'Add request')}
+        title={ctx && 'leadId' in ctx && ctx.leadId ? t('طلب العميل', 'Customer request') : t('إضافة طلب', 'Add request')}
         closeLabel={t('إغلاق', 'Close')}
         footer={
           <Cluster>
@@ -649,7 +649,7 @@ export function CustomerWorkspace({
             <TextField required label={t('الموقع', 'Location')} value={leadForm.location} onChange={(event) => setLeadForm({ ...leadForm, location: event.target.value })} />
             <NumberField required label={t('المساحة', 'Area')} value={leadForm.area} onChange={(value) => setLeadForm({ ...leadForm, area: value })} />
             <ComboboxField required label={t('التشطيب', 'Finishing')} value={leadForm.finishing} onChange={(value) => setLeadForm({ ...leadForm, finishing: value })} options={finishing} placeholder={t('اختر الحالة', 'Select condition')} searchPlaceholder={t('بحث', 'Search')} emptyText={t('لا نتائج', 'No matches')} />
-            <ComboboxField label={t('مصدر فرصة البيع', 'Opportunity source')} optionalLabel={optional} value={leadForm.source} onChange={(value) => setLeadForm({ ...leadForm, source: value })} options={sources} placeholder={t('اختياري', 'Optional')} searchPlaceholder={t('بحث', 'Search')} emptyText={t('لا نتائج', 'No matches')} />
+            <ComboboxField label={t('مصدر الطلب', 'Request source')} optionalLabel={optional} value={leadForm.source} onChange={(value) => setLeadForm({ ...leadForm, source: value })} options={sources} placeholder={t('اختياري', 'Optional')} searchPlaceholder={t('بحث', 'Search')} emptyText={t('لا نتائج', 'No matches')} />
             <AssigneeField name="leadAssigned" label={t('المسؤول', 'Responsible employee')} value={leadForm.assignedUserId} onChange={(value) => setLeadForm({ ...leadForm, assignedUserId: value })} assignees={assignees} lang={lang} loading={assigneesLoading} error={assigneesError} />
             <TextAreaField label={t('ملاحظات', 'Notes')} hint={optional} rows={3} value={leadForm.notes} onChange={(event) => setLeadForm({ ...leadForm, notes: event.target.value })} />
           </FormSection>
@@ -681,7 +681,7 @@ export function CustomerWorkspace({
       >
         <FormSection title={t('متابعة للعميل الحالي', 'Follow-up for the current customer')}>
           <TextField label={t('العميل', 'Customer')} value={customer.fullName} disabled />
-          <TextField label={t('فرصة البيع', 'Opportunity')} value={ctx?.kind === 'follow' ? leadById(ctx.leadId)?.code || '' : ''} disabled />
+          <TextField label={t('طلب العميل', 'Customer request')} value={ctx?.kind === 'follow' ? leadById(ctx.leadId)?.code || '' : ''} disabled />
           <DatePickerField label={t('التاريخ', 'Date')} value={followForm.date} onChange={(value) => setFollowForm({ ...followForm, date: value })} />
           <TimePickerField label={t('الوقت', 'Time')} optionalLabel={optional} value={followForm.time} onChange={(value) => setFollowForm({ ...followForm, time: value })} />
           <ComboboxField label={t('طريقة التواصل', 'Communication method')} value={followForm.channel} onChange={(value) => setFollowForm({ ...followForm, channel: value })} options={channelOptions(lang)} placeholder={t('اختر الطريقة', 'Select method')} searchPlaceholder={t('بحث', 'Search')} emptyText={t('لا نتائج', 'No matches')} />
@@ -728,10 +728,10 @@ export function CustomerWorkspace({
           </Cluster>
         }
       >
-        <FormSection title={t('بيانات تُنقل تلقائياً من فرصة البيع', 'Values copied from the opportunity')}>
+        <FormSection title={t('بيانات تُنقل تلقائياً من طلب العميل', 'Values copied from the customer request')}>
           <TextField label={t('العميل', 'Customer')} value={customer.fullName} disabled />
           <TextField label={t('الوحدة', 'Unit')} value={profile.units.find((item) => item.id === (ctx?.kind === 'prelim' ? leadById(ctx.leadId)?.unit_id : ''))?.address || '—'} disabled />
-          <TextField label={t('فرصة البيع', 'Opportunity')} value={ctx?.kind === 'prelim' ? leadById(ctx.leadId)?.code || '' : ''} disabled />
+          <TextField label={t('طلب العميل', 'Customer request')} value={ctx?.kind === 'prelim' ? leadById(ctx.leadId)?.code || '' : ''} disabled />
           <p className="font-body text-body-sm text-on-surface-variant">
             {t('لا يُطلب عقد أو تكلفة أو تقدم تنفيذ في هذه الخطوة. تأكيد التعاقد إجراء مستقل.', 'Contract value, cost, and execution progress are not requested here. Contract confirmation is a separate action.')}
           </p>

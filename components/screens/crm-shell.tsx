@@ -187,7 +187,7 @@ export function CrmShell() {
   const tabs: Array<{ id: Tab; ar: string; en: string; show: boolean }> = [
     { id: 'overview', ar: 'نظرة عامة', en: 'Overview', show: can('customers.read') || can('leads.read') },
     { id: 'customers', ar: 'العملاء', en: 'Customers', show: can('customers.read') },
-    { id: 'leads', ar: 'فرص المبيعات', en: 'Sales opportunities', show: can('leads.read') },
+    { id: 'leads', ar: 'طلبات العملاء', en: 'Customer requests', show: can('leads.read') },
     { id: 'units', ar: 'الوحدات', en: 'Units', show: can('customers.read') },
     { id: 'calendar', ar: 'المتابعات والمواعيد', en: 'Follow-ups and appointments', show: can('leads.follow_up') },
     { id: 'campaigns', ar: 'الحملات الإعلانية', en: 'Advertising campaigns', show: can('advertising.read') },

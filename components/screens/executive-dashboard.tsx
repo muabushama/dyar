@@ -525,7 +525,7 @@ export function ExecutiveDashboardScreen() {
                 tone: 'text-on-success-container',
               },
               {
-                label: lang === 'ar' ? 'قيمة الفرص' : 'Pipeline Value',
+                label: lang === 'ar' ? 'قيمة الطلبات' : 'Customer request value',
                 val: unavailableLabel(lang),
                 tone: 'text-primary',
               },
