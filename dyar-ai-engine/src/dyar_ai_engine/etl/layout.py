@@ -49,7 +49,8 @@ _ROLE_PATTERNS: tuple[tuple[str, tuple[str, ...], int], ...] = (
     ("total", ("الاجمالي", "اجمالي", "المجموع", "total", "amount"), 4),
 )
 
-_CONTRACT_PATTERNS = next(row[1] for row in _ROLE_PATTERNS if row[0] == "contract_qty")
+_EXECUTED_ROLES = ("current_qty", "executed_qty", "cumulative_qty", "qty")
+_UNSETTLED = ObservedDecimal(presence=Presence.UNKNOWN, original="repeated-quantity-header")
 _SUBTOTAL = ("اجمالي", "الاجمالي", "مجموع", "subtotal", "total")
 _GRAND = ("الاجمالي النهائي", "الصافي", "المستحق", "grand total", "net")
 _SECTION = ("اعمال", "أعمال", "بند رقم")
@@ -60,7 +61,7 @@ class SheetLayout:
     header_idx: int
     columns: dict[str, int] = field(default_factory=dict)
     header_names: dict[int, str] = field(default_factory=dict)
-    contract_unresolved: bool = False
+    unresolved: set[str] = field(default_factory=set)
 
     def col(self, role: str) -> int | None:
         return self.columns.get(role)
@@ -74,14 +75,28 @@ class SheetLayout:
     def contracted_col(self) -> int | None:
         return self.col("contract_qty")
 
+    @property
+    def contract_unresolved(self) -> bool:
+        return "contract_qty" in self.unresolved
+
+    @property
+    def executed_unresolved(self) -> bool:
+        return self.executed_col() is None and bool(self.unresolved.intersection(_EXECUTED_ROLES))
+
     def contracted(self, calc: Any, column: int | None, row: int) -> ObservedDecimal:
-        if self.contract_unresolved:
-            return ObservedDecimal(presence=Presence.UNKNOWN, original="repeated-quantity-header")
+        if self.contract_unresolved or (column is None and "qty" in self.unresolved):
+            return _UNSETTLED
         return calc.observed(column, row)
 
+    def executed(self, calc: Any, column: int | None, row: int) -> ObservedDecimal:
+        return _UNSETTLED if self.executed_unresolved else calc.observed(column, row)
+
     def executed_col(self) -> int | None:
+        """None when the preferred title is unsettled: a later role is a different quantity."""
         contracted = self.contracted_col()
-        for role in ("current_qty", "executed_qty", "cumulative_qty", "qty"):
+        for role in _EXECUTED_ROLES:
+            if role in self.unresolved:
+                return None
             column = self.col(role)
             if column and column != contracted:
                 return column
@@ -100,9 +115,7 @@ def detect_layout(sheet: Any) -> SheetLayout:
     scored: dict[str, tuple[int, int]] = {}
     for name, column in headers.items():
         if name.startswith(UNRESOLVED_PREFIX):
-            layout.contract_unresolved |= _header_matches(
-                name.removeprefix(UNRESOLVED_PREFIX), _CONTRACT_PATTERNS, "contract_qty"
-            )
+            layout.unresolved |= _quantity_roles(name.removeprefix(UNRESOLVED_PREFIX))
         if name.startswith("__"):
             continue
         folded = normalize_header(name)
@@ -115,6 +128,16 @@ def detect_layout(sheet: Any) -> SheetLayout:
                 scored[role] = (weight, column)
     layout.columns = {role: column for role, (_weight, column) in scored.items()}
     return layout
+
+
+def _quantity_roles(title: str) -> set[str]:
+    roles = {
+        role
+        for role, patterns, _weight in _ROLE_PATTERNS
+        if role in {"contract_qty", *_EXECUTED_ROLES} and _header_matches(title, patterns, role)
+    }
+    # "qty" matches every title containing the word; keep it only for a bare quantity title.
+    return roles - {"qty"} or roles
 
 
 def classify_row(
