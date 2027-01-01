@@ -126,17 +126,34 @@ export function lookupOptions(lookups: CrmLookup[], category: string, lang: Lang
 }
 
 export function lookupCombobox(lookups: CrmLookup[], category: string, lang: Lang): ComboboxOption[] {
-  const fromApi = lookupOptions(lookups, category, lang);
+  const fromApi = lookupOptions(
+    lookups.filter((item) => item.isActive !== false),
+    category,
+    lang
+  );
   const fallback = LOOKUP_FALLBACKS[category];
-  if (!fallback) return fromApi;
-  const seen = new Set(fromApi.map((item) => item.value));
-  const extra = Object.entries(fallback)
-    .filter(([code]) => !seen.has(code))
-    .map(([code, names]) => ({
-      value: code,
-      label: lang === 'ar' ? names.ar : names.en,
-    }));
-  return extra.length ? [...fromApi, ...extra] : fromApi;
+  const seenCodes = new Set(fromApi.map((item) => item.value));
+  const seenLabels = new Set(fromApi.map((item) => item.label.trim().toLowerCase()));
+  const extra = fallback
+    ? Object.entries(fallback)
+        .filter(([code, names]) => {
+          const label = lang === 'ar' ? names.ar : names.en;
+          return !seenCodes.has(code) && !seenLabels.has(label.trim().toLowerCase());
+        })
+        .map(([code, names]) => ({
+          value: code,
+          label: lang === 'ar' ? names.ar : names.en,
+        }))
+    : [];
+  const merged = extra.length ? [...fromApi, ...extra] : fromApi;
+  const counts = merged.reduce<Record<string, number>>((acc, item) => {
+    const key = item.label.trim().toLowerCase();
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  return merged.map((item) =>
+    counts[item.label.trim().toLowerCase()] > 1 ? { ...item, label: `${item.label} (${item.value})` } : item
+  );
 }
 
 const LOOKUP_FALLBACKS: Record<string, Record<string, { ar: string; en: string }>> = {

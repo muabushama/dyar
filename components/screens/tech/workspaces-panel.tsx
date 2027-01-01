@@ -197,7 +197,7 @@ export function TechWorkspacesPanel({
             key: 'code',
             header: t('الكود', 'Code'),
             render: (row) => (
-              <button type="button" className="font-mono text-primary underline" dir="ltr" onClick={() => onOpenRecord(row.id)}>
+              <button type="button" className="font-mono text-info underline" dir="ltr" onClick={() => onOpenRecord(row.id)}>
                 {row.code}
               </button>
             ),

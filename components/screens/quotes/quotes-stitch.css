@@ -76,10 +76,19 @@
 
 .quotes-table th,
 .quotes-table td {
-  padding: 16px;
-  white-space: nowrap;
+  padding: 12px 16px;
   text-align: start;
   vertical-align: middle;
+}
+
+.quotes-table td.quotes-desc,
+.quotes-table td.dyar-desc,
+.quotes-sheet td.quotes-desc,
+.quotes-sheet td.dyar-desc {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 12rem;
+  max-width: 28rem;
 }
 
 .quotes-table th {
@@ -195,7 +204,7 @@
 
 .quotes-sheet th.quotes-num,
 .quotes-sheet td.quotes-num {
-  text-align: start;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -376,9 +385,28 @@
   background: var(--dyar-surface-subtle);
 }
 
+.quotes-sheet th.quotes-desc,
+.quotes-sheet td.quotes-desc {
+  position: sticky;
+  inset-inline-start: 7rem;
+  z-index: 2;
+  background: var(--dyar-surface);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 14rem;
+  max-width: 28rem;
+}
+
+.quotes-sheet thead th.quotes-desc {
+  z-index: 3;
+  background: var(--dyar-surface-subtle);
+}
+
 .quotes-num,
+.quotes-sheet th.quotes-num,
 .quotes-sheet td[dir="ltr"],
-.quotes-table td[dir="ltr"] {
+.quotes-table td[dir="ltr"],
+.quotes-table th[dir="ltr"] {
   direction: ltr;
   unicode-bidi: isolate;
   text-align: end;

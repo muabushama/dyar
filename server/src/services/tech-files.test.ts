@@ -164,6 +164,15 @@ async function main() {
     assert.ok(path.resolve(storageRoot).startsWith(os.tmpdir()));
     assert.equal(path.resolve(storageRoot).startsWith(path.resolve(process.cwd())), false);
 
+    await query(
+      `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
+       select 'iso_root_keeper', $1, 'حارس', 'Keeper', true, true, true, false
+        where not exists (
+          select 1 from public.users
+           where is_root = true and is_active = true and is_synthetic = false
+        )`,
+      [hashPassword('IsoKeeper#2026A')]
+    );
     const user = await query<{ id: string }>(
       `insert into public.users (username, password_hash, ar_name, en_name, is_active, is_root, login_enabled, is_synthetic)
        values ($1,$2,'م','T',true,true,true,true) returning id::text`,

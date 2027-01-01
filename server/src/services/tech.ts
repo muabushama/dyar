@@ -8,6 +8,7 @@ import {
 import { currentUser } from '../auth/context.js';
 import { canReadTechnicalFinancials, projectAccessSql, assertTechnicalOfficeRead } from '../auth/tech-access.js';
 import type { AuthUser } from '../auth/types.js';
+import { datetimeLocalToIso } from '../business-time.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { pageResult, parsePage } from '../paging.js';
@@ -411,6 +412,7 @@ export async function scheduleSurvey(
   assertPermission(user, 'surveys.schedule');
   const acc = await access(user);
   if (!input.scheduledAt) throw badRequest('scheduledAt is required');
+  const scheduledAt = datetimeLocalToIso(input.scheduledAt);
   return withTransaction(async (client) => {
     const project = await loadProject(client.query.bind(client), user, input.projectId, acc);
     const engineer = await client.query(`select id::text from public.users where id = $1::uuid and is_active = true`, [
@@ -422,12 +424,12 @@ export async function scheduleSurvey(
       `insert into public.site_surveys (code, project_id, engineer_user_id, scheduled_at, status, notes)
        values ($1,$2::bigint,$3::uuid,$4::timestamptz,'pending_approval',$5)
        returning id::text, code, status, scheduled_at::text, engineer_user_id::text`,
-      [code, project.id, input.engineerUserId, input.scheduledAt, input.notes || null]
+      [code, project.id, input.engineerUserId, scheduledAt, input.notes || null]
     );
     await client.query(
       `insert into public.survey_schedule_history (survey_id, proposed_at, requested_by_user_id, request_source, status)
        values ($1::uuid, $2::timestamptz, $3::uuid, 'technical_office', 'pending')`,
-      [inserted.rows[0].id, input.scheduledAt, user.id]
+      [inserted.rows[0].id, scheduledAt, user.id]
     );
     committed(project.uid || project.id, inserted.rows[0].id, input.engineerUserId);
     await writeAudit({
@@ -451,16 +453,30 @@ export async function updateSurveySchedule(
   assertPermission(user, 'surveys.schedule');
   const current = await getSurvey(id, user);
   if (current.status === 'completed' || current.status === 'cancelled') throw conflict('Survey cannot be rescheduled');
-  const updated = await query(
-    `update public.site_surveys set scheduled_at = $2::timestamptz, notes = coalesce($3, notes),
-            status = case when status = 'scheduled' then 'pending_approval' else status end,
-            updated_at = now()
-      where id = $1::uuid
-      returning id::text, code, status, scheduled_at::text`,
-    [current.id, input.scheduledAt, input.notes ?? null]
-  );
-  committed(current.projectId, current.id, current.engineerUserId as string | null);
-  return updated.rows[0];
+  const scheduledAt = datetimeLocalToIso(input.scheduledAt);
+  return withTransaction(async (client) => {
+    const updated = await client.query(
+      `update public.site_surveys set scheduled_at = $2::timestamptz, notes = coalesce($3, notes),
+              status = case when status = 'scheduled' then 'pending_approval' else status end,
+              updated_at = now()
+        where id = $1::uuid
+        returning id::text, code, status, scheduled_at::text`,
+      [current.id, scheduledAt, input.notes ?? null]
+    );
+    await client.query(
+      `update public.survey_schedule_history
+          set status = 'superseded', decided_at = now()
+        where survey_id = $1::uuid and status = 'pending'`,
+      [current.id]
+    );
+    await client.query(
+      `insert into public.survey_schedule_history (survey_id, proposed_at, requested_by_user_id, request_source, status)
+       values ($1::uuid, $2::timestamptz, $3::uuid, 'technical_office', 'pending')`,
+      [current.id, scheduledAt, user.id]
+    );
+    committed(current.projectId, current.id, current.engineerUserId as string | null);
+    return updated.rows[0];
+  });
 }
 
 export async function approveSurvey(id: string, user: AuthUser = currentUser()) {
@@ -486,8 +502,16 @@ export async function approveSurvey(id: string, user: AuthUser = currentUser()) 
       [current.id, user.id]
     );
     await client.query(
-      `update public.survey_schedule_history set status = 'approved', decided_by_user_id = $2::uuid, decided_at = now()
-        where survey_id = $1::uuid and status = 'pending'`,
+      `update public.survey_schedule_history h
+          set status = 'approved', decided_by_user_id = $2::uuid, decided_at = now()
+        from (
+          select id
+            from public.survey_schedule_history
+           where survey_id = $1::uuid and status = 'pending'
+           order by proposed_at desc, created_at desc
+           limit 1
+        ) latest
+       where h.id = latest.id`,
       [current.id, user.id]
     );
     committed(current.project_uid, current.id, current.engineer_user_id);

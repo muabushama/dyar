@@ -40,6 +40,18 @@ Approved Stitch HTML and screenshots are the visual source of truth for every ne
 - Forms use aligned grids (`.quotes-form-grid` or the module equivalent).
 - These rules hold on desktop and mobile, and in light and dark themes. Prefer shared CSS over one-off patches.
 
+## Visual consistency (permanent)
+
+Preserve DYAR branding, fonts, and approved Stitch layouts. Do not override an intentional canvas for generic tokens.
+
+- Page titles: `text-headline-lg` (24px).
+- Section headings: `text-title-lg` (18px).
+- Body: `text-body-md` (14px) with comfortable line height.
+- Labels / secondary: `text-label-sm` / `text-body-sm`.
+- Standard inputs and primary buttons: 40px (`--control-height-md`). Compact desktop: 32px (`--control-height-sm`). Mobile touch: 44px (`--control-height-touch`).
+- Spacing scale: 4, 8, 12, 16, 24px.
+- Equal card heights in a row; consistent Save/Cancel placement; drawers from inline-end (RTL physical left, LTR physical right).
+
 ## Runtime
 
 - Single worktree: Next `3000`, API `4000`. Do not start extra port pairs.

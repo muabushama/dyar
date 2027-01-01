@@ -309,7 +309,16 @@ export async function crmAnalytics(raw: Record<string, unknown> = {}, user: Auth
        and ($3::uuid is null or l.campaign_id = $3::uuid)
        ${extraLeadFilters}
        and ${leadDated.sql}
-     group by 1`,
+     group by 1
+     order by case l.status
+       when 'new' then 1
+       when 'visit' then 2
+       when 'drawings' then 3
+       when 'negotiation' then 4
+       when 'contracted' then 5
+       when 'lost' then 6
+       else 9
+     end, l.status`,
     datedLeadParams
   );
   const contractedProjects = await query<{ n: string }>(
@@ -390,15 +399,24 @@ export async function crmAnalytics(raw: Record<string, unknown> = {}, user: Auth
     locationDistribution: locations.rows.map((row) => ({ location: row.area_name, count: Number(row.n) })),
     finishingDistribution: finishing.rows.map((row) => ({ finishing: row.finishing_status, count: Number(row.n) })),
     conversionFunnel: funnel.rows.map((row) => ({ status: row.status, count: Number(row.n) })),
+    conversionFunnelMode: 'current_stage_distribution',
+    funnelDenominator: cohortCaptured,
+    conversionCumulative: {
+      captured: cohortCaptured,
+      contracted: cohortContracted,
+      lost: Number(lostLeads.rows[0]?.n || 0),
+    },
     contractedProjectCount: Number(contractedProjects.rows[0]?.n || 0),
     metricScope: {
       uniqueCustomers: 'lifetime',
       newlyRegistered: 'selected-period',
       totalLeadsInCohort: 'selected-period',
+      conversionFunnel: 'current-stage distribution of the capture cohort',
       leadConversionRate: 'selected-period capture cohort',
       periodConversions: 'selected-period',
     },
     formulas: {
+      conversionFunnel: 'current-stage lead counts / totalLeadsInCohort (same capture window; not status=new only)',
       leadConversionRate: 'convertedLeadsInCohort / totalLeadsInCohort (same capture window)',
       periodConversions: 'lead_conversion_events.occurred_at in range',
       newlyAcquiredCustomers: 'customers.first_converted_at in range',

@@ -153,7 +153,7 @@ export function TechDrawingsPanel({
             )}
             {can('drawings.upload') && !locked ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input type="file" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) { onUploadRevision(String(drawing.id), file, notes); setNotes(''); } }} />
+                <input type="file" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; if (file) { onUploadRevision(String(drawing.id), file, notes); setNotes(''); event.target.value = ''; } }} />
               </div>
             ) : null}
             {!locked ? (
@@ -194,7 +194,7 @@ export function TechDrawingsPanel({
         empty={t('لا رسومات', 'No drawings')}
         columns={[
           { key: 'code', header: t('الكود', 'Code'), render: (row) => (
-            <button type="button" className="font-mono text-primary underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
+            <button type="button" className="font-mono text-info underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
           ) },
           { key: 'title', header: t('العنوان', 'Title'), render: (row) => row.title || '—' },
           { key: 'project_code', header: t('المشروع', 'Project'), render: (row) => row.project_code || '—' },

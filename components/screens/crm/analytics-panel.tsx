@@ -414,8 +414,15 @@ export function AnalyticsPanel({
             </Surface>
             <Surface className="lg:col-span-6">
               <h3 className="mb-3 font-headline text-[18px] font-semibold text-on-surface">{t('قمع التحويل', 'Conversion funnel')}</h3>
+              <p className="mb-3 font-body text-body-sm text-on-surface-variant">
+                {t(
+                  'توزيع المرحلة الحالية من كل فرص الاكتساب في الفترة. التحويل التراكمي هو المتعاقد ÷ نفس المجموعة.',
+                  'Current-stage share of the full capture cohort. Cumulative conversion is contracted ÷ the same cohort.'
+                )}
+              </p>
               <FunnelChart
                 empty={t('لا بيانات', 'No data')}
+                denominator={Number(data.funnelDenominator ?? data.totalLeadsInCohort ?? 0)}
                 steps={((data.conversionFunnel as Array<{ status: string; count: number }>) || []).map((item) => ({
                   id: item.status,
                   label: stageLabel(item.status, lang),

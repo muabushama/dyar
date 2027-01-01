@@ -42,6 +42,7 @@ export interface ProjectRow {
   ar_pm: string;
   en_pm: string;
   contract: string | number | null;
+  revised_contract?: string | number | null;
   cost: string | number | null;
   profit: string | number | null;
   completion: number;
@@ -222,6 +223,7 @@ function mapProject(row: ProjectRow): ProjectItem {
     arPm: row.ar_pm,
     enPm: row.en_pm,
     contract: moneyField(row.contract),
+    revisedContract: moneyField(row.revised_contract ?? row.contract),
     cost: moneyField(row.cost),
     profit: moneyField(row.profit),
     completion: Number(row.completion),

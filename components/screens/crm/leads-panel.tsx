@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { datetimeLocalToIso } from '@/lib/business-time';
 import { isAccessDenied } from '@/lib/dyar-api';
 import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { z } from 'zod';
@@ -144,6 +145,7 @@ export function LeadsPanel({
   const [loading, setLoading] = useState(!initialLeads);
   const [rows, setRows] = useState<CrmLead[]>(initialLeads?.value.items ?? []);
   const [pipeline, setPipeline] = useState<CrmLead[]>(peekPage<CrmLead>('/api/crm/leads', { q, limit: 100, offset: 0 })?.value.items ?? []);
+  const [collapsedEmpty, setCollapsedEmpty] = useState<Record<string, boolean>>({});
   const [total, setTotal] = useState(initialLeads?.value.total ?? 0);
   const [statusFilter, setStatusFilter] = useState('');
   const [customers, setCustomers] = useState<CrmCustomer[]>([]);
@@ -409,7 +411,7 @@ export function LeadsPanel({
           setBusy(false);
           return;
         }
-        await requestLeadSurvey(active.id, { scheduledAt: new Date(surveyAt).toISOString(), notes: surveyNotes || undefined });
+        await requestLeadSurvey(active.id, { scheduledAt: datetimeLocalToIso(surveyAt), notes: surveyNotes || undefined });
         onToast(t('تم طلب المعاينة', 'Survey requested'));
       }
       close();
@@ -545,18 +547,30 @@ export function LeadsPanel({
           <section aria-label={t('لوحة مراحل فرص المبيعات', 'Sales opportunity pipeline')} className="crm-kanban">
             {STAGE_OPTIONS.filter((stage) => stage.value !== 'lost').map((stage) => {
               const items = pipeline.filter((item) => item.status === stage.value);
+              const emptyCollapsed = items.length === 0 && collapsedEmpty[stage.value] !== false;
               return (
                 <div key={stage.value} className="crm-kanban-col">
                   <header className="flex items-center justify-between gap-2 px-1">
                     <div className="flex min-w-0 items-center gap-2">
                       <span className={`h-2 w-2 shrink-0 rounded-full ${STAGE_DOT[stage.value] || 'bg-outline'}`} />
-                      <h2 className="truncate font-headline text-[15px] font-semibold text-on-surface">{lang === 'ar' ? stage.shortAr : stage.shortEn}</h2>
+                      <h2 className="truncate font-headline text-title-md font-semibold text-on-surface">{lang === 'ar' ? stage.shortAr : stage.shortEn}</h2>
                     </div>
-                    <span className="rounded-full border border-outline-variant bg-surface px-2 py-0.5 font-label text-label-sm text-on-surface-variant tabular-nums">
-                      {items.length}
-                    </span>
+                    <div className="flex items-center gap-1">
+                      <span className="rounded-full border border-outline-variant bg-surface px-2 py-0.5 font-label text-label-sm text-on-surface-variant tabular-nums">
+                        {items.length}
+                      </span>
+                      {items.length === 0 ? (
+                        <button
+                          type="button"
+                          className="font-label text-label-sm text-info underline"
+                          onClick={() => setCollapsedEmpty((current) => ({ ...current, [stage.value]: emptyCollapsed ? false : true }))}
+                        >
+                          {emptyCollapsed ? t('عرض', 'Show') : t('طي', 'Hide')}
+                        </button>
+                      ) : null}
+                    </div>
                   </header>
-                  {items.length ? items.map((item) => (
+                  {emptyCollapsed ? null : items.length ? items.map((item) => (
                     <article key={item.id} className="crm-card flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <button type="button" className="min-w-0 text-start" onClick={() => void open(item, 'detail')}>
@@ -657,7 +671,7 @@ export function LeadsPanel({
         icon={<CrmIcon name="add" />}
         title={t('إضافة فرصة بيع', 'Add sales opportunity')}
         closeLabel={t('إغلاق', 'Close')}
-        footerHint={t('تُحفظ الفرصة على العميل القائم دون اختراع عميل جديد.', 'The opportunity is saved on an existing customer without creating a new one.')}
+        footerHint={t('الحقول المطلوبة معلّمة بنجمة. تُحفظ الفرصة على عميل قائم دون اختراع عميل جديد.', 'Required fields are marked with an asterisk. The opportunity is saved on an existing customer without creating a new one.')}
         footer={
           <>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>

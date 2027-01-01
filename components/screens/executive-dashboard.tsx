@@ -43,14 +43,17 @@ export function ExecutiveDashboardScreen() {
       }
     };
     const hasContract = baseProjects.some((p) => p.contract != null && p.contract !== '');
+    const hasRevised = baseProjects.some((p) => p.revisedContract != null && p.revisedContract !== '');
     const hasCost = baseProjects.some((p) => p.cost != null && p.cost !== '');
     const hasProfit = baseProjects.some((p) => p.profit != null && p.profit !== '');
     const totalContract = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.contract)), '0');
+    const totalRevised = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.revisedContract ?? p.contract)), '0');
     const actualExpenses = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.cost)), '0');
     const realizedProfit = baseProjects.reduce((acc, p) => moneyAdd(acc, asMoney(p.profit)), '0');
     const delayedCount = baseProjects.filter((p) => p.status === 'delayed').length;
     return {
       contract: hasContract ? totalContract : null,
+      revised: hasRevised || hasContract ? totalRevised : null,
       collected: null as string | null,
       outstanding: null as string | null,
       expenses: hasCost ? actualExpenses : null,
@@ -125,32 +128,21 @@ export function ExecutiveDashboardScreen() {
       icon: 'contract',
       tone: 'bg-accent-container text-on-accent-container',
       trend:
-        lang === 'ar' ? 'من المشاريع الظاهرة في النطاق الحالي' : 'From projects in the current scope',
+        lang === 'ar' ? 'القيمة الأصلية المعتمدة للعقد، دون الملاحق' : 'Original confirmed contractual amount, excluding addenda',
       trendColor: 'text-on-success-container',
       wide: false,
     },
     {
-      key: 'collected',
-      label: lang === 'ar' ? 'إجمالي المتحصلات' : 'Collected Payments',
-      val: unavailableLabel(lang),
-      icon: 'payments',
-      tone: 'bg-success-container text-on-success-container',
+      key: 'revised',
+      label: lang === 'ar' ? 'القيمة المعدّلة بعد الملاحق' : 'Revised contract value',
+      val: totals.revised == null ? unavailableLabel(lang) : fmtCurrency(totals.revised),
+      icon: 'contract',
+      tone: 'bg-primary-container text-on-primary-container',
       trend:
         lang === 'ar'
-          ? 'لا توجد واجهة متحصلات في هذه المرحلة'
-          : 'No collections API in this phase',
-      trendColor: 'text-on-success-container',
-      wide: false,
-    },
-    {
-      key: 'outstanding',
-      label: lang === 'ar' ? 'مستحقات لدى العملاء' : 'Outstanding Payments',
-      val: unavailableLabel(lang),
-      icon: 'pending_actions',
-      tone: 'bg-warning-container text-on-warning-container',
-      trend:
-        lang === 'ar' ? 'لا توجد واجهة مستحقات في هذه المرحلة' : 'No receivables API in this phase',
-      trendColor: 'text-accent',
+          ? 'الأصل مضافًا إليه الملاحق المقبولة فقط. ليس إيرادًا ولا تحصيلًا ولا ربحًا'
+          : 'Original plus accepted addenda only. Not revenue, collections, or profit',
+      trendColor: 'text-on-surface-variant',
       wide: false,
     },
     {
@@ -262,24 +254,6 @@ export function ExecutiveDashboardScreen() {
               <option value="month">{lang === 'ar' ? 'ديسمبر 2026' : 'December 2026'}</option>
             </select>
 
-            <select
-              value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-              aria-label="Project Filter"
-              className="rounded-full border border-outline-variant bg-surface px-4 py-2 text-body-sm text-on-surface focus:border-accent focus:outline-none"
-            >
-              <option value="all">
-                {lang === 'ar'
-                  ? `جميع المشاريع (${fmtNum(state.projects.length)})`
-                  : `All Projects (${state.projects.length})`}
-              </option>
-              {state.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {lang === 'ar' ? p.arName : p.enName}
-                </option>
-              ))}
-            </select>
-
             <button
               type="button"
               onClick={handleExportCsv}
@@ -314,6 +288,11 @@ export function ExecutiveDashboardScreen() {
           </article>
         ))}
       </section>
+      <p className="rounded-md border border-outline-variant bg-surface-subtle px-4 py-3 font-body text-body-sm text-on-surface-variant">
+        {lang === 'ar'
+          ? `المتحصّلات ومستحقات العملاء ${unavailableLabel(lang)} — لا واجهة تحصيل أو ذمم في هذه المرحلة. المؤشرات الظاهرة أعلاه من صلاحياتك على المشاريع.`
+          : `Collected and outstanding payments ${unavailableLabel(lang)} — no collections or receivables API in this phase. Visible KPIs above use your project financial permissions.`}
+      </p>
 
       {/* Analytics Row: Financial Chart (7 cols) + Pending Executive Approvals (5 cols) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -589,13 +568,30 @@ export function ExecutiveDashboardScreen() {
                 : 'Contract value, actual cost, profitability, and delivery schedule'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              aria-label={lang === 'ar' ? 'تصفية المشروع' : 'Project filter'}
+              className="min-h-10 rounded border border-outline-variant bg-surface px-3 py-2 text-body-sm text-on-surface focus:border-accent focus:outline-none"
+            >
+              <option value="all">
+                {lang === 'ar'
+                  ? `جميع المشاريع (${fmtNum(state.projects.length)})`
+                  : `All Projects (${state.projects.length})`}
+              </option>
+              {state.projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {lang === 'ar' ? p.arName : p.enName}
+                </option>
+              ))}
+            </select>
             <input
               type="search"
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
               placeholder={lang === 'ar' ? 'تصفية المشاريع...' : 'Filter projects...'}
-              className="rounded border border-outline-variant bg-surface-subtle px-3 py-1.5 text-body-sm text-on-surface placeholder:text-outline focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="min-h-10 rounded border border-outline-variant bg-surface-subtle px-3 py-2 text-body-sm text-on-surface placeholder:text-outline focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
         </header>

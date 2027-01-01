@@ -174,18 +174,27 @@ export function LineChart({
 export function FunnelChart({
   steps,
   empty,
+  denominator,
 }: {
   steps: ChartItem[];
   empty: string;
+  denominator?: number;
 }) {
   if (!steps.length) return <p className="font-body text-body-sm text-on-surface-variant">{empty}</p>;
-  const first = steps[0]?.value || 0;
+  const order = ['new', 'visit', 'drawings', 'negotiation', 'contracted', 'lost'];
+  const ordered = [...steps].sort((a, b) => {
+    const ai = order.indexOf(String(a.id));
+    const bi = order.indexOf(String(b.id));
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+  const cohort = denominator && denominator > 0 ? denominator : ordered.reduce((sum, step) => sum + (step.value || 0), 0);
+  const first = cohort;
   const colors = COLORS;
   return (
     <div className="flex flex-col gap-4">
-      {steps.map((step, index) => {
+      {ordered.map((step, index) => {
         const pct = first ? Math.round((step.value / first) * 1000) / 10 : 0;
-        const last = index === steps.length - 1;
+        const last = index === ordered.length - 1;
         return (
         <div key={rowKey('funnel', index)} className="flex flex-col gap-1">
           <div className="flex items-center justify-between gap-2">

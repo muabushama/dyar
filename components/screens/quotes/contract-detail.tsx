@@ -8,6 +8,20 @@ import { QuotesWorkflow, STATUS_LABELS, egpDisplay, quotesDate, statusLabel, tFo
 
 type StageDraft = { name: string; amount: string; percent: string; dueOn: string; conditions: string; notes: string };
 
+function auditActionLabel(action: string, lang: Lang) {
+  const key = String(action || '');
+  const map: Record<string, { ar: string; en: string }> = {
+    'contracts.created': { ar: 'إنشاء العقد', en: 'Contract created' },
+    'contracts.pending_approval': { ar: 'إرسال للاعتماد', en: 'Submitted for approval' },
+    'contracts.approved': { ar: 'اعتماد العقد', en: 'Contract approved' },
+    'contracts.confirmed': { ar: 'تأكيد التعاقد والتسليم', en: 'Contract confirmed and handed off' },
+    'contracts.confirm': { ar: 'تأكيد التعاقد والتسليم', en: 'Contract confirmed and handed off' },
+  };
+  const hit = map[key];
+  if (hit) return lang === 'ar' ? hit.ar : hit.en;
+  return key || (lang === 'ar' ? 'حدث' : 'Event');
+}
+
 export function ContractDetail({
   lang,
   row,
@@ -210,8 +224,8 @@ export function ContractDetail({
       </article>
       ) : null}
 
-      {section === 'addenda' || section === 'docs' || section === 'audit' ? (
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {section === 'addenda' ? (
+      <div className="grid grid-cols-1 gap-4">
         <article className="rounded-md border border-outline-variant bg-surface p-6">
           <h2 className="font-headline text-headline-sm">{t('ملخص الملاحق', 'Addenda summary')}</h2>
           {addenda.length === 0 ? <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا ملاحق', 'No addenda')}</p> : (
@@ -227,18 +241,39 @@ export function ContractDetail({
             </ul>
           )}
         </article>
-        <article className="rounded-md border border-outline-variant bg-surface p-6">
-          <h2 className="font-headline text-headline-sm">{t('المعالم والمستندات', 'Milestones and documents')}</h2>
-          {milestones.length === 0 ? <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا معالم مسجّلة', 'No milestones recorded')}</p> : (
-            <ul className="mt-2 flex flex-col gap-2">
-              {milestones.map((item) => (
-                <li key={String(item.id)} className="font-body text-body-sm">{String(item.name || item.title || '—')} · {quotesDate(item.due_on || item.created_at, lang)}</li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-3 font-caption text-caption text-on-surface-variant">{t('لا مستندات موقّعة مرفوعة بعد (تخزين الملفات الحالي).', 'No signed documents uploaded yet (current file storage).')}</p>
-        </article>
       </div>
+      ) : null}
+
+      {section === 'docs' ? (
+      <article className="rounded-md border border-outline-variant bg-surface p-6">
+        <h2 className="font-headline text-headline-sm">{t('المعالم والمستندات', 'Milestones and documents')}</h2>
+        {milestones.length === 0 ? <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا معالم مسجّلة', 'No milestones recorded')}</p> : (
+          <ul className="mt-2 flex flex-col gap-2">
+            {milestones.map((item) => (
+              <li key={String(item.id)} className="font-body text-body-sm">{String(item.name || item.title || '—')} · {quotesDate(item.due_on || item.created_at, lang)}</li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 font-caption text-caption text-on-surface-variant">{t('لا مستندات موقّعة مرفوعة بعد (تخزين الملفات الحالي).', 'No signed documents uploaded yet (current file storage).')}</p>
+      </article>
+      ) : null}
+
+      {section === 'audit' ? (
+      <article className="rounded-md border border-outline-variant bg-surface p-6">
+        <h2 className="font-headline text-headline-sm">{t('سجل التدقيق والتسليم', 'Audit and handoff')}</h2>
+        {((row.auditEvents as Array<Record<string, string>>) || []).length === 0 ? (
+          <p className="mt-2 font-body text-body-sm text-on-surface-variant">{t('لا أحداث تدقيق مسجّلة لهذا العقد.', 'No audit events are recorded for this contract.')}</p>
+        ) : (
+          <ul className="mt-2 flex flex-col gap-2">
+            {((row.auditEvents as Array<Record<string, string>>) || []).map((item, index) => (
+              <li key={`${item.action}-${item.occurred_at}-${index}`} className="flex flex-wrap justify-between gap-2 border-b border-outline-variant py-2 font-body text-body-sm">
+                <span>{auditActionLabel(item.action, lang)}</span>
+                <span className="font-mono text-on-surface-variant" dir="ltr">{quotesDate(item.occurred_at, lang)}{item.actor ? ` · ${item.actor}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
       ) : null}
     </div>
   );

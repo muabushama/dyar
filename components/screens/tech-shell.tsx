@@ -28,6 +28,8 @@ import {
   type TechWorkspaceRow,
 } from '@/lib/tech-api';
 import type { TechEngineer, TechProduct, TechUom } from '@/lib/tech-types';
+import { datetimeLocalToIso, isoToDatetimeLocal } from '@/lib/business-time';
+import { DyarApiError } from '@/lib/dyar-api';
 import { TECH_TABS, confirmDiscard, tFor } from './tech/tech-ui';
 import { TechOverviewPanel } from './tech/overview-panel';
 import { TechWorkspacesPanel } from './tech/workspaces-panel';
@@ -35,6 +37,21 @@ import { SurveyCompleteFields, TechSurveysPanel } from './tech/surveys-panel';
 import { TechDrawingsPanel } from './tech/drawings-panel';
 import { TechRequirementsPanel } from './tech/requirements-panel';
 import { TechBoqPanel } from './tech/boq-panel';
+
+function techErrorMessage(err: unknown, t: (ar: string, en: string) => string) {
+  const message = err instanceof Error ? err.message : '';
+  const code = err instanceof DyarApiError ? err.code : '';
+  if (code === 'NOT_CONFIGURED' || /File storage is not configured|DYAR_FILE_STORAGE_DIR/i.test(message)) {
+    return t(
+      'تخزين الملفات غير مُعد. اضبط مجلد تخزين خاص خارج مسار التطبيق ثم أعد المحاولة.',
+      'Private file storage is not configured. Set a persistent directory outside the app path, then retry.'
+    );
+  }
+  if (/Drawing approval requires an uploaded document/i.test(message)) {
+    return t('لا يمكن اعتماد الرسمة قبل حفظ ملف النسخة.', 'Drawing approval requires a saved document.');
+  }
+  return message || t('فشلت العملية', 'Action failed');
+}
 
 export function TechShell() {
   const { lang, session, showToast, fmtDate, fmtDateTime } = useDyar();
@@ -88,7 +105,7 @@ export function TechShell() {
       setDrawer(null);
       setForm({});
     } catch (err) {
-      toast(err instanceof Error ? err.message : t('فشلت العملية', 'Action failed'), 'danger');
+      toast(techErrorMessage(err, t), 'danger');
     } finally {
       setBusy(false);
     }
@@ -186,7 +203,7 @@ export function TechShell() {
             onReschedule={(survey: TechSurveyRow) => {
               setActiveSurveyId(survey.id);
               setForm({
-                scheduledAt: survey.scheduledAt ? survey.scheduledAt.slice(0, 16) : '',
+                scheduledAt: survey.scheduledAt ? isoToDatetimeLocal(survey.scheduledAt) : '',
                 notes: survey.notes || '',
               });
               setDrawer('reschedule');
@@ -260,7 +277,7 @@ export function TechShell() {
       <Drawer open={drawer === 'survey'} onClose={closeDrawer} title={t('جدولة معاينة', 'Schedule survey')} footer={<Button type="submit" form="tech-survey-form" disabled={busy}>{t('حفظ', 'Save')}</Button>}>
         <form id="tech-survey-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
-          void run(() => createTechSurvey({ projectId: form.projectId, engineerUserId: form.engineerUserId, scheduledAt: form.scheduledAt, notes: form.notes }), t('حُفظ الموعد', 'Scheduled'));
+          void run(() => createTechSurvey({ projectId: form.projectId, engineerUserId: form.engineerUserId, scheduledAt: datetimeLocalToIso(form.scheduledAt), notes: form.notes }), t('حُفظ الموعد', 'Scheduled'));
         }}>
           <SelectField label={t('ملف العمل', 'Workspace')} required value={form.projectId || ''} onChange={(e) => setForm({ ...form, projectId: e.target.value })} options={projectOptions} placeholder={t('اختر مشروعًا مصرحًا', 'Select an authorized project')} />
           <SelectField label={t('المهندس', 'Engineer')} required value={form.engineerUserId || ''} onChange={(e) => setForm({ ...form, engineerUserId: e.target.value })} options={engineers.map((item) => ({ value: item.id, label: lang === 'ar' ? item.arName : item.enName }))} placeholder={t('اختر', 'Select')} />
@@ -273,7 +290,7 @@ export function TechShell() {
         <form id="tech-reschedule-form" className="flex flex-col gap-3" onSubmit={(event) => {
           event.preventDefault();
           if (!activeSurveyId) return;
-          void run(() => patchTechSurvey(activeSurveyId, { scheduledAt: form.scheduledAt, notes: form.notes }), t('عُدّل الموعد', 'Rescheduled'));
+          void run(() => patchTechSurvey(activeSurveyId, { scheduledAt: datetimeLocalToIso(form.scheduledAt), notes: form.notes }), t('عُدّل الموعد', 'Rescheduled'));
         }}>
           <TextField label={t('الموعد', 'Appointment')} type="datetime-local" value={form.scheduledAt || ''} onChange={(e) => setForm({ ...form, scheduledAt: e.target.value })} required />
           <TextAreaField label={t('ملاحظات', 'Notes')} value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} />

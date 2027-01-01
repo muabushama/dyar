@@ -776,7 +776,7 @@ export function ReportsScreen() {
         ))}
       </section>
 
-      <section className="bg-surface border border-outline-variant rounded-md p-4 flex flex-col gap-3 dyar-no-print">
+      <section id="report-filters" className="sticky top-0 z-20 bg-surface border border-outline-variant rounded-md p-4 flex flex-col gap-3 dyar-no-print shadow-sm">
         <div className="flex flex-wrap gap-2">
           {TABS.map((item) => (
             <button
@@ -816,9 +816,14 @@ export function ReportsScreen() {
           <h2 className="font-headline text-title-lg text-primary">
             {t(TABS.find((item) => item.id === tab)?.ar || '', TABS.find((item) => item.id === tab)?.en || '')}
           </h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm tabular-nums">
-            {fmtNum(active.rows.length)}
-          </span>
+          <div className="flex items-center gap-2">
+            <a href="#report-filters" className="font-label text-label-sm text-info underline dyar-no-print">
+              {t('العودة إلى عوامل التصفية', 'Back to filters')}
+            </a>
+            <span className="px-2.5 py-0.5 rounded-full bg-info-container text-on-info-container font-label text-label-sm tabular-nums">
+              {fmtNum(active.rows.length)}
+            </span>
+          </div>
         </header>
         <div className="overflow-x-auto">
           <table className="w-full text-start border-collapse min-w-[720px]">

@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import bidiFactory from 'bidi-js';
 import type { AuthUser } from '../auth/types.js';
 import { quotesFinancialFlags } from '../auth/quotes-access.js';
 import { query } from '../db.js';
 import { forbidden } from '../errors.js';
-import { moneyAdd, moneyFromInput, moneyMul } from '../money.js';
+import { moneyAdd, moneyFromInput, moneyMul, moneySub } from '../money.js';
 import { getQuotation } from './quotes.js';
 
 const ARABIC_RE = /[\u0600-\u06FF]/;
@@ -22,25 +23,33 @@ const BORDER = '#E4E7EC';
 const SUBTLE = '#F9FAFB';
 const SUCCESS = '#067647';
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+function firstExisting(candidates: string[]): string | undefined {
+  return candidates.find((file) => existsSync(file));
+}
+
 async function loadPdfKit(): Promise<typeof import('pdfkit')> {
   const cwd = process.cwd();
-  const nested = `${cwd}/server/node_modules/pdfkit/js/pdfkit.node.mjs`;
-  const root = `${cwd}/node_modules/pdfkit/js/pdfkit.node.mjs`;
-  const file = existsSync(nested) ? nested : root;
-  if (!existsSync(file)) throw new Error(`pdfkit module missing at ${file}`);
+  const file = firstExisting([
+    path.resolve(HERE, '../../node_modules/pdfkit/js/pdfkit.node.mjs'),
+    path.resolve(HERE, '../../../node_modules/pdfkit/js/pdfkit.node.mjs'),
+    path.join(cwd, 'server/node_modules/pdfkit/js/pdfkit.node.mjs'),
+    path.join(cwd, 'node_modules/pdfkit/js/pdfkit.node.mjs'),
+  ]);
+  if (!file) throw new Error('pdfkit module missing next to the API or repository root');
   const mod = (await import(/* webpackIgnore: true */ pathToFileURL(file).href)) as { default: typeof import('pdfkit') };
   return mod.default;
 }
 
 function resolveFontFile(name: string): string {
   const cwd = process.cwd();
-  const candidates = [
-    `${cwd}/server/assets/fonts/${name}`,
-    `${cwd}/assets/fonts/${name}`,
-    `server/assets/fonts/${name}`,
-    `assets/fonts/${name}`,
-  ];
-  const found = candidates.find((file) => existsSync(file));
+  const found = firstExisting([
+    path.resolve(HERE, '../../assets/fonts', name),
+    path.resolve(HERE, '../../../server/assets/fonts', name),
+    path.join(cwd, 'server/assets/fonts', name),
+    path.join(cwd, 'assets/fonts', name),
+  ]);
   if (!found) {
     throw new Error(`Arabic font missing: ${name}. Cairo (or Tajawal) is required.`);
   }
@@ -57,9 +66,12 @@ function pickFonts(): { regular: string; bold: string } {
   }
 }
 
-const picked = pickFonts();
-const FONT_REG = picked.regular;
-const FONT_BOLD = picked.bold;
+let cachedFonts: { regular: string; bold: string } | null = null;
+export function quotePdfFonts(): { regular: string; bold: string } {
+  if (!cachedFonts) cachedFonts = pickFonts();
+  return cachedFonts;
+}
+
 const FONT_DIR = 'server/assets/fonts';
 const BODY = 'Cairo';
 const HEADING = 'CairoBold';
@@ -184,34 +196,32 @@ function formatDate(value: unknown): string {
 }
 
 function registerArabicFonts(doc: PdfDoc): void {
-  if (!existsSync(FONT_REG) || !existsSync(FONT_BOLD)) {
+  const { regular, bold } = quotePdfFonts();
+  if (!existsSync(regular) || !existsSync(bold)) {
     throw new Error('Arabic fonts are required and must not fall back to Helvetica.');
   }
-  doc.registerFont(BODY, FONT_REG);
-  doc.registerFont(HEADING, FONT_BOLD);
+  doc.registerFont(BODY, regular);
+  doc.registerFont(HEADING, bold);
   doc.font(BODY);
 }
 
 function resolveLogoFile(): string {
   const cwd = process.cwd();
-  const candidates = [
-    `${cwd}/server/assets/branding/dyar-logo.png`,
-    `${cwd}/assets/branding/dyar-logo.png`,
-    `${cwd}/public/dyar-logo.png`,
-    `server/assets/branding/dyar-logo.png`,
-    `public/dyar-logo.png`,
-  ];
-  const found = candidates.find((file) => existsSync(file));
+  const found = firstExisting([
+    path.resolve(HERE, '../../assets/branding/dyar-logo.png'),
+    path.resolve(HERE, '../../../server/assets/branding/dyar-logo.png'),
+    path.join(cwd, 'server/assets/branding/dyar-logo.png'),
+    path.join(cwd, 'assets/branding/dyar-logo.png'),
+    path.join(cwd, 'public/dyar-logo.png'),
+  ]);
   if (!found) {
     throw new Error('Official DYAR logo is required: server/assets/branding/dyar-logo.png');
   }
   return found;
 }
 
-const LOGO_FILE = resolveLogoFile();
-
 function drawBrandLogo(doc: PdfDoc, x: number, y: number, width: number, height: number): void {
-  doc.image(LOGO_FILE, x, y, { fit: [width, height], align: 'center', valign: 'center' });
+  doc.image(resolveLogoFile(), x, y, { fit: [width, height], align: 'center', valign: 'center' });
 }
 
 function wrapLogical(doc: PdfDoc, logical: string, width: number, font: string, size: number): string[] {
@@ -414,9 +424,16 @@ export async function renderQuotationPdf(id: string, user: AuthUser): Promise<{ 
     const unitPrice = formatEgp(line.unit_price);
     let lineTotal = String(line.line_sell || '');
     try {
-      lineTotal = moneyMul(moneyFromInput(String(line.quantity || '0')), moneyFromInput(String(line.unit_price || '0')));
+      const stored = moneyFromInput(String(line.line_sell || ''));
+      lineTotal = stored;
     } catch {
-      lineTotal = String(line.unit_price || '0');
+      try {
+        const gross = moneyMul(moneyFromInput(String(line.quantity || '0')), moneyFromInput(String(line.unit_price || '0')));
+        const discount = moneyFromInput(String(line.discount_amount || '0'));
+        lineTotal = moneySub(gross, discount);
+      } catch {
+        lineTotal = String(line.unit_price || '0');
+      }
     }
     const descBox = colBox(1);
     const descLines = wrapLogical(doc, description, descBox.w - pad * 2, BODY, 9).slice(0, 4);
@@ -563,4 +580,6 @@ export async function writePdfFixture(buffer: Buffer, name: string): Promise<str
   return file;
 }
 
-export { FONT_REG, FONT_BOLD, FONT_DIR, shapeArabic as shape };
+export const FONT_REG = () => quotePdfFonts().regular;
+export const FONT_BOLD = () => quotePdfFonts().bold;
+export { FONT_DIR, shapeArabic as shape };

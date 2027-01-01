@@ -119,9 +119,17 @@ function testProjectFinancialRedaction() {
     effectivePermissions: ['projects.read', 'finance.costs.read'],
   };
   const costs = redactProjectFinancials(row, costsOnly);
-  assert.equal(costs.contract, '100.00');
+  assert.equal(costs.contract, null);
   assert.equal(costs.cost, '40.00');
   assert.equal(costs.profit, null);
+  const sellingOnly = {
+    ...sampleUser([{ id: '1', scopeType: 'all_resources', resourceId: null }]),
+    effectivePermissions: ['projects.read', 'finance.selling.read'],
+  };
+  const selling = redactProjectFinancials(row, sellingOnly);
+  assert.equal(selling.contract, '100.00');
+  assert.equal(selling.cost, null);
+  assert.equal(selling.profit, null);
 }
 
 function invokeCsrf(headers: Record<string, string>, method = 'POST'): unknown {

@@ -130,7 +130,7 @@ export function reviewTechDrawing(id: string, body: { action: 'approve' | 'reque
 
 export async function uploadDrawingRevision(id: string, file: File, notes?: string) {
   const headers: Record<string, string> = {
-    'x-dyar-filename': file.name,
+    'x-dyar-filename': encodeURIComponent(file.name),
     'Content-Type': file.type || 'application/octet-stream',
   };
   const qs = notes ? toQuery({ notes }) : '';
@@ -185,7 +185,7 @@ export async function uploadSurveyDocument(id: string, file: File) {
   return dyarRequest(`/api/tech/surveys/${encodeURIComponent(id)}/documents`, {
     method: 'POST',
     headers: {
-      'x-dyar-filename': file.name,
+      'x-dyar-filename': encodeURIComponent(file.name),
       'Content-Type': file.type || 'application/octet-stream',
     },
     body: file,

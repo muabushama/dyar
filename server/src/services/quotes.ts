@@ -737,12 +737,17 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
   );
   if (!found.rows[0]) throw notFound('Quotation', id);
   const lines = await query(
-    `select l.*, l.id::text, uom.code as uom
+    `select l.*, l.id::text, uom.code as uom,
+            coalesce(pl.discount_amount, 0)::text as discount_amount,
+            coalesce(pl.line_sell, (l.quantity * l.unit_price) - coalesce(pl.discount_amount, 0))::text as line_sell
        from public.customer_quote_lines l
        left join public.units_of_measure uom on uom.id = l.uom_id
+       left join public.pricing_lines pl
+         on pl.boq_line_id is not distinct from l.boq_line_id
+        and pl.version_id = $2::uuid
       where l.quote_id = $1::uuid
       order by l.created_at`,
-    [found.rows[0].id]
+    [found.rows[0].id, found.rows[0].pricing_version_id]
   );
   const comms = await query(
     `select * from public.customer_communications where quote_id = $1::uuid order by occurred_at`,
@@ -765,7 +770,12 @@ export async function getQuotation(id: string, user: AuthUser = currentUser()) {
     lines: lines.rows.map((row) => {
       let lineSell: string | undefined;
       try {
-        lineSell = moneyMul(quantityFromInput(String(row.quantity || '0')), moneyFromInput(String(row.unit_price || '0')));
+        const stored = row.line_sell != null ? moneyFromInput(String(row.line_sell)) : undefined;
+        if (stored != null) lineSell = stored;
+        else {
+          const gross = moneyMul(quantityFromInput(String(row.quantity || '0')), moneyFromInput(String(row.unit_price || '0')));
+          lineSell = moneySub(gross, moneyFromInput(String(row.discount_amount || '0')));
+        }
       } catch {
         lineSell = undefined;
       }
@@ -962,6 +972,7 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
     [scoped.id]
   );
   if (!found.rows[0]) throw notFound('Contract', id);
+  const snapshot = await inspectMissingOriginalCostSnapshots(found.rows[0].id);
   const stages = await clientStages(found.rows[0].id, flags);
   const milestones = await query(`select * from public.contract_milestones where contract_id = $1::uuid order by sequence_no`, [
     found.rows[0].id,
@@ -969,6 +980,30 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
   const addenda = await query(`select * from public.contract_addenda where contract_id = $1::uuid order by addendum_no`, [
     found.rows[0].id,
   ]);
+  const audit = await query<{ action: string; occurred_at: string; actor: string | null }>(
+    `select a.action, a.occurred_at::text as occurred_at,
+            coalesce(u.ar_name, u.en_name, u.username) as actor
+       from public.audit_events a
+       left join public.users u on u.id = a.actor_user_id
+      where a.entity_type = 'contracts' and a.entity_id = $1
+      order by a.occurred_at`,
+    [found.rows[0].id]
+  ).catch(() => ({ rows: [] as Array<{ action: string; occurred_at: string; actor: string | null }> }));
+  const timeline: Array<{ action: string; occurred_at: string | null; actor: string | null }> = [];
+  if (found.rows[0].created_at) {
+    timeline.push({ action: 'contracts.created', occurred_at: String(found.rows[0].created_at), actor: null });
+  }
+  if (found.rows[0].approved_at) {
+    timeline.push({ action: 'contracts.approved', occurred_at: String(found.rows[0].approved_at), actor: null });
+  }
+  if (found.rows[0].confirmed_at) {
+    timeline.push({ action: 'contracts.confirmed', occurred_at: String(found.rows[0].confirmed_at), actor: null });
+  }
+  const byAction = new Map(audit.rows.map((row) => [row.action, row]));
+  const auditEvents = [
+    ...timeline.map((row) => byAction.get(row.action) || row),
+    ...audit.rows.filter((row) => !timeline.some((item) => item.action === row.action)),
+  ];
   const revised = flags.selling
     ? moneyAdd(
         moneyFromInput(found.rows[0].contractual_amount || '0'),
@@ -981,6 +1016,8 @@ export async function getContract(id: string, user: AuthUser = currentUser()) {
     milestones: milestones.rows,
     addenda: addenda.rows.map((row) => redactPricing(flags, row)),
     revised_contractual_amount: revised,
+    auditEvents,
+    costSnapshotReview: snapshot.review,
     financial: flags,
   };
 }
@@ -1067,10 +1104,16 @@ export async function createContract(input: { quoteId: string }, user: AuthUser 
          adjustment_kind, source_quote_line_id
        )
        select $1::uuid, l.description, l.quantity, l.unit_price, l.uom_id, l.tax_amount,
-              (l.quantity * l.unit_price), 0, 0, 'add', l.id
+              coalesce(pl.line_sell, (l.quantity * l.unit_price) - coalesce(pl.discount_amount, 0)),
+              coalesce(pl.unit_cost, 0),
+              coalesce(pl.line_cost, l.quantity * coalesce(pl.unit_cost, 0)),
+              'add', l.id
          from public.customer_quote_lines l
+         left join public.pricing_lines pl
+           on pl.boq_line_id is not distinct from l.boq_line_id
+          and pl.version_id = $3::uuid
         where l.quote_id = $2::uuid`,
-      [inserted.rows[0].id, quote.id]
+      [inserted.rows[0].id, quote.id, quote.pricing_version_id]
     );
     noteCommittedSync({});
     return inserted.rows[0];
@@ -1176,6 +1219,13 @@ async function changeContractStatus(id: string, to: string, user: AuthUser, perm
         where id = $1::uuid`,
       [row.id, to, user.id]
     );
+    await writeAudit({
+      actorUserId: user.id,
+      action: `contracts.${to}`,
+      module: 'contracts',
+      entityType: 'contracts',
+      entityId: row.id,
+    });
     noteCommittedSync({});
     return { id: row.id, status: to };
   });
@@ -1202,6 +1252,21 @@ export async function confirmQuotesContract(id: string, user: AuthUser = current
       `update public.contracts set status = 'confirmed', confirmed_at = now(), confirmed_by_user_id = $2::uuid, updated_at = now() where id = $1::uuid`,
       [row.id, user.id]
     );
+    await client.query(
+      `update public.projects
+          set contract = coalesce(nullif(contract, 0), $2),
+              commercial_status = 'contracted',
+              updated_at = now()
+        where id = $1::bigint`,
+      [row.project_id, row.contractual_amount]
+    );
+    await writeAudit({
+      actorUserId: user.id,
+      action: 'contracts.confirm',
+      module: 'contracts',
+      entityType: 'contracts',
+      entityId: row.id,
+    });
     noteCommittedSync({});
     return { id: row.id, status: 'confirmed', conversion };
   });
@@ -1270,6 +1335,7 @@ export async function createAddendum(
   assertPermission(user, 'contracts.manage');
   return withTransaction(async (client) => {
     const contract = await scopedContract(user, input.contractId, client, true);
+    await recoverMissingOriginalCostSnapshots(client, contract.id);
     const max = await client.query<{ n: string }>(`select coalesce(max(addendum_no),0)::text as n from public.contract_addenda where contract_id = $1::uuid`, [
       contract.id,
     ]);
@@ -1318,6 +1384,92 @@ function moneyCmp(left: Money, right: Money): number {
   const delta = moneySub(left, right);
   if (delta === '0') return 0;
   return delta.startsWith('-') ? -1 : 1;
+}
+
+function costLooksMissing(value: string | null | undefined): boolean {
+  try {
+    return moneyCmp(moneyFromInput(value || '0'), '0') === 0;
+  } catch {
+    return true;
+  }
+}
+
+type ApprovedPricingCost =
+  | { status: 'ok'; unitCost: string; lineCost: string }
+  | { status: 'missing' }
+  | { status: 'ambiguous' };
+
+async function lookupApprovedPricingCost(
+  client: pg.PoolClient,
+  contractId: string,
+  sourceQuoteLineId: string | null | undefined
+): Promise<ApprovedPricingCost> {
+  if (!sourceQuoteLineId) return { status: 'missing' };
+  const found = await client.query<{ unit_cost: string; line_cost: string }>(
+    `select pl.unit_cost::text as unit_cost, coalesce(pl.line_cost, 0)::text as line_cost
+       from public.contracts c
+       join public.customer_quotes q on q.id = c.accepted_quote_id
+       join public.customer_quote_lines ql on ql.quote_id = q.id
+       join public.pricing_lines pl
+         on pl.version_id = q.pricing_version_id
+        and pl.boq_line_id is not distinct from ql.boq_line_id
+      where c.id = $1::uuid and ql.id = $2::uuid`,
+    [contractId, sourceQuoteLineId]
+  );
+  if (!found.rows.length) return { status: 'missing' };
+  const unique = [...new Set(found.rows.map((row) => `${row.unit_cost}\0${row.line_cost}`))];
+  if (unique.length !== 1) return { status: 'ambiguous' };
+  return { status: 'ok', unitCost: found.rows[0].unit_cost, lineCost: found.rows[0].line_cost };
+}
+
+async function inspectMissingOriginalCostSnapshots(contractId: string): Promise<{ review: boolean }> {
+  const missing = await query<{ n: string }>(
+    `select count(*)::text as n
+       from public.contract_lines
+      where contract_id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+    [contractId]
+  );
+  return { review: Number(missing.rows[0]?.n || 0) > 0 };
+}
+
+async function recoverMissingOriginalCostSnapshots(
+  client: pg.PoolClient,
+  contractId: string
+): Promise<{ recovered: number; review: boolean }> {
+  const originals = await client.query<{
+    id: string;
+    quantity: string;
+    cost_unit_price: string;
+    source_quote_line_id: string | null;
+  }>(
+    `select cl.id::text, cl.quantity::text as quantity, cl.cost_unit_price::text as cost_unit_price,
+            cl.source_quote_line_id::text as source_quote_line_id
+       from public.contract_lines cl
+      where cl.contract_id = $1::uuid and cl.addendum_id is null`,
+    [contractId]
+  );
+  let recovered = 0;
+  let review = false;
+  for (const row of originals.rows) {
+    if (!costLooksMissing(row.cost_unit_price)) continue;
+    const found = await lookupApprovedPricingCost(client, contractId, row.source_quote_line_id);
+    if (found.status !== 'ok') {
+      review = true;
+      continue;
+    }
+    const lineCost =
+      found.lineCost && !costLooksMissing(found.lineCost)
+        ? found.lineCost
+        : moneyMul(moneyFromInput(row.quantity || '0'), found.unitCost);
+    await client.query(
+      `update public.contract_lines
+          set cost_unit_price = $2, line_cost = $3
+        where id = $1::uuid and addendum_id is null and cost_unit_price = 0`,
+      [row.id, found.unitCost, lineCost]
+    );
+    recovered += 1;
+  }
+  return { recovered, review };
 }
 
 function moneyAbs(value: Money): Money {
@@ -1530,11 +1682,20 @@ async function resolveCanonicalAddendumSource(
     sourceBoqLineId,
   });
   const effectiveQuantity = moneyAdd(moneyFromInput(quantity), await acceptedQtyAdjustSum(client, contractId, addendumId, keys));
+  let costUnitPrice = fromContract?.cost_unit_price || '0';
+  if (costLooksMissing(costUnitPrice)) {
+    const recovered = await lookupApprovedPricingCost(client, contractId, sourceQuoteLineId);
+    if (recovered.status === 'ok') {
+      costUnitPrice = recovered.unitCost;
+    } else if (kind !== 'add') {
+      throw badRequest('Original contract cost snapshot is missing or ambiguous. Review before this adjustment.');
+    }
+  }
   return {
     quantity,
     effectiveQuantity,
     unit_price: fromContract?.unit_price || fromQuote?.unit_price || '0',
-    cost_unit_price: fromContract?.cost_unit_price || '0',
+    cost_unit_price: costUnitPrice,
     uom_id: fromContract?.uom_id || fromQuote?.uom_id || fromBoq?.uom_id || null,
     sourceLineId,
     sourceQuoteLineId,
@@ -1675,6 +1836,7 @@ async function revertAddendumToDraft(client: pg.PoolClient, addendumId: string) 
 }
 
 async function assertStoredAddendumImpactsFresh(client: pg.PoolClient, contractId: string, addendumId: string) {
+  await recoverMissingOriginalCostSnapshots(client, contractId);
   const header = await client.query<{ selling_amount: string; cost_amount: string }>(
     `select selling_amount::text as selling_amount, cost_amount::text as cost_amount
        from public.contract_addenda where id = $1::uuid`,
@@ -1741,6 +1903,7 @@ export async function saveAddendumLines(
     await lockContractAddendumGraph(client, peek.contract_id);
     const addendum = await scopedAddendum(user, id, client, true);
     if (addendum.status !== 'draft') throw conflict('Only draft addenda can be edited');
+    await recoverMissingOriginalCostSnapshots(client, addendum.contract_id);
     await assertAddendumSourceMutations(client, addendum.contract_id, addendum.id, lines);
     await client.query(`delete from public.contract_lines where addendum_id = $1::uuid`, [addendum.id]);
     let sell: Money = '0';

@@ -8,6 +8,7 @@ import { getSyncEpoch } from '@/lib/sync/session-epoch';
 import { useResourceSync } from '@/lib/sync/use-resource-sync';
 import { RESOURCE_FAMILIES } from '@/lib/sync/registry';
 import type { Lang } from '@/lib/dyar-types';
+import { isoToDatetimeLocal } from '@/lib/business-time';
 import { matchesTechRecord, monthBounds, shiftMonth } from '@/lib/tech-record';
 import { downloadTechFile, getTechSurvey, listTechSurveys, type TechSurveyRow } from '@/lib/tech-api';
 import { requestSourceLabel, surveyStatusLabel } from '@/lib/tech-labels';
@@ -140,7 +141,7 @@ export function TechSurveysPanel({
       const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
       list.push({
         iso,
-        items: rows.filter((row) => (row.scheduledAt || '').slice(0, 10) === iso),
+        items: rows.filter((row) => isoToDatetimeLocal(row.scheduledAt || '').slice(0, 10) === iso),
       });
     }
     return list;
@@ -301,7 +302,7 @@ export function TechSurveysPanel({
           empty={t('لا معاينات', 'No surveys')}
           columns={[
             { key: 'code', header: t('الكود', 'Code'), render: (row) => (
-              <button type="button" className="font-mono text-primary underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
+              <button type="button" className="font-mono text-info underline" dir="ltr" onClick={() => onOpenRecord(row.code || row.id)}>{row.code}</button>
             ) },
             { key: 'projectCode', header: t('المشروع', 'Project'), render: (row) => row.projectCode || '—' },
             { key: 'customerName', header: t('العميل', 'Customer'), render: (row) => row.customerName || '—' },

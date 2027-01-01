@@ -31,7 +31,7 @@ export function Dialog({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose();
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -92,7 +92,7 @@ export function Dialog({
         )}
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="font-headline text-headline-md text-primary">
+          <h2 id={titleId} className="font-headline text-title-lg text-primary">
             {title}
           </h2>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label={closeLabel}>
@@ -100,7 +100,7 @@ export function Dialog({
           </Button>
         </div>
         <div className="flex flex-col gap-3">{children}</div>
-        {footer ? <div className="flex flex-wrap justify-end gap-2">{footer}</div> : null}
+        {footer ? <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div> : null}
       </div>
     </div>,
     document.body

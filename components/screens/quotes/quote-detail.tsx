@@ -55,24 +55,6 @@ export function QuotationDetail({
 
   return (
     <div className="flex flex-col gap-6">
-      <QuotesWorkflow
-        lang={lang}
-        currentId={currentId}
-        nextAction={
-          status === 'draft'
-            ? t('استكمال البيانات التجارية ثم الإرسال للاعتماد', 'Complete commercial data then submit for approval')
-            : status === 'pending_approval'
-              ? t('اعتماد العرض', 'Approve the quotation')
-              : status === 'approved'
-                ? t('إرسال العرض للعميل', 'Send the quotation to the customer')
-                : status === 'sent' || status === 'negotiation'
-                  ? t('تسجيل قرار العميل', 'Record the customer decision')
-                  : status === 'accepted'
-                    ? t('تجهيز العقد من العرض المقبول', 'Prepare a contract from the accepted quotation')
-                    : undefined
-        }
-        blockedReason={locked ? t('العرض مغلق. التعديل يتطلب مراجعة معتمدة حسب دورة الاعتماد.', 'This quotation is locked. Changes require an authorized revision.') : undefined}
-      />
       <section className="flex flex-wrap items-start justify-between gap-4 rounded-md border border-outline-variant bg-surface p-6">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -143,6 +125,31 @@ export function QuotationDetail({
           </Button>
         </div>
       </section>
+      <details className="rounded-md border border-outline-variant bg-surface p-4">
+        <summary className="cursor-pointer font-headline text-title-lg text-on-surface">
+          {t('مسار الاعتماد والمستندات', 'Approval workflow and documents')}
+        </summary>
+        <div className="mt-4">
+          <QuotesWorkflow
+            lang={lang}
+            currentId={currentId}
+            nextAction={
+              status === 'draft'
+                ? t('استكمال البيانات التجارية ثم الإرسال للاعتماد', 'Complete commercial data then submit for approval')
+                : status === 'pending_approval'
+                  ? t('اعتماد العرض', 'Approve the quotation')
+                  : status === 'approved'
+                    ? t('إرسال العرض للعميل', 'Send the quotation to the customer')
+                    : status === 'sent' || status === 'negotiation'
+                      ? t('تسجيل قرار العميل', 'Record the customer decision')
+                      : status === 'accepted'
+                        ? t('تجهيز العقد من العرض المقبول', 'Prepare a contract from the accepted quotation')
+                        : undefined
+            }
+            blockedReason={locked ? t('العرض مغلق. التعديل يتطلب مراجعة معتمدة حسب دورة الاعتماد.', 'This quotation is locked. Changes require an authorized revision.') : undefined}
+          />
+        </div>
+      </details>
 
       <article className="quotes-sheet-wrap overflow-x-auto rounded-md border border-outline-variant bg-surface">
         <header className="border-b border-outline-variant px-4 py-3">
@@ -152,13 +159,13 @@ export function QuotationDetail({
           <thead>
             <tr>
               <th>{t('الكود', 'Code')}</th>
-              <th>{t('بيان الأعمال', 'Description')}</th>
-              <th>{t('الكمية', 'Qty')}</th>
+              <th className="quotes-desc">{t('بيان الأعمال', 'Description')}</th>
+              <th className="quotes-num" dir="ltr">{t('الكمية', 'Qty')}</th>
               <th>{t('الوحدة', 'UoM')}</th>
-              {flags.selling ? <th>{t('سعر الوحدة (ج.م)', 'Unit (EGP)')}</th> : null}
-              {flags.selling ? <th>{t('الإجمالي (ج.م)', 'Total (EGP)')}</th> : null}
-              {flags.selling ? <th>{t('خصم', 'Discount')}</th> : null}
-              {flags.selling ? <th>{t('ضريبة', 'Tax')}</th> : null}
+              {flags.selling ? <th className="quotes-num" dir="ltr">{t('سعر الوحدة (ج.م)', 'Unit (EGP)')}</th> : null}
+              {flags.selling ? <th className="quotes-num" dir="ltr">{t('الإجمالي (ج.م)', 'Total (EGP)')}</th> : null}
+              {flags.selling ? <th className="quotes-num" dir="ltr">{t('خصم', 'Discount')}</th> : null}
+              {flags.selling ? <th className="quotes-num" dir="ltr">{t('ضريبة', 'Tax')}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -167,8 +174,8 @@ export function QuotationDetail({
             ) : lines.map((line) => (
               <tr key={String(line.id)}>
                 <td className="font-mono font-bold text-primary" dir="ltr">{line.item_code || '—'}</td>
-                <td className="whitespace-normal font-body text-body-sm">{line.description}</td>
-                <td className="font-mono" dir="ltr">{qtyDisplay(line.quantity)}</td>
+                <td className="quotes-desc font-body text-body-sm">{line.description}</td>
+                <td className="quotes-num font-mono" dir="ltr">{qtyDisplay(line.quantity)}</td>
                 <td>{line.uom || '—'}</td>
                 {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.unit_price ?? line.selling_unit_price, lang)}</td> : null}
                 {flags.selling ? <td className="font-mono" dir="ltr">{egpDisplay(line.line_sell, lang)}</td> : null}

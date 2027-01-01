@@ -5,6 +5,7 @@ import { currentUser } from '../auth/context.js';
 import { assertAssignedVisible, crmAccessSql, resolveCrmAccess } from '../auth/crm-access.js';
 import type { AuthUser } from '../auth/types.js';
 import { query, withTransaction } from '../db.js';
+import { datetimeLocalToIso } from '../business-time.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { parsePage, pageResult, type PageResult } from '../paging.js';
 import { normalizePhone } from '../phone.js';
@@ -1329,16 +1330,17 @@ export async function requestSiteSurvey(
     const projectId = row.preliminary_project_id || row.converted_project_id;
     if (!projectId) throw badRequest('Initialize a preliminary project before scheduling a site survey');
     const code = await nextCode(client, 'site_surveys');
+    const scheduledAt = datetimeLocalToIso(input.scheduledAt);
     const inserted = await client.query(
       `insert into public.site_surveys (code, project_id, engineer_user_id, scheduled_at, status, notes)
        values ($1,$2::bigint,$3::uuid,$4,'pending_approval',$5)
        returning id::text, code, scheduled_at::text, status`,
-      [code, projectId, user.id, input.scheduledAt, input.notes || null]
+      [code, projectId, user.id, scheduledAt, input.notes || null]
     );
     await client.query(
       `insert into public.survey_schedule_history (survey_id, proposed_at, requested_by_user_id, request_source, status)
        values ($1::uuid, $2::timestamptz, $3::uuid, 'crm', 'pending')`,
-      [inserted.rows[0].id, input.scheduledAt, user.id]
+      [inserted.rows[0].id, scheduledAt, user.id]
     );
     await notify(client, 'tech', `طلب معاينة موقع لـ ${row.code}`, `Site survey requested for ${row.code}`);
     await writeAudit({

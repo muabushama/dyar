@@ -19,7 +19,10 @@ import {
   PackagePlus,
   X,
 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { ThemeSwitcher } from '@/components/theme-switcher';
+import { listCustomers } from '@/lib/crm-api';
+import { hrefForCrmTab } from '@/lib/nav/routes';
 import { useDyar } from '@/lib/dyar-context';
 import { NAV_MODULES, ROLES } from '@/lib/dyar-data';
 import { ModuleId } from '@/lib/dyar-types';
@@ -62,8 +65,10 @@ export function DyarShell({
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [customerHits, setCustomerHits] = useState<SearchResultItem[]>([]);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -152,10 +157,33 @@ export function DyarShell({
     .join('')
     .toUpperCase();
 
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!searchOpen || q.length < 2 || !hasPermission('customers.read')) {
+      setCustomerHits([]);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      void listCustomers({ q, limit: 8 })
+        .then((page) => {
+          setCustomerHits(
+            (page.items || []).map((item) => ({
+              id: item.id,
+              label: `${item.code} — ${item.fullName}`,
+              typeLabel: lang === 'ar' ? 'عميل' : 'Customer',
+              module: 'sales' as const,
+            }))
+          );
+        })
+        .catch(() => setCustomerHits([]));
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [hasPermission, lang, searchOpen, searchQuery]);
+
   const searchResults = useMemo<SearchResultItem[]>(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    const results: SearchResultItem[] = [];
+    const results: SearchResultItem[] = [...customerHits];
 
     state.leads.forEach((l) => {
       if (
@@ -229,7 +257,7 @@ export function DyarShell({
     });
 
     return results.slice(0, 8);
-  }, [searchQuery, state, lang]);
+  }, [customerHits, searchQuery, state, lang]);
 
   const unreadCount = state.notifications.filter((n) => !n.read).length;
 
@@ -379,7 +407,11 @@ export function DyarShell({
                         key={`${res.module}-${res.id}`}
                         type="button"
                         onClick={() => {
-                          setActiveModule(res.module);
+                          if (res.module === 'sales' && res.label.includes('CUS-')) {
+                            router.push(hrefForCrmTab('profile', res.id));
+                          } else {
+                            setActiveModule(res.module);
+                          }
                           setSearchOpen(false);
                           setSearchQuery('');
                         }}
