@@ -47,9 +47,9 @@ The median wins because the previous quantity rules, including the room-count ru
 
 ## Drawings
 
-The previous extractor produced no floor areas on these sheets. Written dimensions are now read from the CAD sheet, including numbers the PDF text layer glued together. Metres and millimetres are distinguished from the written values. A printed scale is not trusted. No labelled area was present, so floor, ceiling, wall and opening quantities stay unknown. Room labels were readable on 4 of 8 projects. Local OCR, Apache-2.0, found no room labels on the other four, so coverage stayed at 4 of 8. Door and window marks were not present as text.
+Written CAD sizes are now paired with nearby room labels when two lengths exist. A printed 1:N is a candidate only; it does not void a written dimension-to-vector scale. The CAD sheet is chosen by vectors and dimensions, not by filename order. Dense hatch is not polygonized. Swiss Dwellings compactness filters labelled grid cells.
 
-Sample values checked against the page text matched on the four projects inspected.
+After that pass, measured floor area and perimeter exist on 2 of 8 development projects. Ceiling, wall, door, and window quantities stay missing: no written height and no opening labels. On frozen eval-2 arm D, 16 of 690 predicted lines used a drawing quantity (floor families and skirting); the rest used the historical median. Historical fallback is not engineering success. Arm D did not improve all-target quantity error over the retrieval-corrected default.
 
 ## Datasets
 

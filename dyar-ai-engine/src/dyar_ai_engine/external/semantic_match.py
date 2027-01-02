@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from dyar_ai_engine.canonical.lexicon import MATERIALS, SPELLING, SYNONYMS
 from dyar_ai_engine.canonical.mapping import SourceItem, compare, conflict
 from dyar_ai_engine.canonical.normalize import describe, normalize_item_text
 from dyar_ai_engine.etl.taxonomy import load_extra_synonyms, set_extra_synonyms
@@ -48,9 +49,11 @@ SURFACE_WORDS = {
     "ceiling": ("ceiling", "ceilings", "اسقف", "سقف"),
 }
 ROOM_WORDS = {
-    "bathroom": ("bathroom", "toilet", "حمام"),
-    "kitchen": ("kitchen", "مطبخ"),
+    "bathroom": ("bathroom", "toilet", "حمام", "حمامات", "تواليت"),
+    "kitchen": ("kitchen", "مطبخ", "مطابخ"),
     "bedroom": ("bedroom", "نوم"),
+    "living": ("living", "reception", "صاله", "ريسبشن", "معيشه"),
+    "terrace": ("terrace", "balcony", "تراس", "بلكونه"),
 }
 
 
@@ -219,8 +222,23 @@ def _group_split(groups: pd.Series, *, seed: int = 20270102) -> pd.Series:
     return groups.astype(str).map(assignment)
 
 
+def expand_terminology(text: str) -> str:
+    """Add Arabic construction spelling and synonym tokens. Specification words stay."""
+    folded = normalize_item_text(text)
+    extra: list[str] = []
+    tables = (SPELLING, SYNONYMS, {name: words for name, words in MATERIALS.items()})
+    for table in tables:
+        for canon, variants in table.items():
+            tokens = (canon, *variants)
+            if any(token and token in folded for token in tokens):
+                extra.extend(str(token) for token in tokens if token)
+    if extra:
+        return f"{folded} {' '.join(dict.fromkeys(extra))}"
+    return folded
+
+
 def _tfidf_score(vectorizer: TfidfVectorizer, left: str, right: str) -> float:
-    matrix = vectorizer.transform([normalize_item_text(left), normalize_item_text(right)])
+    matrix = vectorizer.transform([expand_terminology(left), expand_terminology(right)])
     return float(cosine_similarity(matrix[0], matrix[1])[0, 0])
 
 

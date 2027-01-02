@@ -114,6 +114,7 @@ def _merge(target: InferenceContext, source: InferenceContext) -> None:
             setattr(target, name, getattr(source, name))
     if source.printed_scale is not None:
         target.printed_scale = source.printed_scale
+    _merge_drawing(target, source)
     for name in _LIST_FIELDS:
         merged = list(dict.fromkeys([*getattr(target, name), *getattr(source, name)]))
         setattr(target, name, merged)
@@ -124,6 +125,26 @@ def _merge(target: InferenceContext, source: InferenceContext) -> None:
     )
     rooms = len(target.room_types) or len(target.room_names)
     target.room_count = max(target.room_count or 0, source.room_count or 0, rooms) or None
+
+
+def _merge_drawing(target: InferenceContext, source: InferenceContext) -> None:
+    drawn = target.drawing
+    incoming = source.drawing
+    drawn.rooms = list(dict.fromkeys([*drawn.rooms, *incoming.rooms]))
+    drawn.dimension_count += incoming.dimension_count
+    drawn.notes.extend(note for note in incoming.notes if note not in drawn.notes)
+    if drawn.written_unit is None:
+        drawn.written_unit = incoming.written_unit
+    for name in (
+        "floor_area_m2",
+        "ceiling_area_m2",
+        "wall_area_m2",
+        "perimeter_m",
+        "door_count",
+        "window_count",
+    ):
+        if getattr(drawn, name) is None:
+            setattr(drawn, name, getattr(incoming, name))
 
 
 def saved_visual_evidence(

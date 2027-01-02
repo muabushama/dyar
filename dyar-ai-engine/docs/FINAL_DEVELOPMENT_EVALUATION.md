@@ -88,23 +88,25 @@ Measured default, official eval-2: required F1 0.5724, all-target quantity error
 | Retrieval / predictor | 0.5724 | 0.5398 | 0.6851 | measured; quantity and cost worse; not merged |
 | Supervised experiment H | 0.5784 | 0.5445 | 0.6802 | measured on the official harness; not promoted |
 
-The retrieval measurement used the median for 690 of 690 quantities. Drawing quantities were missing on all 8 folds. Retrieval code on this branch stays the freeze-branch code.
+The retrieval measurement used the median for 690 of 690 quantities. Drawing quantities were missing on all 8 folds. Retrieval-scope is now in historical retrieval on this branch; it is a contracted-evidence correction, not a promoted default.
 
 Experiment H item gain is 0.0061, below the 0.02 promotion threshold. Quantity and cost are worse than the default.
 
+Accuracy-recovery hybrid A–E, same folds, after unused-template exclusion and drawing fixes: A 0.5724 / 0.5398 / 0.6851; B 0.5775 / 0.5482 / 0.6893; C 0.5737 / 0.5355 / 0.6819; D 0.5724 / 0.5402 / 0.6864 with 16 drawing-derived lines; E 0.5775 / 0.5487 / 0.6906. None promoted. Details: [HYBRID_ACCURACY_RECOVERY.md](HYBRID_ACCURACY_RECOVERY.md).
+
 External geometry, room-quantity, and BOQ-matcher models are fitted and saved privately. They are not DYAR project models and did not change the default.
 
-Canonical mapping stays opt-in. The high-impact review pack is private. Uncertain mappings stay provisional.
+Canonical mapping stays opt-in. The high-impact review pack is private. Uncertain mappings stay provisional. 0 matcher auto-approvals.
 
 ## Unavailable or not promoted
 
 | Experiment | Status |
 | --- | --- |
-| D external terminology | Unavailable for DYAR fold scoring. The matcher is fitted, but it produced 0 confident matches on 542 DYAR catalog items and does not emit fold predictions. |
-| E drawing measurements | Unavailable. Swiss geometry is not paired with DYAR BOQ quantities. Development drawings produced no measured areas. Pakistan pairs are room-level and the drawings are not in the bundle. |
+| D external terminology | Matcher reused. 212 of 270 candidates score above 0.71; 36 blocked on room or surface; 0 auto-approved. 51 high-impact rows exported for owner review. Not a DYAR fold predictor. |
+| E drawing measurements | Partial. Floor area on 2 of 8 projects. 16 of 690 lines on hybrid arm D. Not promoted. |
 | F external paired projects | Unavailable. No full-building external pair has both inputs and a BOQ. |
-| H trained components | Executed on the official harness. Not promoted. |
-| I combined | Unavailable. No component was promoted, so there is no combined hybrid to score. |
+| H trained components | Executed on the official harness. Not promoted. Hybrid arm B reuses the same selection with median quantities. Not promoted. |
+| I combined | Hybrid arm E scored. Quantity and cost worse than B. Not promoted. |
 
 ## Gap to the owner targets
 

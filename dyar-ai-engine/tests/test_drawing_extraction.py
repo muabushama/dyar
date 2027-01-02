@@ -100,6 +100,40 @@ def test_raster_fallback_does_not_invent_metres() -> None:
     assert all(item.source == "raster" for item in segments)
 
 
+def test_printed_scale_does_not_void_written_calibration(tmp_path: Path) -> None:
+    from pypdf import PdfWriter
+
+    from dyar_ai_engine.drawing.synthetic import _add_page, _floor_plan_content
+
+    writer = PdfWriter()
+    _add_page(writer, _floor_plan_content() + "\nBT /F1 10 Tf 40 80 Td (Scale 1:100) Tj ET")
+    path = tmp_path / "printed.pdf"
+    with path.open("wb") as handle:
+        writer.write(handle)
+    drawing = extract_drawing(
+        path,
+        drawing_id="SYN-DWG-PRINTED",
+        artifact_root=tmp_path / "art",
+        review_status="engine_synthetic",
+        write_overlay_image=False,
+    )
+    living = [room for room in drawing.rooms if room.space_key == "living"]
+    assert living
+    assert living[0].floor_area_m2 == Decimal("20.00")
+    assert drawing.scale.complete is True
+    assert drawing.scale.source == "written_dimension_to_vector"
+
+
+def test_arabic_plan_title_is_a_floor_plan() -> None:
+    from dyar_ai_engine.drawing.classify import classify_page
+    from dyar_ai_engine.drawing.types import TextSpan
+
+    page = classify_page(
+        [TextSpan(text="مخطط الدور الأرضي", x_pt=40, y_pt=800, size_pt=14)]
+    )
+    assert page == "floor_plan"
+
+
 def test_vector_preferred_on_synthetic_pdf(tmp_path: Path) -> None:
     pdf = write_synthetic_drawing_pdf(tmp_path / "plan.pdf")
     drawing = extract_drawing(

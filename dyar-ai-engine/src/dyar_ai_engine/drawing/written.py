@@ -10,7 +10,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from dyar_ai_engine.drawing.pdf_vectors import extract_segments, extract_text_spans
-from dyar_ai_engine.drawing.types import TextSpan
+from dyar_ai_engine.drawing.types import DimensionAnnotation, TextSpan
 
 _METRE = re.compile(r"\d+\.\d{2}")
 _MILLI = re.compile(r"(?<![\d.])\d{2,4}(?![\d.])")
@@ -165,6 +165,37 @@ def choose_cad_drawing(paths: list[Path]) -> Path | None:
     ranked.sort(key=lambda item: (-item[0], item[1].name))
     best_score, best = ranked[0]
     return best if best_score else None
+
+
+def cad_dimensions(spans: list[TextSpan], unit: str) -> list[DimensionAnnotation]:
+    """Unitless CAD numbers once the page unit is known. Missing unit stays missing."""
+    if unit not in {"m", "mm"}:
+        return []
+    found: list[DimensionAnnotation] = []
+    for span in spans:
+        if room_kind(span.text) or _OPENING.search(span.text):
+            continue
+        lowered = span.text.casefold()
+        if any(token in lowered for token in (" mm", " cm", " m2", "m²", "متر")):
+            continue
+        if re.search(r"\d\s*m(?:\b|$)", lowered):
+            continue
+        if unit == "m":
+            values = split_dimensions(span.text)
+        else:
+            values = [value / Decimal("1000") for value in millimetre_values(span.text)]
+        if len(values) != 1:
+            continue
+        found.append(
+            DimensionAnnotation(
+                text=span.text,
+                value_m=values[0],
+                x_pt=span.x_pt,
+                y_pt=span.y_pt,
+                unit="m",
+            )
+        )
+    return found
 
 
 def nearby_pair(
