@@ -2,7 +2,7 @@
 
 ## For the next agent
 
-Standalone product is a **CONDITIONAL INTERNAL PILOT**. Default **`v1sel_median`** on `etl/v3`, contracted targets, protocol eval-2. The locked ninth project was opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md). Do not retrain on that holdout. Do not merge without owner approval. Do not call Gemini unless `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved`. CatBoost stays gated.
+Standalone product is a **CONDITIONAL INTERNAL PILOT** on **`feature/dyar-ai-engine`**. Default **`v1sel_median`** on `etl/v3`, contracted targets, protocol eval-2. Freeze RC `8a8118e`. Integration merge `c671637`. The locked ninth project was opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md). Do not retrain on that holdout. Do not merge to `main`. Do not call Gemini unless `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved`. CatBoost stays gated.
 
 ```bash
 cd dyar-ai-engine
@@ -20,3 +20,4 @@ Private: `Library/media/final-release/`, `Library/media/final-training-opt/`, an
 - [MODEL_CARD.md](MODEL_CARD.md)
 - [BLIND_EVALUATION_PROCEDURE.md](BLIND_EVALUATION_PROCEDURE.md)
 - [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md)
+- [INTEGRATION.md](INTEGRATION.md)

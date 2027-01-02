@@ -59,17 +59,7 @@ Completed once after freeze. Required F1 0.5641, quantity error 0.5119, cost err
 
 ## Integration into `feature/dyar-ai-engine`
 
-Do not merge automatically. Preserve history by merging the stack in order:
-
-`#13 → #14 → #16 → #23 → #24 → #25 → #26 → this PR`
-
-```bash
-git fetch origin
-git checkout feature/dyar-ai-engine
-git merge --no-ff origin/cursor/final-product-release-2227
-```
-
-If GitHub stacking is used, merge from the bottom of the stack, or merge this PR after its parents. No main. No ERP. No Hostinger.
+Done. No-fast-forward merge of stack `#13` → `#14` → `#16` → `#23` → `#24` → `#25` → `#26` → `#27` → `#28`. Merge SHA `c6716378b94a2f22da89a3a9a9f435cd6362cc17`. No `main`. No ERP. No Hostinger. See [INTEGRATION.md](INTEGRATION.md).
 
 ## Hardware
 

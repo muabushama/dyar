@@ -4,7 +4,7 @@ Private artifacts stay off git. This guide never prints credentials.
 
 ## What you need
 
-- This repository at the freeze commit recorded in the private freeze manifest.
+- This repository on `feature/dyar-ai-engine` at the integration merge (see [INTEGRATION.md](INTEGRATION.md)), which contains freeze RC `8a8118eff527fe4f5e7a15e261887e0b6c4eb9dd`.
 - Python 3.12.
 - `DYAR_DATA_ROOT` and `DYAR_ARTIFACT_ROOT` pointing at the authorized private copy (not a public folder).
 - The release bundle in Agent Store `Library/media/final-release/` (or an owner copy of the same files).

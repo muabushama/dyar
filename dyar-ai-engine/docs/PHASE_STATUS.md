@@ -3,14 +3,14 @@
 | Field | Value |
 | --- | --- |
 | Phase | **Finalization** development evaluation |
-| Status | **CONDITIONAL INTERNAL PILOT** — freeze `v1sel_median` / `etl/v3`; blind holdout F1 0.5641; owner targets unmet |
+| Status | **CONDITIONAL INTERNAL PILOT** — integrated on `feature/dyar-ai-engine` (`c671637`); freeze `v1sel_median` / `etl/v3` |
 | Data | v3 rebuilt; contracted table hash matches the frozen reference |
 | Vision | cached semantic observations only; inference was not rerun |
 | CWICR | still ingested |
 | Holdout | opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md) |
 | Canonical map | built, opt-in, not promoted; high-impact review pack private; uncertain mappings provisional |
 | 3D generation | deferred |
-| ERP / main | unchanged |
+| ERP / main | unchanged; stack merged into `feature/dyar-ai-engine` only |
 
 ## Checklist
 
@@ -26,6 +26,7 @@
 - [x] Final training pass: owner A–G scored; drawing floor 4/8; 28/690 engineering lines; private bundle persisted
 - [x] Product freeze: inference, Streamlit, Excel, freeze manifest, blind procedure ready; CONDITIONAL INTERNAL PILOT
 - [x] One-time blind evaluation of the locked ninth project; status remains CONDITIONAL INTERNAL PILOT
+- [x] Integrate stacked PRs #13–#28 into `feature/dyar-ai-engine` (not `main`)
 - [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping
 - [ ] Human check of visual finishes
