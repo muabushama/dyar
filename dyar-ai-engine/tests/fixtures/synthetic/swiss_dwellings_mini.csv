@@ -1,0 +1,8 @@
+apartment_id,site_id,building_id,plan_id,floor_id,unit_id,area_id,unit_usage,entity_type,entity_subtype,geometry,elevation,height
+apt-a,1,10,100,1000,1,501,RESIDENTIAL,area,BEDROOM,"POLYGON ((0 0, 4 0, 4 3, 0 3, 0 0))",0.0,2.6
+apt-a,1,10,100,1000,1,502,RESIDENTIAL,area,BATHROOM,"POLYGON ((4 0, 6 0, 6 3, 4 3, 4 0))",0.0,2.6
+apt-a,1,10,100,1001,1,503,RESIDENTIAL,area,BEDROOM,"POLYGON ((0 0, 4 0, 4 3, 0 3, 0 0))",3.0,2.6
+apt-b,1,11,200,2000,2,601,RESIDENTIAL,area,KITCHEN,"POLYGON ((0 0, 3 0, 3 2, 0 2, 0 0))",0.0,2.5
+apt-b,1,11,200,2000,2,,RESIDENTIAL,separator,WALL,"POLYGON ((0 0, 3 0, 3 0.2, 0 0.2, 0 0))",0.0,2.5
+apt-b,1,11,200,2000,2,,RESIDENTIAL,opening,DOOR,"POLYGON ((1 0, 1.9 0, 1.9 0.2, 1 0.2, 1 0))",0.0,2.1
+apt-c,2,12,300,3000,3,701,PUBLIC,area,CORRIDOR,"POLYGON ((0 0, 8 0, 8 1.5, 0 1.5, 0 0))",0.0,2.6

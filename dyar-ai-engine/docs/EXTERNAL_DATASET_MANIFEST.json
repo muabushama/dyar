@@ -1,0 +1,117 @@
+{
+  "bundle": "dyar-external-v1",
+  "created": "2027-01-02",
+  "store_path": "/cursor/stores/bc-6bf891b0-c6ec-4bfa-9385-6d27574b1c86/media/finalization-1/external/v1",
+  "independent_projects_note": "Catalog rows and repeated floors are not independent projects. MSD is derived from Swiss Dwellings and is not counted twice.",
+  "sources": [
+    {
+      "id": "zenodo-17952418",
+      "role": "residential BOQ",
+      "license": "CC-BY-4.0",
+      "independent_projects": 1,
+      "files": [
+        "boq/boq_items.parquet",
+        "boq/boq_room_takeoffs.parquet",
+        "boq/material_purchases.parquet"
+      ],
+      "raw_sha256": {
+        "BoQ_Residential_Building_Zonguldak.xlsx": "c81d82f82590f76ab2236e746b8654e20f2ff2e33e59d281b50c3455e7182318",
+        "README.pdf": "5908c690785b7ee3373eac39137391356239b2da7149d08e96cc252baecc1135"
+      },
+      "download": "https://zenodo.org/records/17952418"
+    },
+    {
+      "id": "zenodo-7788422",
+      "role": "geometry",
+      "license": "CC-BY-4.0",
+      "independent_buildings": 3184,
+      "buildings_with_residential_rooms": 3173,
+      "unique_residential_plans": 8729,
+      "rooms": 215005,
+      "split_rooms": {
+        "train": 147399,
+        "val": 33288,
+        "test": 34318
+      },
+      "split_buildings_with_rooms": {
+        "train": 2232,
+        "val": 464,
+        "test": 477
+      },
+      "raw_bytes": 931868205,
+      "raw_sha256": "382e528fae3220b7747f4e6bc7d79261fee1b5d4d7902f18c548c0e6f22ef80a",
+      "raw_md5": "3b7915ecd5bf8e492a3e78c598b74123",
+      "download": "https://zenodo.org/records/7788422",
+      "files": [
+        "geometry/rooms.parquet",
+        "geometry/walls.parquet",
+        "geometry/openings.parquet"
+      ]
+    },
+    {
+      "id": "zenodo-17294451",
+      "role": "MSD JSON derived from Swiss Dwellings",
+      "license": "CC-BY-4.0",
+      "download_status": "blocked_http_429_after_retries",
+      "independent_buildings_added": 0,
+      "download": "https://zenodo.org/records/17294451",
+      "raw_bytes_declared": 319874592,
+      "raw_md5_declared": "3368b047832b541ba2b6b5f71fdd6c86"
+    },
+    {
+      "id": "zenodo-21310227",
+      "role": "historical finishing cost relationships",
+      "license": "CC-BY-4.0",
+      "independent_projects": 60,
+      "record_kind": "aggregate_project_cost",
+      "currency": "NGN",
+      "files": [
+        "costs/nigeria_project_costs.parquet"
+      ],
+      "raw_sha256": "c4d21cce9ad8fe219f4b76755585c7080f503763b27c4ceb3d9b0f89de45c874",
+      "download": "https://zenodo.org/records/21310227"
+    },
+    {
+      "id": "figshare-30225241",
+      "role": "residential BOQ item text",
+      "license": "CC-BY-4.0",
+      "independent_projects": 1,
+      "files": [
+        "boq_uganda/boq_items.parquet"
+      ],
+      "raw_sha256": "c1220820df507fe49a92e9346168e1f65d4a0a9a4d95f7c2ad10288ef733da17",
+      "download": "https://figshare.com/articles/dataset/30225241"
+    },
+    {
+      "id": "zenodo-24916857",
+      "role": "paired room drawings and quantity workbooks",
+      "license": "CC-BY-4.0",
+      "paired_room_examples": 44,
+      "independent_buildings": "not established; room crops from QTO_Project",
+      "note": "Rooms 25 and 26 are the same room. 91 room workbooks have no drawing in this deposit. Generated plans are not real projects.",
+      "files": [
+        "boq_pakistan/paired_rooms.parquet",
+        "boq_pakistan/paired_room_items.parquet"
+      ],
+      "download": "https://zenodo.org/records/24916857"
+    },
+    {
+      "id": "ifc-samples",
+      "role": "quantity validation",
+      "license": "CC-BY-4.0",
+      "buildings_used": [
+        "Duplex apartment",
+        "Medical-dental clinic"
+      ],
+      "excluded": {
+        "Schependomlaan": "academic/scientific permission only",
+        "Esplanades": "CC BY 4.0 but reader could not recover published space areas"
+      }
+    }
+  ],
+  "paired_drawing_boq": {
+    "full_building_pairs": 0,
+    "room_level_pairs": 44
+  },
+  "foreign_rates_converted_to_egp": false
+}
