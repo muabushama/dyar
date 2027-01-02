@@ -38,6 +38,7 @@ def write_prediction_workbooks(result: PredictionResult, directory: Path) -> dic
         "v2": "_V2",
         "v1sel_v2qty": "_V1selV2qty",
         "v1sel_median": "_V1selMedian",
+        "v1sel_v2qty_canonical": "_CANONICAL",
     }.get(result.pipeline, "")
     if result.visual_evidence is not None:
         suffix = "_SEMANTIC" if "semantic" in result.pipeline else "_OPENCV"
