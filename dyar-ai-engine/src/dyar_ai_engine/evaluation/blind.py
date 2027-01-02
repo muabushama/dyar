@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import stat
 from datetime import UTC, datetime
@@ -94,8 +95,14 @@ def admit_inputs(root: Path, project_dir: Path, *, project_id: str) -> dict[str,
             or path.suffix.lower() not in {".pdf", ".txt", ".md"}
             or _looks_like_target(path)
         )
-        if blocked:
-            refused.append({"id": anon, "reason": "not a pre-construction input"})
+        decision = "refuse" if blocked else _classify_pdf(path)
+        if decision != "admit":
+            reason = (
+                "needs owner confirmation"
+                if decision == "confirm"
+                else "not a pre-construction input"
+            )
+            refused.append({"id": anon, "reason": reason})
             continue
         target = inputs / f"{anon}{path.suffix.lower()}"
         shutil.copyfile(path, target)
@@ -248,6 +255,7 @@ def fetch_inputs(root: Path, source: Path, *, certificate: bool) -> None:
             shutil.copyfile(path, destination / path.name)
 
 
+_DIMENSION = re.compile(r"\d+(?:[.,]\d+)?")
 _TARGET_MARKERS = (
     "boq",
     "bill of quantities",
@@ -260,27 +268,70 @@ _TARGET_MARKERS = (
 
 
 def _looks_like_target(path: Path) -> bool:
-    """Refuse spreadsheets, and PDFs or text whose content looks like a BOQ or certificate."""
+    """Refuse spreadsheets and text whose content looks like a BOQ or certificate."""
     suffix = path.suffix.lower()
     if suffix in {".xlsx", ".xlsm", ".xls", ".csv"}:
         return True
-    text = ""
-    if suffix in {".txt", ".md"}:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    elif suffix == ".pdf":
-        text = _pdf_text(path)
-    folded = text.casefold()
+    if suffix not in {".txt", ".md"}:
+        return False
+    folded = path.read_text(encoding="utf-8", errors="ignore").casefold()
     return any(marker in folded for marker in _TARGET_MARKERS)
 
 
-def _pdf_text(path: Path) -> str:
+def _classify_pdf(path: Path) -> str:
+    """Admit a plan or design deck. A scan or an unreadable PDF is left for the owner."""
+    if path.suffix.lower() != ".pdf":
+        return "admit"
     try:
         from pypdf import PdfReader
 
-        reader = PdfReader(str(path))
-        return "\n".join((page.extract_text() or "") for page in reader.pages[:12])
+        reader = PdfReader(str(path), strict=False)
+        pages = list(reader.pages)
     except Exception:
-        return ""
+        return "confirm"
+    if not pages:
+        return "confirm"
+    texts = []
+    segments = 0
+    images = 0
+    image_pages = 0
+    for index, page in enumerate(pages[:8]):
+        try:
+            text = page.extract_text() or ""
+        except Exception:
+            return "confirm"
+        texts.append(text)
+        images_here = _image_count(page)
+        images += images_here
+        image_pages += int(images_here > 0)
+        segments += _segment_count(path, index)
+    blob = "\n".join(texts)
+    if any(marker in blob.casefold() for marker in _TARGET_MARKERS):
+        return "refuse"
+    text_chars = sum(len(text.strip()) for text in texts)
+    dimensions = len(_DIMENSION.findall(blob))
+    plan = segments >= 200 or (segments >= 40 and dimensions >= 3)
+    # A design deck has renders and some drawing marks. A scan has images and no lines.
+    deck = len(pages) >= 8 and image_pages >= 4 and segments >= 40 and text_chars < 400
+    if plan or deck:
+        return "admit"
+    return "confirm"
+
+
+def _image_count(page: object) -> int:
+    try:
+        return len(page.images)  # type: ignore[attr-defined]
+    except Exception:
+        return 0
+
+
+def _segment_count(path: Path, page_index: int) -> int:
+    try:
+        from dyar_ai_engine.drawing.pdf_vectors import extract_segments
+
+        return len(extract_segments(path, page_index))
+    except Exception:
+        return 0
 
 
 def _documents(inputs: Path, admitted: list[dict[str, str]]) -> ProjectDocuments:

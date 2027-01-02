@@ -43,7 +43,7 @@ def test_stages_cannot_run_out_of_order(tmp_path: Path) -> None:
 def test_target_files_are_refused_without_being_opened(tmp_path: Path) -> None:
     project = tmp_path / "project"
     project.mkdir()
-    (project / "plan-2d.pdf").write_bytes(b"%PDF-synthetic")
+    _plan_pdf(project / "plan-2d.pdf")
     secret = project / "certificate.xlsx"
     secret.write_bytes(b"secret-target")
     verify(tmp_path, _manifest(tmp_path / "manifest.json"), rehearsal=True)
@@ -52,20 +52,32 @@ def test_target_files_are_refused_without_being_opened(tmp_path: Path) -> None:
     assert result["refused"]
     copied = list((tmp_path / "blind" / "inputs").iterdir())
     assert len(copied) == 1
-    assert copied[0].read_bytes() == b"%PDF-synthetic"
     assert secret.read_bytes() == b"secret-target"
 
 
 def test_content_refuses_a_spreadsheet_and_a_certificate_text(tmp_path: Path) -> None:
     project = tmp_path / "project"
     project.mkdir()
-    (project / "plan-2d.pdf").write_bytes(b"%PDF-synthetic")
+    _plan_pdf(project / "plan-2d.pdf")
     (project / "notes.txt").write_text("مستخلص المشروع", encoding="utf-8")
     (project / "sheet.xlsx").write_bytes(b"PK")
     verify(tmp_path, _manifest(tmp_path / "manifest.json"), rehearsal=True)
     result = admit_inputs(tmp_path, project, project_id="anon-eval")
     assert result["admitted"] == 1
     assert len(result["refused"]) == 2
+
+
+def test_a_scan_named_like_a_drawing_needs_confirmation(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    _plan_pdf(project / "plan-2d.pdf")
+    _scan_pdf(project / "scan-2d.pdf")
+    verify(tmp_path, _manifest(tmp_path / "manifest.json"), rehearsal=True)
+    result = admit_inputs(tmp_path, project, project_id="anon-eval")
+    assert result["admitted"] == 1
+    assert result["refused"] == [
+        {"id": result["refused"][0]["id"], "reason": "needs owner confirmation"}
+    ]
 
 
 def test_certificate_fetch_waits_for_the_seal(tmp_path: Path) -> None:
@@ -99,6 +111,50 @@ def test_tampering_and_a_second_comparison_are_refused(tmp_path: Path) -> None:
     (tmp_path / "blind" / "compared.marker").write_text("done\n", encoding="utf-8")
     with pytest.raises(ProtocolError, match="already been compared"):
         unseal_and_compare(tmp_path, artifact_root=tmp_path, confirm=True)
+
+
+def _plan_pdf(path: Path) -> None:
+    lines = "\n".join(f"{i} 0 m {i} 40 l S" for i in range(220))
+    _write_pdf(path, lines)
+
+
+def _scan_pdf(path: Path) -> None:
+    _write_pdf(path, "q 200 0 0 200 0 0 cm /Im0 Do Q", image=True)
+
+
+def _write_pdf(path: Path, content: str, *, image: bool = False) -> None:
+    stream = content.encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R"
+            + (b" /Resources << /XObject << /Im0 5 0 R >> >>" if image else b"")
+            + b" >>"
+        ),
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+    ]
+    if image:
+        pixels = b"\xff\x00\x00"
+        objects.append(
+            b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 "
+            b"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Length 3 >>\nstream\n"
+            + pixels
+            + b"\nendstream"
+        )
+    body = b"%PDF-1.4\n"
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(body))
+        body += f"{index} 0 obj\n".encode("ascii") + obj + b"\nendobj\n"
+    xref = len(body)
+    body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("ascii")
+    for offset in offsets[1:]:
+        body += f"{offset:010d} 00000 n \n".encode("ascii")
+    body += (
+        f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    ).encode("ascii")
+    path.write_bytes(body)
 
 
 def _sha(path: Path) -> str:

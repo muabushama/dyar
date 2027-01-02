@@ -42,12 +42,13 @@ python -m dyar_ai_engine.evaluation blind-fetch --source <folder> --certificate
 
 ## Input admission
 
-A spreadsheet is refused. A PDF or text file is opened only far enough to reject it when the
-text looks like a BOQ or certificate. Other admitted files are project information, a 2D
-drawing, or an interior-design PDF. Refused files are listed by anonymous id.
+A spreadsheet is refused. A PDF is admitted only when its pages look like a plan or a design
+deck: enough vector lines, or dimension text together with those lines. A PDF with little or
+no text is checked for page count, images, and vector lines. A scan, an unreadable PDF, or any
+file that cannot be classified with confidence is refused and listed for the owner to confirm.
 
-This remains uncertain: a scanned certificate with no extractable text can still be admitted
-if its name looks like a drawing.
+This remains uncertain: a plan exported as one flat image, with no vector lines and no
+dimension text, is refused until the owner confirms it.
 
 ## Isolation and seal
 
