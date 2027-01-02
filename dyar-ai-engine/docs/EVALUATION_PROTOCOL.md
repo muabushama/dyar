@@ -1,47 +1,140 @@
 # Evaluation protocol
 
-Phase 7 trains CPU estimators on **development** projects only. Official scores are leave-one-project-out. Synthetic software-test metrics are labelled `SYNTHETIC` and are not an evaluation set. Pricing tests still prove fallback kind, cutoff isolation, holdout refusal, and Decimal attach. Quantity lines still use exact `Decimal` equality against `quantity/goldens/engineer_reviewed.json`. Drawing quantities and design-vision P/R remain software tests, not substitutes for real-plan review. This document freezes the rules so later phases cannot silently skip them.
+Protocol version `eval-1`. The hash of the frozen metric and protocol sources is checked by
+`python -m dyar_ai_engine.evaluation status`. A change to those sources needs a new version.
+
+Corrected ETL tables (`etl/v3`) are the primary targets. Legacy `etl/v2` numbers stay available
+for reference. The harness sets the ETL version once. Every result stores that version inside
+the target fingerprint. Results scored on different fingerprints are not compared.
 
 ## Split
 
-- Unit of split: **project**, not line. Lines from one project must not leak across train/eval.
-- Holdout is locked in Phase 0C from **document completeness + anonymous id**, never from certificate target values.
-- Holdout certificate/BOQ contents are excluded from development tools and from ETL extracts.
-- Historical pricing evaluation may use only rates whose `effective_date` is on or before the prediction cutoff. Holdout project rates must not enter the price book.
-- Learned preprocessing (token vocabularies, encoders) must be fit on **training-fold projects only**. Fitting on the holdout id is a hard error.
-- Synthetic fixtures are for software tests only. They are not an evaluation set.
+- The unit is the whole project. There is no random row split.
+- Each development project is left out in turn. Its BOQ, certificate, prices and item text are
+  removed from the fold tables, including the pooled catalog.
+- Model and threshold choices, when a strategy makes them, happen only on inner folds of the
+  training projects.
+- External examples must carry a source building or project, and one source cannot sit on both
+  sides of a split.
+- The locked project is not downloaded, opened, listed or scored by this harness.
 
-## Labels
+## Leakage checks
 
-| Target | Kind required on the label |
-| --- | --- |
-| Takeoff quantity | `measured` or `actual` (never evaluate against another prediction) |
-| Unit cost index | `actual` from authorized quotes/POs only |
-| Catalog match | human-reviewed SKU or explicit unmatched |
+The run stops if any of these fail:
 
-Unlabelled rows are excluded, not imputed.
+- a project folder is on neither list of the holdout lock
+- any file in the locked folder is opened or listed
+- the evaluated project, or the locked project, remains in a fold table
+- two development projects share a document hash or have nearly the same BOQ
+- a predicted item key exists only in the evaluated project's own BOQ
+- a dated price is later than the prediction date, or a price date cannot be read
+- a fitted artifact does not name the projects it was fitted on
 
-## Metrics (later)
+All 4,427 development prices are undated, so a future-price check cannot be proved from the
+data. Parsers and layout rules were written after seeing the development workbooks. That
+knowledge is disclosed; it is not treated as independent evidence.
 
-- Quantity: mean abs percent error on lines that have a measured/actual value and the same UOM
-- Match: precision/recall on SKU, plus unmatched rate
-- Calibration: confidence vs hit rate for predicted lines
-- Leakage check: overlap of project codes across splits must be zero
+## Targets
 
-## Promotion gates
+Two item rules are scored side by side.
 
-A model artifact may be recorded under `DYAR_ARTIFACT_ROOT` only if:
+- `listed` counts every BOQ key, which is what the legacy metrics do.
+- `required` counts keys whose contracted quantity is positive. A listed zero is not required.
+  A key with no readable quantity is ignored on both sides.
 
-1. Training command is replayable (pinned deps, seed, data manifest hash)
-2. Eval report is stored next to the artifact
-3. Provenance on outputs is `predicted`
-4. No confidential raw files were copied into git
+The primary quantity rule takes the latest sheet that states a quantity and adds separate lines
+on that sheet. The legacy rule keeps the last present row.
 
-## Forbidden
+## Metrics
 
-- Reporting accuracy on the training split as the official number
-- Filling missing actuals with predictions before scoring
-- Scoring a quote against rates that did not exist at the prediction cutoff
-- Treating a historical comparable as a current market price
-- Using executed quantity, actual payments, final cost, or future prices as model inputs
-- Unlocking holdout for fitting or transform `fit`
+Reported for every strategy:
+
+- macro and micro precision, recall and F1, for both item rules
+- missing and extra items
+- optional-candidate coverage and hit rate
+- high-value missing items: the fewest required items that make up 80% of priced value
+- quantity coverage, matched-item error, and all-target error
+- quantity MAE and WAPE inside one compatible unit; units are never added together
+- comparable cost error as a share of priced value, never as an amount
+- independent certificate reconciliation, or the reason it is unsupported
+- worst project, runtime and peak memory
+
+Legacy precision, recall, F1, quantity WAPE, coverage and cost WAPE stay computable unchanged.
+
+The published legacy cost WAPE of 11.35 on the old tables is a macro mean of per-project ratios.
+It substitutes the actual rate when the predicted rate is missing, and it inherits the repeated
+quantity-header error. It is not a comparable cost error.
+
+## Identities
+
+Every strategy is scored under the same identity map and again under the original keys. Each
+result reports the number of distinct identities. A strategy sees only map entries for keys
+that occur in its training projects.
+
+## Promotion
+
+The primary item endpoint is macro required-item F1. The primary quantity endpoint is all-target
+quantity error. A candidate is promoted only if the mean paired gain is at least 0.02 and the
+one-sided exact sign-flip p-value is at most 0.05 after Holm adjustment. Listed F1 may not fall
+by more than 0.01. Worst project, all-target quantity error, coverage and missing high-value
+share may not worsen by more than 0.02. Arithmetic must hold. Fold intervals are too narrow,
+because the folds share training projects.
+
+## Plug-in interface
+
+An experiment exports `experiment`, an `evaluation.strategies.Experiment`.
+
+```python
+from dyar_ai_engine.evaluation.strategies import Experiment
+
+def factory():
+    return MyStrategy()
+
+experiment = Experiment("X", "short name", factory)
+```
+
+A strategy implements `fit(fold)` and `predict(fold)`. `fold` exposes training tables, training
+labels, documents, `history()`, `inner_folds()` and `score()` on inner folds only. The evaluated
+project's targets are not in the child process.
+
+```bash
+python -m dyar_ai_engine.evaluation run --experiment B --train-version v3 --target-version v3
+python -m dyar_ai_engine.evaluation run --experiment X --plugin my_plugin
+```
+
+Experiments C, D, E, F, H and I are recorded as unavailable until eligible data or artifacts exist.
+
+## Measured reference
+
+Development LOPO, original identities, Landlock isolation. Legacy figures use the unchanged
+scorer. New figures use the rules above.
+
+| Run | Legacy F1 | Legacy qty WAPE | Legacy cost WAPE | Listed F1 | Required F1 | All-target qty error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B, old train, old targets | 0.5703 | 1.0071 | 11.3528 | 0.5704 | 0.5303 | 0.6007 |
+| B, old train, corrected targets | 0.5703 | 0.9330 | 11.2836 | 0.5704 | 0.5135 | 0.5780 |
+| B, corrected train and targets | 0.5703 | 0.3955 | 0.4164 | 0.5704 | 0.5135 | 0.5596 |
+| A, corrected train and targets | 0.5703 | 0.3267 | 0.3313 | 0.5704 | 0.5135 | 0.5213 |
+| G, corrected train and targets | 0.5707 | 0.3955 | 0.4164 | 0.5707 | 0.5138 | 0.5596 |
+| Historical median, corrected | 0.5703 | 0.3267 | 0.3313 | 0.5704 | 0.5135 | 0.5213 |
+
+The old-table reference reproduced exactly: macro precision 0.5823, recall 0.5730, F1 0.5703,
+quantity WAPE 1.0071, coverage 0.6498, cost WAPE 11.3528, micro 600 / 1,036 / 1,073. Semantic
+vision F1 on the old tables is 0.5707. All 157 cached vision observations matched the current
+cache key. The v3 `contracted_quantities.parquet` hash matched
+`3997794d2c0d355f9efba0142d9d45b14ff05b65db5bad75df87f043ca48fc37`.
+
+The legacy WAPE improvement from 1.0071 to 0.3955 holds only when training rows and targets are
+both corrected. On corrected targets, all-target quantity error moves from 0.6007 to 0.5596.
+Per-unit all-target WAPE also falls for lm, m2, pcs and lump sums. The middle row does not hold:
+lump-sum matched WAPE is 99.95 and pcs all-target WAPE rises from 1.1535 to 2.1143, because the
+old training quantities are still wrong.
+
+On corrected targets the historical median beats the current default on quantity error
+(0.5213 against 0.5596) and on legacy quantity WAPE (0.3267 against 0.3955). Listed recall
+ceiling is 0.6359. Required recall ceiling is 0.7061. Worst listed F1 is project `anon-3ff6`
+at 0.4822.
+
+Independent certificate reconciliation is supported for two development projects and unsupported
+for the other six, because no independent total is present. Both supported comparisons are
+flagged as possible partial sheets.
