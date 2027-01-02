@@ -37,7 +37,13 @@ def run_dir(root: Path) -> Path:
     return path
 
 
-def verify(root: Path, manifest_path: Path, *, rehearsal: bool = False) -> dict[str, object]:
+def verify(
+    root: Path,
+    manifest_path: Path,
+    *,
+    rehearsal: bool = False,
+    artifact_root: Path | None = None,
+) -> dict[str, object]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     _require_manifest(manifest)
     commit = _commit()
@@ -48,8 +54,9 @@ def verify(root: Path, manifest_path: Path, *, rehearsal: bool = False) -> dict[
     protocol = assert_frozen()
     if manifest["metric_definitions"] != protocol:
         raise ProtocolError("metric definitions do not match the freeze manifest")
+    base = artifact_root or root
     for name, expected in manifest["artifacts"].items():
-        path = root / name
+        path = base / name
         if not path.exists() or _hash(path) != expected:
             raise ProtocolError(f"artifact hash mismatch: {name}")
     state = {

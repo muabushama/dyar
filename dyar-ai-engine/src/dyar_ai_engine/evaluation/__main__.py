@@ -92,7 +92,14 @@ def _blind(args: argparse.Namespace) -> int:
     root = Path(os.environ["DYAR_ARTIFACT_ROOT"]) / "evaluation"
     artifacts = Path(os.environ["DYAR_ARTIFACT_ROOT"])
     if args.command == "blind-verify":
-        print(json.dumps(blind.verify(root, args.manifest, rehearsal=args.rehearsal), indent=2))
+        print(
+            json.dumps(
+                blind.verify(
+                    root, args.manifest, rehearsal=args.rehearsal, artifact_root=artifacts
+                ),
+                indent=2,
+            )
+        )
     elif args.command == "blind-inputs":
         locked = require_holdout_id(artifacts)
         if args.project_id == locked:
