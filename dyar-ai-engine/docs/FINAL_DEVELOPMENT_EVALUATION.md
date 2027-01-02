@@ -14,7 +14,9 @@ Working line classes, chosen from the file pattern rather than a line-by-line ow
 - A line with no contracted quantity that was later billed is an addition or variation agreed during the work. The estimator works from drawings and design before execution, so these lines are not required predictions.
 - Project items with no billing columns stay unresolved and ignored on both sides, as the protocol already says. They are not reclassified.
 
-Headline development numbers stay the already measured contracted figures for default `v1sel_median` on `etl/v3`: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756. Owner targets remain unmet.
+Headline development numbers for default `v1sel_median` on `etl/v3`, contracted, retrieval-corrected runtime: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5398, comparable cost error 0.6851. Previously published quantity 0.5356 and cost 0.6756 were measured before unused-template exclusion; they are not this runtime. Owner targets remain unmet.
+
+Final training pass (owner A–G) did not promote a replacement. Drawing floor coverage is 4 of 8 projects; engineering quantities fired on 28 of 690 default-selection lines. See [FINAL_MODEL_TRAINING_REPORT.md](FINAL_MODEL_TRAINING_REPORT.md).
 
 Evidence, contracted targets, identical folds:
 
@@ -80,7 +82,7 @@ The harness legacy scorer is unchanged. On this aligned run it reports listed-st
 
 Protocol `eval-2`. Primary rule `contracted`. Default remains `v1sel_median` on `etl/v3`.
 
-Measured default, official eval-2: required F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756.
+Measured default at the contracted freeze, official eval-2: required F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756. After unused-template exclusion in retrieval, the same default is 0.5724 / 0.5398 / 0.6851. Do not treat 0.5356 / 0.6756 as the current runtime.
 
 | Candidate | Required F1 | All-target qty error | Comparable cost error | Outcome |
 | --- | ---: | ---: | ---: | --- |
@@ -98,26 +100,42 @@ External geometry, room-quantity, and BOQ-matcher models are fitted and saved pr
 
 Canonical mapping stays opt-in. The high-impact review pack is private. Uncertain mappings stay provisional. 0 matcher auto-approvals.
 
+## Final training pass (owner A–G)
+
+Same protocol, folds, and contracted fingerprint. A–C reused (selection and median quantities do not use drawing-derived amounts). D–G measured after the written-room fallback. Protocol letters D/E/F/I stay unavailable.
+
+| Arm | Required F1 | Qty error | Cost error | Drawing qty | Outcome |
+| --- | ---: | ---: | ---: | --- | --- |
+| A `v1sel_median` (reused) | 0.5724 | 0.5398 | 0.6851 | 0 / 690 | stays default |
+| B canonical + median (reused) | 0.5737 | 0.5355 | 0.6819 | 0 / 698 | not promoted |
+| C supervised + median (reused) | 0.5775 | 0.5482 | 0.6893 | 0 / 648 | item +0.0051; not promoted |
+| D engineering qty | 0.5724 | 0.5391 | 0.6838 | 28 / 690 | not promoted |
+| E D + external wall-to-floor | 0.5724 | 0.5393 | 0.6839 | 28 draw + 8 external | worse than D |
+| F billed-rate fill | 0.5724 | 0.5398 | 0.6851 | 0 / 690 | no missing-rate fills |
+| G C selection + engineering qty | 0.5775 | 0.5481 | 0.6889 | 23 / 648 | not promoted |
+
+Drawing floor and perimeter: 4 of 8 projects. Ceiling, wall, door, window: 0 of 8. See [FINAL_MODEL_TRAINING_REPORT.md](FINAL_MODEL_TRAINING_REPORT.md).
+
 ## Unavailable or not promoted
 
 | Experiment | Status |
 | --- | --- |
 | D external terminology | Matcher reused. 212 of 270 candidates score above 0.71; 36 blocked on room or surface; 0 auto-approved. 51 high-impact rows exported for owner review. Not a DYAR fold predictor. |
-| E drawing measurements | Partial. Floor area on 2 of 8 projects. 16 of 690 lines on hybrid arm D. Not promoted. |
+| E drawing measurements | Partial. Floor area on 4 of 8 projects after the written-room fallback. 28 of 690 lines on owner arm D. Not promoted. |
 | F external paired projects | Unavailable. No full-building external pair has both inputs and a BOQ. |
 | H trained components | Executed on the official harness. Not promoted. Hybrid arm B reuses the same selection with median quantities. Not promoted. |
-| I combined | Hybrid arm E scored. Quantity and cost worse than B. Not promoted. |
+| I combined | Hybrid arm E scored. Quantity and cost worse than B. Not promoted. Owner G (`owner_hybrid`) also not promoted. |
 
 ## Gap to the owner targets
 
-Measured on the new default, contracted required items, except quantity and cost which use the protocol endpoints.
+Measured on the retrieval-corrected default `v1sel_median`, contracted required items, except quantity and cost which use the protocol endpoints. Previously published quantity 0.5356 and cost 0.6756 are not this runtime.
 
 | Target | Goal | Measured | Gap |
 | --- | ---: | ---: | ---: |
 | Precision | 0.85 | 0.5701 | 0.2799 |
 | Recall | 0.90 | 0.5896 | 0.3104 |
 | F1 | 0.87 | 0.5724 | 0.2976 |
-| Quantity WAPE | 0.15 | 0.5356 all-target error | 0.3856 |
-| Cost error | 0.10 | 0.6756 comparable cost error | 0.5756 |
+| Quantity WAPE | 0.15 | 0.5398 all-target error | 0.3898 |
+| Cost error | 0.10 | 0.6851 comparable cost error | 0.5851 |
 
 Listed precision is 0.6362 and listed recall is 0.4192. Neither target rule reaches the owner goals.

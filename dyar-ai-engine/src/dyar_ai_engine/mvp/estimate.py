@@ -5,6 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from dyar_ai_engine.mvp.drawing_qty import quantity_from_drawing
+from dyar_ai_engine.mvp.external_qty import quantity_from_external
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.models import knn_quantity, ridge_quantity
 from dyar_ai_engine.mvp.retrieve import HistoricalItem
@@ -27,9 +28,7 @@ def estimate_line(
     evidence: list[str] = []
     if reason:
         evidence.append(reason)
-    qty, qty_method = _quantity(
-        item, ctx, evidence, missing, neighbor_ids or [], qty_mode=qty_mode
-    )
+    qty, qty_method = _quantity(item, ctx, evidence, missing, neighbor_ids or [], qty_mode=qty_mode)
     rate, rate_source = _rate(item, evidence, missing)
     material = item.material_median
     labor = item.labor_median
@@ -77,12 +76,18 @@ def _quantity(
     qty_mode: str = "v2",
 ) -> tuple[Decimal | None, QtyMethod]:
     unit = item.unit
-    if qty_mode == "eng":
+    if qty_mode in {"eng", "ext"}:
         drawn = quantity_from_drawing(item, ctx.drawing)
         if drawn is not None:
             qty, basis = drawn
             evidence.append(basis)
             return qty, "engineering_calculation"
+        if qty_mode == "ext":
+            external = quantity_from_external(item, ctx.drawing, ctx.external_factors)
+            if external is not None:
+                qty, basis = external
+                evidence.append(basis)
+                return qty, "qty_per_area"
         qty_mode = "median"
     if qty_mode in {"v1", "median"}:
         if (
@@ -103,21 +108,22 @@ def _quantity(
         return None, "unknown"
     if unit in COUNT_UNITS and ctx.indoor_area_m2 is not None:
         evidence.append("skip_area_ratio_for_count_unit")
-    if (
-        ctx.indoor_area_m2 is not None
-        and unit == "m2"
-        and item.family in AREA_FAMILIES
-    ):
+    if ctx.indoor_area_m2 is not None and unit == "m2" and item.family in AREA_FAMILIES:
         factor = Decimal("2.4") if item.family in PAINT_FAMILIES else Decimal("1")
         qty = (ctx.indoor_area_m2 * factor).quantize(Decimal("0.01"))
         evidence.append("engineering_or_qty_per_area indoor_area_m2")
         return qty, "qty_per_area"
-    if unit in COUNT_UNITS and ctx.room_count and item.family in {
-        "door",
-        "window",
-        "lighting",
-        "sanitary",
-    }:
+    if (
+        unit in COUNT_UNITS
+        and ctx.room_count
+        and item.family
+        in {
+            "door",
+            "window",
+            "lighting",
+            "sanitary",
+        }
+    ):
         qty = Decimal(ctx.room_count)
         evidence.append(f"qty_per_room room_count={ctx.room_count}")
         return qty, "qty_per_room"

@@ -178,6 +178,14 @@ def _engineering_median() -> PipelineStrategy:
     return PipelineStrategy("v1sel_median_eng")
 
 
+def _external_qty() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_median_eng_ext")
+
+
+def _finance_median() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_median_billed")
+
+
 class SupervisedMedianStrategy:
     """Use the saved fold's item selection. Quantity is the historical median."""
 
@@ -194,6 +202,46 @@ class SupervisedMedianStrategy:
 
     def predict(self, fold: FoldData) -> PredictionResult:
         return self.inner.predict(fold)
+
+
+class CombinedFinalStrategy:
+    """Supervised selection with drawing quantities where validated, else the median."""
+
+    def __init__(self) -> None:
+        self.selector = SupervisedMedianStrategy()
+
+    def fit(self, fold: FoldData) -> None:
+        self.selector.fit(fold)
+
+    def predict(self, fold: FoldData) -> PredictionResult:
+        selected = self.selector.predict(fold)
+        docs = fold.documents
+        ctx = extract_inference(
+            info=docs.info,
+            drawing=docs.drawing,
+            design=docs.design,
+            engineering=True,
+        )
+        # External wall-to-floor and billed-rate fill were scored and did not improve
+        # quantity or cost. Keep drawing engineering where validated, else the median.
+        index = fold.history()
+        by_key = {item.catalog_key: item for item in index.items}
+        lines = []
+        for line in selected.lines:
+            item = by_key.get(line.item_code)
+            if item is None:
+                lines.append(line)
+                continue
+            lines.append(
+                estimate_line(
+                    item,
+                    ctx,
+                    inclusion=line.inclusion,
+                    reason="owner_hybrid",
+                    qty_mode="eng",
+                )
+            )
+        return _result(fold, lines, pipeline="owner-hybrid")
 
 
 class CombinedSupportedStrategy:
@@ -300,6 +348,17 @@ def builtin_experiments() -> dict[str, Experiment]:
         ),
         "eng_median": Experiment(
             "eng_median", "engineering quantities with median fallback", _engineering_median
+        ),
+        "ext_qty": Experiment(
+            "ext_qty", "external quantity factors with drawing then median", _external_qty
+        ),
+        "finance_median": Experiment(
+            "finance_median", "billed rates fill missing historical medians", _finance_median
+        ),
+        "owner_hybrid": Experiment(
+            "owner_hybrid",
+            "supervised selection with drawing quantities then median",
+            CombinedFinalStrategy,
         ),
         "hybrid_supported": Experiment(
             "hybrid_supported", "combined supported selection and quantities", _combined_supported

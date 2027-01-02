@@ -6,10 +6,13 @@ from pathlib import Path
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
+from dyar_ai_engine.drawing.types import TextSpan
 from dyar_ai_engine.drawing.written import (
+    cad_dimensions,
     choose_cad_drawing,
     extract_written,
     millimetre_values,
+    page_evidence_score,
     page_unit,
     room_kind,
     split_dimensions,
@@ -81,6 +84,26 @@ def test_written_extract_reads_labels_and_does_not_invent_area(tmp_path: Path) -
     assert drawing.labelled_areas == 0
     assert Decimal("3.40") in drawing.pages[0].dimensions_m
     assert Decimal("0.84") in drawing.pages[0].dimensions_m
+
+
+def test_paired_cad_span_emits_two_sizes() -> None:
+    spans = [
+        TextSpan(text="KITCHEN", x_pt=100, y_pt=200, size_pt=11),
+        TextSpan(text="3.40x2.10", x_pt=110, y_pt=180, size_pt=10),
+    ]
+    dims = cad_dimensions(spans, "m")
+    assert {item.value_m for item in dims} == {Decimal("3.40"), Decimal("2.10")}
+
+
+def test_furniture_page_scores_above_an_empty_title() -> None:
+    empty = [TextSpan(text="COVER", x_pt=10, y_pt=10, size_pt=12)]
+    furniture = [
+        TextSpan(text="FURNITURE PLAN", x_pt=10, y_pt=400, size_pt=12),
+        TextSpan(text="KITCHEN", x_pt=100, y_pt=200, size_pt=11),
+        TextSpan(text="3.40", x_pt=100, y_pt=160, size_pt=10),
+        TextSpan(text="2.10", x_pt=40, y_pt=200, size_pt=10),
+    ]
+    assert page_evidence_score(furniture, "furniture") > page_evidence_score(empty, "other")
 
 
 def test_render_deck_is_not_chosen_over_a_dimensioned_sheet(tmp_path: Path) -> None:

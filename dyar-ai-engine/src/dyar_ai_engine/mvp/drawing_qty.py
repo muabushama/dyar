@@ -105,19 +105,30 @@ def quantity_from_drawing(
 
 
 def _room_total(drawing, attr: str, *, page_class: str) -> Decimal | None:
-    page_rooms = [
-        room
-        for room in drawing.rooms
-        if room.page_class == page_class and room.polygon_m
-    ]
-    counted = [getattr(room, attr) for room in page_rooms if getattr(room, attr) is not None]
-    if not counted:
+    """Sum one complete page. Mixing incomplete later pages must not void a measured sheet."""
+    by_page: dict[int, list] = {}
+    for room in drawing.rooms:
+        role = room.page_class
+        if page_class == "floor_plan" and role in {"other", "furniture"}:
+            role = "floor_plan"
+        if role != page_class or not room.polygon_m:
+            continue
+        by_page.setdefault(room.page_index, []).append(room)
+    best: list | None = None
+    best_n = -1
+    for rooms in by_page.values():
+        labelled = [room for room in rooms if room.name and room.name != "unnamed"]
+        if not labelled:
+            continue
+        if any(getattr(room, attr) is None for room in labelled):
+            continue
+        measured = [getattr(room, attr) for room in labelled if getattr(room, attr) is not None]
+        if len(measured) > best_n:
+            best_n = len(measured)
+            best = measured
+    if not best:
         return None
-    spaces = {room.space_key for room in page_rooms}
-    measured = {room.space_key for room in page_rooms if getattr(room, attr) is not None}
-    if spaces - measured:
-        return None
-    return sum(counted, Decimal("0"))
+    return sum(best, Decimal("0"))
 
 
 def _wall_total(drawing) -> Decimal | None:

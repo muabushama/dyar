@@ -34,6 +34,7 @@ class InferenceContext:
     missing: list[str] = field(default_factory=list)
     observations: list[object] = field(default_factory=list)
     drawing: DrawingFeatures = field(default_factory=DrawingFeatures)
+    external_factors: dict[str, object] = field(default_factory=dict)
 
     def family_set(self) -> set[str]:
         """Text/scope families only. Colour heuristics stay evidence, not exclusive scope."""
@@ -79,9 +80,7 @@ def extract_inference(
     return ctx
 
 
-def _from_drawing_features(
-    ctx: InferenceContext, path: Path, *, engineering: bool = True
-) -> None:
+def _from_drawing_features(ctx: InferenceContext, path: Path, *, engineering: bool = True) -> None:
     features = read_drawing_features(path, engineering=engineering)
     ctx.drawing = features
     ctx.sources_checked.append(f"written:{path.name}")

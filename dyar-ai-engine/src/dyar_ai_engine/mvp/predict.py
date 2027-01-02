@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dyar_ai_engine.etl.versions import resolve_etl_version
+from dyar_ai_engine.etl.versions import etl_root, resolve_etl_version
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
 from dyar_ai_engine.mvp.infer import InferenceContext, extract_inference
@@ -84,7 +84,7 @@ def run_predict(
         info=info,
         drawing=drawing,
         design=design,
-        engineering="eng" in pipeline,
+        engineering=("eng" in pipeline or pipeline.endswith("_ext")),
     )
     index = load_index(
         artifact_root,
@@ -93,13 +93,24 @@ def run_predict(
         identity=identity,
         etl_version=etl_version,
     )
+    select_mode, qty_mode = _strategy(pipeline)
+    if qty_mode == "ext" and not ctx.external_factors:
+        from dyar_ai_engine.mvp.external_qty import load_qty_factors
+
+        ctx.external_factors = load_qty_factors(artifact_root)
+    if "billed" in pipeline:
+        import pandas as pd
+
+        from dyar_ai_engine.mvp.billed_rates import apply_billed_rates, load_billed_medians
+
+        catalog = pd.read_parquet(etl_root(artifact_root, etl_version) / "boq_catalog.parquet")
+        index = apply_billed_rates(index, load_billed_medians(artifact_root, catalog))
     retrieval_families = ctx.family_set()
     if pipeline == "v1sel_v2qty_semantic_retrieval" and vision is not None:
         retrieval_families |= vision.families()
     neighbors = nearest_projects(index, retrieval_families, k=3)
     models_trained: list[str] = []
     baselines = ["historical_median", "historical_retrieval"]
-    select_mode, qty_mode = _strategy(pipeline)
     if select_mode == "v1":
         selected = select_items_v1(index)
     elif select_mode == "visual" and vision is not None:
@@ -139,9 +150,7 @@ def run_predict(
     category_totals: dict[str, Decimal | None] = {}
     incomplete_cat: set[str] = set()
     scored = [
-        line
-        for line in lines
-        if pipeline in {"baseline", "v1"} or line.inclusion == "required"
+        line for line in lines if pipeline in {"baseline", "v1"} or line.inclusion == "required"
     ]
     for line in scored:
         bucket = category_totals.get(line.category)
@@ -204,9 +213,7 @@ def run_predict(
         "room_types": ctx.room_types,
         "neighbors": neighbors,
     }
-    (directory / "run-meta.json").write_text(
-        json.dumps(meta, indent=2) + "\n", encoding="utf-8"
-    )
+    (directory / "run-meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return PredictRun(result=result, directory=directory, files=files)
 
 
@@ -217,6 +224,8 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "v1sel_v2qty": ("v1", "v2"),
         "v1sel_median": ("v1", "median"),
         "v1sel_median_eng": ("v1", "eng"),
+        "v1sel_median_eng_ext": ("v1", "ext"),
+        "v1sel_median_billed": ("v1", "median"),
         "v1sel_median_canonical": ("v1", "median"),
         CANONICAL_PIPELINE: ("v1", "v2"),
         "v2": ("v2", "v2"),

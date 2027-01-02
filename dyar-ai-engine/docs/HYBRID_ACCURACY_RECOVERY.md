@@ -37,6 +37,10 @@ Measured after those fixes: floor area and perimeter on **2 of 8** projects. Cei
 
 542 catalog identities. Strict confirmed equivalents remain 2. The reused external matcher scores 212 of 270 review candidates above 0.71 and blocks 36 on room or surface. **0 auto-approved.** 51 high-impact candidates were written to the private owner-review workbook with a matcher sheet. Ambiguous mappings stay provisional.
 
+## Final training owner A–G
+
+Same protocol and folds. A–C reused (selection/median do not use drawing quantities). D–G measured after the written-room fallback. Default unchanged. See [FINAL_MODEL_TRAINING_REPORT.md](FINAL_MODEL_TRAINING_REPORT.md).
+
 ## Conditional internal pilot
 
-If an internal pilot is authorized, keep `v1sel_median` as the product default. Use C when identities are the question, B when item selection is the question, and D only as a review overlay on the 16 drawing-derived lines. Do not unlock holdout. Do not merge without owner approval.
+If an internal pilot is authorized, keep `v1sel_median` as the product default. Use C when identities are the question, B when item selection is the question, and D only as a review overlay on drawing-derived lines (28 of 690 after the written-room fallback). Do not unlock holdout. Do not merge without owner approval.

@@ -26,6 +26,7 @@ from dyar_ai_engine.drawing.types import CanonicalDrawing, PageClass, ReviewStat
 from dyar_ai_engine.drawing.written import (
     cad_dimensions,
     millimetre_values,
+    page_evidence_score,
     page_unit,
     split_dimensions,
 )
@@ -85,8 +86,7 @@ def extract_drawing(
         page_class = classify_page(spans)
         page_classes[index] = page_class
         scanned.append((index, spans, page_class))
-    plans = [item for item in scanned if item[2] in {"floor_plan", "ceiling_plan"}]
-    chosen = plans[:8] if plans else scanned[:4]
+    chosen = _choose_pages(scanned)
     for index, spans, page_class in chosen:
         try:
             segments = extract_segments(path, index)
@@ -152,6 +152,31 @@ def extract_drawing(
         drawing.overlay_path = str(overlay)
     drawing.verified = _verified(drawing)
     return drawing
+
+
+def _choose_pages(
+    scanned: list[tuple[int, list, PageClass]],
+) -> list[tuple[int, list, PageClass]]:
+    """CAD evidence first. A furniture sheet with written sizes beats an empty title page."""
+    if not scanned:
+        return []
+    ranked = sorted(
+        scanned,
+        key=lambda item: (-page_evidence_score(item[1], item[2]), item[0]),
+    )
+    chosen: list[tuple[int, list, PageClass]] = []
+    seen: set[int] = set()
+    for item in ranked:
+        if item[0] in seen:
+            continue
+        chosen.append(item)
+        seen.add(item[0])
+        if len(chosen) >= 8:
+            break
+    ceilings = [item for item in ranked if item[2] == "ceiling_plan" and item[0] not in seen]
+    if ceilings and not any(item[2] == "ceiling_plan" for item in chosen):
+        chosen[-1] = ceilings[0]
+    return chosen or scanned[:4]
 
 
 def extract_synthetic_drawings(artifact_root: Path, data_root: Path) -> ExtractionRun:

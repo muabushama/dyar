@@ -51,32 +51,34 @@ def reconstruct_rooms(
             conflicts=list(scale.conflicts),
             complete=False,
         )
+    plan_class: PageClass = "floor_plan" if page_class in {"other", "furniture"} else page_class
     labels = [span for span in spans if room_kind(span.text)]
     written = _written_rooms(
         page_index=page_index,
-        page_class=page_class,
+        page_class=plan_class,
         spans=spans,
         dimensions=cad_dimensions or [],
         height_m=height_m,
     )
-    if written and len(written) >= max(len(labels), 1):
+    vectors_unusable = (not scale.complete) or len(snapped) > _DENSE_SEGMENTS
+    if written and len(written) >= max(len(labels), 1) and vectors_unusable:
         return written
     grid = _grid_rooms(
         page_index=page_index,
-        page_class=page_class,
+        page_class=plan_class,
         segments=snapped,
         spans=spans,
         scale=scale,
         height_m=height_m,
         opening_labels=opening_labels,
     )
-    if grid:
+    if _labelled_rooms(grid):
         return grid
     if len(snapped) > _DENSE_SEGMENTS:
-        return []
+        return written
     poly = _polygonize_rooms(
         page_index=page_index,
-        page_class=page_class,
+        page_class=plan_class,
         segments=snapped,
         spans=spans,
         scale=scale,
@@ -84,19 +86,32 @@ def reconstruct_rooms(
     )
     poly = _reject_page_frames(poly, snapped)
     poly = [room for room in poly if room.polygon_m]
-    if poly:
+    if _labelled_rooms(poly):
         return poly
-    if interior:
-        return []
-    return _axis_aligned_rooms(
+    axis = _axis_aligned_rooms(
         page_index=page_index,
-        page_class=page_class,
+        page_class=plan_class,
         segments=snapped,
         spans=spans,
         scale=scale,
         height_m=height_m,
         opening_labels=opening_labels,
     )
+    axis = _reject_page_frames(axis, snapped)
+    if _labelled_rooms(axis):
+        return axis
+    if written and len(written) >= max(len(labels), 1):
+        return written
+    if interior:
+        return written
+    return axis or written or poly or grid
+
+
+def _labelled_rooms(rooms: list[RoomGeom] | None) -> list[RoomGeom]:
+    """Rooms with a recoverable name. Unnamed polygons are not a measured takeoff."""
+    if not rooms:
+        return []
+    return [room for room in rooms if room.name and room.name != "unnamed"]
 
 
 def _has_interior_lines(segments: list[VectorSegment]) -> bool:
@@ -175,7 +190,14 @@ def _axis_aligned_rooms(
     x0, x1 = xs[0], xs[-1]
     if x1 - x0 < 8 or y1 - y0 < 8:
         return []
-    name = _room_name(spans, (x0 + x1) / 2, (y0 + y1) / 2)
+    inside = [
+        span
+        for span in spans
+        if room_kind(span.text) and x0 < span.x_pt < x1 and y0 < span.y_pt < y1
+    ]
+    if not inside:
+        return []
+    name = room_kind(inside[0].text) or _room_name(spans, (x0 + x1) / 2, (y0 + y1) / 2)
     space = _space_key(name)
     mpp = scale.meters_per_point
     polygon: list[Point2] = []
@@ -487,7 +509,7 @@ def _written_rooms(
     """A labelled room with two nearby written sizes. Unpaired sizes stay unknown."""
     if not dimensions:
         return []
-    if page_class == "other":
+    if page_class in {"other", "furniture"}:
         page_class = "floor_plan"
     rooms: list[RoomGeom] = []
     used: set[int] = set()
@@ -533,7 +555,7 @@ def _nearby_sizes(
     dimensions: list[DimensionAnnotation],
     used: set[int],
     *,
-    radius: float = 140,
+    radius: float = 220,
 ) -> tuple[Decimal, Decimal, int, int] | None:
     hits: list[tuple[float, Decimal, int]] = []
     for index, dim in enumerate(dimensions):
@@ -556,12 +578,12 @@ def _nearby_sizes(
         unique.append((value, index))
         if len(unique) == 2:
             return unique[0][0], unique[1][0], unique[0][1], unique[1][1]
+    if len(hits) >= 2 and hits[0][2] != hits[1][2]:
+        return hits[0][1], hits[1][1], hits[0][2], hits[1][2]
     return None
 
 
-def _walls_from_sizes(
-    width: Decimal, depth: Decimal, height_m: Decimal | None
-) -> list[WallGeom]:
+def _walls_from_sizes(width: Decimal, depth: Decimal, height_m: Decimal | None) -> list[WallGeom]:
     sides = (("south", width), ("east", depth), ("north", width), ("west", depth))
     walls: list[WallGeom] = []
     for name, length in sides:
@@ -628,11 +650,7 @@ def _grid_rooms(
                 page_area_pt2=page_area,
             ):
                 continue
-            inside = [
-                span
-                for span in labels
-                if x0 < span.x_pt < x1 and y0 < span.y_pt < y1
-            ]
+            inside = [span for span in labels if x0 < span.x_pt < x1 and y0 < span.y_pt < y1]
             if not inside:
                 continue
             name = room_kind(inside[0].text) or _room_name(spans, (x0 + x1) / 2, (y0 + y1) / 2)

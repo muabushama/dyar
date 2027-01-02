@@ -10,15 +10,18 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from dyar_ai_engine.drawing.pdf_vectors import extract_segments, extract_text_spans
-from dyar_ai_engine.drawing.types import DimensionAnnotation, TextSpan
+from dyar_ai_engine.drawing.types import DimensionAnnotation, PageClass, TextSpan
 
 _METRE = re.compile(r"\d+\.\d{2}")
 _MILLI = re.compile(r"(?<![\d.])\d{2,4}(?![\d.])")
 _ROOM = (
     ("bathroom", ("حمام", "bathroom", "toilet", "w.c", "wc")),
     ("kitchen", ("مطبخ", "kitchen")),
-    ("bedroom", ("نوم", "bedroom", "master")),
-    ("living", ("صالة", "صاله", "reception", "living", "salon", "ريسبشن")),
+    ("bedroom", ("نوم", "bedroom", "master", "ماستر")),
+    (
+        "living",
+        ("صالة", "صاله", "معيشة", "reception", "living", "salon", "ريسبشن", "ريسيبشن", "استقبال"),
+    ),
     ("terrace", ("تراس", "terrace", "بلكونة", "balcony")),
     ("corridor", ("corridor", "ممر")),
     ("dressing", ("dressing", "دريسنج")),
@@ -167,8 +170,19 @@ def choose_cad_drawing(paths: list[Path]) -> Path | None:
     return best if best_score else None
 
 
+def cad_page_unit(spans: list[TextSpan], declared: str) -> str:
+    """Resolve mixed pages when one unit clearly dominates. Missing stays missing."""
+    if declared in {"m", "mm"}:
+        return declared
+    blob = " ".join(span.text for span in spans)
+    metres = split_dimensions(blob)
+    millis = millimetre_values(blob)
+    return page_unit(len(metres), len(millis))
+
+
 def cad_dimensions(spans: list[TextSpan], unit: str) -> list[DimensionAnnotation]:
     """Unitless CAD numbers once the page unit is known. Missing unit stays missing."""
+    unit = cad_page_unit(spans, unit)
     if unit not in {"m", "mm"}:
         return []
     found: list[DimensionAnnotation] = []
@@ -184,18 +198,35 @@ def cad_dimensions(spans: list[TextSpan], unit: str) -> list[DimensionAnnotation
             values = split_dimensions(span.text)
         else:
             values = [value / Decimal("1000") for value in millimetre_values(span.text)]
-        if len(values) != 1:
+        if len(values) not in {1, 2}:
             continue
-        found.append(
-            DimensionAnnotation(
-                text=span.text,
-                value_m=values[0],
-                x_pt=span.x_pt,
-                y_pt=span.y_pt,
-                unit="m",
+        for value in values:
+            if value < Decimal("0.60") or value > Decimal("25"):
+                continue
+            found.append(
+                DimensionAnnotation(
+                    text=span.text,
+                    value_m=value,
+                    x_pt=span.x_pt,
+                    y_pt=span.y_pt,
+                    unit="m",
+                )
             )
-        )
     return found
+
+
+def page_evidence_score(spans: list[TextSpan], page_class: PageClass) -> int:
+    """Prefer CAD sheets with room labels and written sizes over render decks."""
+    blob = " ".join(span.text for span in spans)
+    rooms = sum(1 for span in spans if room_kind(span.text))
+    unit = page_unit(len(split_dimensions(blob)), len(millimetre_values(blob)))
+    dims = len(cad_dimensions(spans, unit))
+    class_bonus = 0
+    if page_class in {"floor_plan", "ceiling_plan"}:
+        class_bonus = 40
+    elif page_class == "furniture":
+        class_bonus = 15
+    return class_bonus + rooms * 12 + min(dims, 80)
 
 
 def nearby_pair(
