@@ -226,6 +226,8 @@ export async function dyarRequest<T>(path: string, init: DyarRequestInit = {}): 
     }
     if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
       invalidateQueryCache('/api/crm/customers');
+      invalidateQueryCache('/api/crm/follow-ups');
+      invalidateQueryCache('/api/crm/leads');
     }
   }
   if (path.startsWith('/api/projects')) {
