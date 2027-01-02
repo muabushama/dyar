@@ -8,7 +8,7 @@ Working line classes, chosen from the file pattern rather than a line-by-line ow
 
 On the frozen harness, v3, identical folds, contracted targets: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756 for the default. All-target quantity error is 0.5356, against 0.5702 for `v1sel_v2qty`. The quantity endpoint promotes the median. The item endpoint does not. Owner targets remain unmet. See [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md).
 
-Later measured candidates did not replace that default. The retrieval/predictor change scored required F1 0.5724, quantity error 0.5398, and cost error 0.6851; 690 of 690 quantities used the median, drawing quantities were missing on all 8 folds, and that change is not on this branch. Supervised experiment H scored required F1 0.5784, quantity error 0.5445, and cost error 0.6802 on the official harness; item gain 0.0061 is below 0.02, and quantity and cost are worse. External models are fitted and saved privately; they are not DYAR project models. Canonical mapping stays opt-in. Uncertain mappings stay provisional. Experiments D, E, F, and I remain unavailable. Status is measured. Owner targets remain unmet.
+Later measured candidates did not replace that default. Retrieval-scope (unused template rows excluded from contracted-work evidence) now lives in historical retrieval. On the same folds it keeps required F1 0.5724 and moves quantity error to 0.5398 and cost error to 0.6851. Supervised selection plus median (arm B) scored required F1 0.5775; item gain 0.0051 is below 0.02, and quantity and cost are worse. Canonical identities plus median (arm C) scored 0.5737 / 0.5355 / 0.6819; not promoted. Engineering quantities fired on 16 of 690 lines and 2 of 8 projects; arms D and E did not improve quantity or cost. Matcher: 0 auto-approved mappings; 51 high-impact candidates exported for owner review. External models stay private and unused as DYAR project models. Status is measured. Owner targets remain unmet. See [HYBRID_ACCURACY_RECOVERY.md](HYBRID_ACCURACY_RECOVERY.md).
 
 ```bash
 cd dyar-ai-engine
@@ -16,8 +16,13 @@ python -m dyar_ai_engine estimate --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine predict --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine predict --pipeline v1sel_v2qty --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine.evaluation run --experiment v1sel_median --train-version v3 --target-version v3
+python -m dyar_ai_engine.evaluation run --experiment sup_median --train-version v3 --target-version v3
+python -m dyar_ai_engine.evaluation run --experiment canon_median --train-version v3 --target-version v3 --identity-map <eval-identity.json>
+python -m dyar_ai_engine.evaluation run --experiment eng_median --train-version v3 --target-version v3
+python -m dyar_ai_engine.evaluation run --experiment hybrid_supported --train-version v3 --target-version v3
 ```
 
+- [HYBRID_ACCURACY_RECOVERY.md](HYBRID_ACCURACY_RECOVERY.md)
 - [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md)
 - [EXTERNAL_TRAINING_READINESS.md](EXTERNAL_TRAINING_READINESS.md)
 - [EVALUATION_PROTOCOL.md](EVALUATION_PROTOCOL.md)

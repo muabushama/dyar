@@ -184,7 +184,10 @@ def load_price_map(
 
 
 def _inputs(target):
-    drawing = next((item.path for item in target.files if item.role is FileRole.PDF_2D), None)
+    from dyar_ai_engine.drawing.written import choose_cad_drawing
+
+    twod = [item.path for item in target.files if item.role is FileRole.PDF_2D]
+    drawing = choose_cad_drawing(twod) or (twod[0] if twod else None)
     design = next((item.path for item in target.files if item.role is FileRole.PDF_3D), None)
     info = next((item.path for item in target.files if item.role is FileRole.PROJECT_INFO), None)
     return drawing, design, info

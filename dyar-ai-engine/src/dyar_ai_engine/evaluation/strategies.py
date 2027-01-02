@@ -46,7 +46,7 @@ class PipelineStrategy:
                 pipeline = "v1sel_v2qty"
             else:
                 evidence = semantic_evidence(found[1], fold.artifact_root, run_missing=False)
-        if pipeline == "v1sel_v2qty_canonical":
+        if pipeline in {"v1sel_v2qty_canonical", "v1sel_median_canonical"}:
             from dyar_ai_engine.canonical.mapping import IdentityMap as CanonicalIdentity
 
             if not fold.identity_entries:
@@ -170,6 +170,78 @@ def _canonical() -> PipelineStrategy:
     return PipelineStrategy("v1sel_v2qty_canonical")
 
 
+def _canonical_median() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_median_canonical")
+
+
+def _engineering_median() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_median_eng")
+
+
+class SupervisedMedianStrategy:
+    """Use the saved fold's item selection. Quantity is the historical median."""
+
+    def __init__(self) -> None:
+        from dyar_ai_engine.train.supervised_plugin import SupervisedStrategy
+
+        self.inner = SupervisedStrategy()
+
+    def fit(self, fold: FoldData) -> None:
+        self.inner.fit(fold)
+        if self.inner.fitted is not None:
+            self.inner.fitted.qty_choice = "median"
+            self.inner.fitted.rate_choice = "median"
+
+    def predict(self, fold: FoldData) -> PredictionResult:
+        return self.inner.predict(fold)
+
+
+class CombinedSupportedStrategy:
+    """Supervised item selection, engineering quantity where validated, else median."""
+
+    def __init__(self) -> None:
+        self.selector = SupervisedMedianStrategy()
+
+    def fit(self, fold: FoldData) -> None:
+        self.selector.fit(fold)
+
+    def predict(self, fold: FoldData) -> PredictionResult:
+        selected = self.selector.predict(fold)
+        docs = fold.documents
+        ctx = extract_inference(
+            info=docs.info,
+            drawing=docs.drawing,
+            design=docs.design,
+            engineering=True,
+        )
+        index = fold.history()
+        by_key = {item.catalog_key: item for item in index.items}
+        lines = []
+        for line in selected.lines:
+            item = by_key.get(line.item_code)
+            if item is None:
+                lines.append(line)
+                continue
+            lines.append(
+                estimate_line(
+                    item,
+                    ctx,
+                    inclusion=line.inclusion,
+                    reason="combined_supported",
+                    qty_mode="eng",
+                )
+            )
+        return _result(fold, lines, pipeline="combined-supported")
+
+
+def _supervised_median() -> SupervisedMedianStrategy:
+    return SupervisedMedianStrategy()
+
+
+def _combined_supported() -> CombinedSupportedStrategy:
+    return CombinedSupportedStrategy()
+
+
 def _frequency() -> FrequencyStrategy:
     return FrequencyStrategy(2)
 
@@ -219,6 +291,18 @@ def builtin_experiments() -> dict[str, Experiment]:
         ),
         "v1sel_median": Experiment(
             "v1sel_median", "default selection with median quantities", _median_quantities
+        ),
+        "sup_median": Experiment(
+            "sup_median", "supervised selection with median quantities", _supervised_median
+        ),
+        "canon_median": Experiment(
+            "canon_median", "canonical identities with median quantities", _canonical_median
+        ),
+        "eng_median": Experiment(
+            "eng_median", "engineering quantities with median fallback", _engineering_median
+        ),
+        "hybrid_supported": Experiment(
+            "hybrid_supported", "combined supported selection and quantities", _combined_supported
         ),
         "nearest-project": Experiment(
             "nearest-project", "copy the nearest training project", NearestProjectStrategy

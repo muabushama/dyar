@@ -12,6 +12,7 @@ from pypdf import PdfReader
 from dyar_ai_engine.drawing.dimensions import parse_printed_scale
 from dyar_ai_engine.drawing.types import TextSpan
 from dyar_ai_engine.etl.taxonomy import normalize_description
+from dyar_ai_engine.mvp.drawing_qty import DrawingFeatures, read_drawing_features
 
 
 @dataclass
@@ -32,6 +33,7 @@ class InferenceContext:
     sources_checked: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     observations: list[object] = field(default_factory=list)
+    drawing: DrawingFeatures = field(default_factory=DrawingFeatures)
 
     def family_set(self) -> set[str]:
         """Text/scope families only. Colour heuristics stay evidence, not exclusive scope."""
@@ -46,6 +48,7 @@ def extract_inference(
     info: Path | None,
     drawing: Path | None,
     design: Path | None,
+    engineering: bool = True,
 ) -> InferenceContext:
     ctx = InferenceContext()
     if info is not None and info.is_file():
@@ -59,6 +62,7 @@ def extract_inference(
     if drawing is not None and drawing.is_file():
         ctx.sources_checked.append(f"drawing:{drawing.name}")
         _from_pdf(ctx, drawing)
+        _from_drawing_features(ctx, drawing, engineering=engineering)
     else:
         ctx.sources_checked.append("drawing:absent")
         ctx.missing.append("2d_drawing")
@@ -73,6 +77,33 @@ def extract_inference(
         if getattr(ctx, field_name) is None:
             ctx.missing.append(field_name)
     return ctx
+
+
+def _from_drawing_features(
+    ctx: InferenceContext, path: Path, *, engineering: bool = True
+) -> None:
+    features = read_drawing_features(path, engineering=engineering)
+    ctx.drawing = features
+    ctx.sources_checked.append(f"written:{path.name}")
+    if features.dimension_count:
+        ctx.sources_checked.append(f"written_dimensions:{features.dimension_count}")
+    for kind in features.rooms:
+        if kind not in ctx.room_types:
+            ctx.room_types.append(kind)
+    if features.rooms and ctx.room_count is None:
+        ctx.room_count = len(features.rooms)
+    measured = (
+        features.floor_area_m2,
+        features.ceiling_area_m2,
+        features.wall_area_m2,
+        features.perimeter_m,
+        features.door_count,
+        features.window_count,
+    )
+    if any(value is not None for value in measured):
+        ctx.sources_checked.append("engineering_quantities")
+    else:
+        ctx.missing.append("drawing_quantities")
 
 
 def _from_vision(ctx: InferenceContext, path: Path) -> None:

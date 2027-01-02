@@ -132,7 +132,22 @@ def cmd_review_export(root: Path, limit: int, evidence: Path | None) -> dict[str
     values = line_values(data["contracted"], data["prices"], billed)
     chosen = review_pairs(data["items"], data["pairs"], values, limit=limit, real=real)
     path = write_review_workbook(root / REVIEW_FILE, data["items"], chosen, values)
-    return {"workbook": path.name, "rows": len(chosen)}
+    from dyar_ai_engine.canonical.matcher_review import (
+        append_matcher_sheet,
+        load_matcher,
+        score_candidates,
+    )
+
+    by_key = {item.catalog_key: item for item in data["items"]}
+    matcher = load_matcher(root / "external" / "boq_semantic_matcher.joblib")
+    scored = score_candidates(by_key, chosen, matcher=matcher)
+    append_matcher_sheet(path, scored)
+    return {
+        "workbook": path.name,
+        "rows": len(chosen),
+        "matcher_rows": len(scored),
+        "auto_approved": 0,
+    }
 
 
 def cmd_review_import(root: Path, workbook: Path) -> dict[str, object]:
@@ -275,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
     evaluate_cmd = sub.add_parser("evaluate", help="Five-arm LOPO in old and new label spaces")
     evaluate_cmd.add_argument("--billing-evidence", type=Path, default=None)
     export = sub.add_parser("review-export", help="Write the owner review workbook")
-    export.add_argument("--limit", type=int, default=60)
+    export.add_argument("--limit", type=int, default=51)
     export.add_argument("--billing-evidence", type=Path, default=None)
     imported = sub.add_parser("review-import", help="Import a completed workbook and rebuild")
     imported.add_argument("workbook", type=Path)

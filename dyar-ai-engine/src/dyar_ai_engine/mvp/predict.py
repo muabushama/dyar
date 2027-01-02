@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from dyar_ai_engine.canonical.mapping import IdentityMap
 
 CANONICAL_PIPELINE = "v1sel_v2qty_canonical"
+CANONICAL_PIPELINES = {CANONICAL_PIPELINE, "v1sel_median_canonical"}
 VISUAL_PIPELINES = {
     "v1sel_v2qty_opencv": OPENCV_PROVIDER,
     "v1sel_v2qty_semantic": SEMANTIC_PROVIDER,
@@ -70,16 +71,21 @@ def run_predict(
     expected_provider = VISUAL_PIPELINES.get(pipeline)
     if expected_provider and (vision is None or vision.provider != expected_provider):
         raise ValueError(f"{pipeline} needs {expected_provider} evidence")
-    if identity is not None and pipeline != CANONICAL_PIPELINE:
-        raise ValueError(f"an identity map only applies to {CANONICAL_PIPELINE}")
-    if pipeline == CANONICAL_PIPELINE and identity is None:
+    if identity is not None and pipeline not in CANONICAL_PIPELINES:
+        raise ValueError(f"an identity map only applies to {sorted(CANONICAL_PIPELINES)}")
+    if pipeline in CANONICAL_PIPELINES and identity is None:
         from dyar_ai_engine.canonical.apply import load_saved_map
 
         identity = load_saved_map(artifact_root)
     from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
 
     load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
-    ctx = context or extract_inference(info=info, drawing=drawing, design=design)
+    ctx = context or extract_inference(
+        info=info,
+        drawing=drawing,
+        design=design,
+        engineering="eng" in pipeline,
+    )
     index = load_index(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
@@ -210,6 +216,8 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "v1": ("v1", "v1"),
         "v1sel_v2qty": ("v1", "v2"),
         "v1sel_median": ("v1", "median"),
+        "v1sel_median_eng": ("v1", "eng"),
+        "v1sel_median_canonical": ("v1", "median"),
         CANONICAL_PIPELINE: ("v1", "v2"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),

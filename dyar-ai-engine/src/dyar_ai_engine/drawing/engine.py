@@ -23,6 +23,12 @@ from dyar_ai_engine.drawing.scale import calibrate_scale
 from dyar_ai_engine.drawing.symbols import detect_symbols
 from dyar_ai_engine.drawing.synthetic import write_synthetic_drawing_pdf
 from dyar_ai_engine.drawing.types import CanonicalDrawing, PageClass, ReviewStatus, ScaleResult
+from dyar_ai_engine.drawing.written import (
+    cad_dimensions,
+    millimetre_values,
+    page_unit,
+    split_dimensions,
+)
 from dyar_ai_engine.pdf import load_pdf_backend
 
 
@@ -41,6 +47,7 @@ def extract_drawing(
     review_status: ReviewStatus = "unreviewed",
     reviewer: str | None = None,
     write_overlay_image: bool = True,
+    max_pages: int | None = None,
 ) -> CanonicalDrawing:
     backend = load_pdf_backend()
     rooms = []
@@ -67,9 +74,21 @@ def extract_drawing(
         )
         drawing.verified = False
         return drawing
-    for index in range(page_count):
+    limit = page_count if max_pages is None else min(page_count, max_pages)
+    scanned: list[tuple[int, list, PageClass]] = []
+    for index in range(limit):
         try:
             spans = extract_text_spans(path, index)
+        except Exception:
+            incomplete.append(f"page-{index}-unreadable")
+            continue
+        page_class = classify_page(spans)
+        page_classes[index] = page_class
+        scanned.append((index, spans, page_class))
+    plans = [item for item in scanned if item[2] in {"floor_plan", "ceiling_plan"}]
+    chosen = plans[:8] if plans else scanned[:4]
+    for index, spans, page_class in chosen:
+        try:
             segments = extract_segments(path, index)
         except Exception:
             incomplete.append(f"page-{index}-unreadable")
@@ -78,9 +97,17 @@ def extract_drawing(
             used_vector = True
         else:
             incomplete.append(f"page-{index}-no-vectors")
-        page_class = classify_page(spans)
-        page_classes[index] = page_class
+        if len(segments) > 4000:
+            segments = sorted(
+                segments,
+                key=lambda seg: (seg.x2_pt - seg.x1_pt) ** 2 + (seg.y2_pt - seg.y1_pt) ** 2,
+                reverse=True,
+            )[:4000]
         dimensions = parse_dimensions(spans)
+        blob = " ".join(span.text for span in spans)
+        unit = page_unit(len(split_dimensions(blob)), len(millimetre_values(blob)))
+        cad = cad_dimensions(spans, unit)
+        dimensions = [*dimensions, *cad]
         printed = parse_printed_scale(spans)
         scale = calibrate_scale(dimensions, segments, printed_denominator=printed)
         last_scale = scale
@@ -98,6 +125,7 @@ def extract_drawing(
             scale=scale,
             height_m=height,
             opening_labels=labels,
+            cad_dimensions=dimensions,
         )
         rooms.extend(page_rooms)
         symbols.extend(detect_symbols(spans, segments))
