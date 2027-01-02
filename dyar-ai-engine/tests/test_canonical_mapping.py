@@ -576,6 +576,106 @@ def test_cosine_pairs_are_sorted_and_thresholded() -> None:
     assert cosine_pairs(["b", "a", "c"], vectors, minimum=0.9) == {("a", "b"): 1.0}
 
 
+def _evidence(path: Path, rows: list[tuple[str, str, str, str]]) -> Path:
+    frame = pd.DataFrame(
+        [
+            {
+                "project": project,
+                "catalog_key": key,
+                "billing_evidence": billing,
+                "largest_billed_quantity": quantity,
+            }
+            for project, key, billing, quantity in rows
+        ]
+    )
+    frame.to_csv(path, index=False)
+    return path
+
+
+def test_billing_status_splits_unmatched_occurrences(tmp_path) -> None:
+    from dyar_ai_engine.canonical.billing import (
+        load_evidence,
+        occurrence_status,
+        unmatched_by_status,
+    )
+
+    ids = ("anon-aaa1", "anon-bbb2")
+    contracted = pd.DataFrame(
+        [
+            {"anon_id": ids[0], "catalog_key": "shared", "quantity.presence": "present"},
+            {"anon_id": ids[1], "catalog_key": "shared", "quantity.presence": "present"},
+            {"anon_id": ids[0], "catalog_key": "only-here", "quantity.presence": "missing"},
+            {"anon_id": ids[1], "catalog_key": "billed-here", "quantity.presence": "zero"},
+        ]
+    )
+    path = _evidence(
+        tmp_path / "billing.csv",
+        [
+            ("aaa1", "only-here", "not billed", ""),
+            ("bbb2", "billed-here", "billed", "4"),
+        ],
+    )
+    status = occurrence_status(contracted, load_evidence(path, ids))
+    assert unmatched_by_status(contracted, status) == {
+        "contracted": 0,
+        "billed_without_contracted_quantity": 1,
+        "never_billed": 1,
+        "unresolved": 0,
+    }
+
+
+def test_never_billed_lines_are_provisional_positives(tmp_path) -> None:
+    _write_tables(tmp_path)
+    identity, _, _ = build(tmp_path)
+    contracted = pd.read_parquet(tmp_path / "etl" / "v2" / "contracted_quantities.parquet")
+    catalog = pd.read_parquet(tmp_path / "etl" / "v2" / "boq_catalog.parquet")
+    key = str(contracted.iloc[0]["catalog_key"])
+    anon = str(contracted.iloc[0]["anon_id"])
+    billing = {
+        (str(row["anon_id"]), str(row["catalog_key"])): "contracted"
+        for row in contracted.drop_duplicates(["anon_id", "catalog_key"]).to_dict("records")
+    }
+    billing[(anon, key)] = "never_billed"
+    table = applicability_rows(
+        contracted,
+        catalog,
+        identity,
+        {name: InferenceContext() for name in PROJECTS},
+        {},
+        billing,
+    )
+    marked = [
+        row
+        for row in table
+        if row["project_id"] == anon
+        and row["canonical_id"] == identity.resolve(key)
+        and row["label"] == 1
+    ]
+    assert marked and marked[0]["billing_status"] == "never_billed"
+    assert marked[0]["label_status"] == "provisional"
+    contracted_rows = [
+        row for row in table if row["label"] == 1 and row["billing_status"] == "contracted"
+    ]
+    assert contracted_rows
+    assert {row["label_status"] for row in contracted_rows} == {"actual"}
+
+
+def test_review_ranks_real_amounts_before_frequency() -> None:
+    wide_left = _item("دهان حوائط المدخل", "m2", "anon-p1")
+    wide_right = _item("طلاء حوائط المدخل", "m2", "anon-p2", "anon-p3")
+    paid_left = _item("محاره حوائط المدخل", "m2", "anon-p1")
+    paid_right = _item("بياض حوائط المدخل", "m2", "anon-p2")
+    items = [wide_left, wide_right, paid_left, paid_right]
+    pairs = compare_all(items)
+    ranked = review_pairs(
+        items,
+        pairs,
+        {paid_left.catalog_key: Decimal("10")},
+        real={paid_left.catalog_key, paid_right.catalog_key},
+    )
+    assert ranked[0].left in {paid_left.catalog_key, paid_right.catalog_key}
+
+
 def test_embedder_refuses_unpinned_weights(tmp_path) -> None:
     pytest.importorskip("onnxruntime")
     pytest.importorskip("tokenizers")

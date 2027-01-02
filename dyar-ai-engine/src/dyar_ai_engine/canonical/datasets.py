@@ -18,7 +18,7 @@ from dyar_ai_engine.canonical.terminology import CWICR_LICENSE
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.vision_semantic import RenderObservation, VisionEvidence
 
-DATASET_VERSION = "1.0.0"
+DATASET_VERSION = "1.1.0"
 LABEL_STATUS = ("actual", "derived", "provisional", "unresolved")
 PRIVATE_LICENSE = "DYAR private; internal use only"
 CWICR_SNAPSHOT = "2026-12-28"
@@ -157,8 +157,12 @@ def applicability_rows(
     identity: IdentityMap,
     contexts: dict[str, InferenceContext],
     evidence: dict[str, VisionEvidence],
+    billing: dict[tuple[str, str], str] | None = None,
 ) -> list[dict[str, object]]:
-    """One row per project and known item. Absent means absent from the BOQ, not from the site."""
+    """One row per project and known item. Absent means absent from the BOQ, not from the site.
+
+    A never-billed or unresolved line stays a positive example only as a provisional label.
+    """
     from dyar_ai_engine.etl.taxonomy import classify_family
 
     frame = canonicalize_contracted(contracted, identity)
@@ -172,6 +176,9 @@ def applicability_rows(
         holders.setdefault(key, set()).add(anon)
     source = {str(row["catalog_key"]): row for row in catalog.to_dict("records")}
     shown = representatives(contracted, identity)
+    from dyar_ai_engine.canonical.billing import canonical_status
+
+    rolled = canonical_status(billing, identity.canonical) if billing is not None else {}
     out = []
     for anon in projects:
         ctx = contexts[anon]
@@ -184,6 +191,13 @@ def applicability_rows(
             row = actual.get((anon, key))
             value = row["quantity.value"] if row is not None else None
             state = str(row["quantity.presence"]) if row is not None else "not_in_boq"
+            if row is None:
+                billing_status = "not_in_boq"
+            elif billing is None:
+                billing_status = "contracted"
+            else:
+                billing_status = rolled.get((anon, key), "unresolved")
+            provisional = row is not None and billing_status in {"never_billed", "unresolved"}
             out.append(
                 {
                     "project_id": anon,
@@ -193,8 +207,9 @@ def applicability_rows(
                     "family": family,
                     "family_status": "derived",
                     "label": int(row is not None),
-                    "label_status": "actual",
-                    "label_meaning": "item is a line of the contracted BOQ",
+                    "label_status": "provisional" if provisional else "actual",
+                    "label_meaning": "item is a line of the listed BOQ",
+                    "billing_status": billing_status,
                     "quantity": str(value) if state in {"present", "zero"} else None,
                     "quantity_state": state,
                     "quantity_status": "actual" if state in {"present", "zero"} else "unresolved",

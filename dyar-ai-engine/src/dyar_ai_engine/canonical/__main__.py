@@ -7,6 +7,12 @@ import json
 from pathlib import Path
 
 from dyar_ai_engine.canonical.apply import MAP_FILE, load_saved_map, source_items
+from dyar_ai_engine.canonical.billing import (
+    EVIDENCE_NAME,
+    kept_occurrences,
+    load_evidence,
+    occurrence_status,
+)
 from dyar_ai_engine.canonical.build import build, embed_items, load_cosine
 from dyar_ai_engine.canonical.mapping import compare_all
 from dyar_ai_engine.canonical.projects import (
@@ -48,28 +54,83 @@ def _decisions(root: Path) -> dict:
     return load_decisions(path) if path.is_file() else {}
 
 
-def cmd_evaluate(root: Path, data_root: Path, folder: str) -> dict[str, object]:
+def _evidence_path(root: Path, given: Path | None) -> Path | None:
+    if given is not None:
+        return given
+    local = root / "canonical" / EVIDENCE_NAME
+    return local if local.is_file() else None
+
+
+def _billing(root: Path, given: Path | None) -> tuple[dict | None, dict | None]:
+    path = _evidence_path(root, given)
+    if path is None:
+        return None, None
+    data = _context(root)
+    evidence = load_evidence(path, data["ids"])
+    return evidence, occurrence_status(data["contracted"], evidence)
+
+
+def cmd_evaluate(
+    root: Path, data_root: Path, folder: str, evidence: Path | None
+) -> dict[str, object]:
     from dyar_ai_engine.canonical.evaluate import run_evaluation
     from dyar_ai_engine.canonical.review import resolve_approvals
 
-    payload = run_evaluation(
+    approved = resolve_approvals(_context(root)["pairs"], _decisions(root))[0]
+    identity = load_saved_map(root)
+    listed = run_evaluation(
         data_root=data_root,
         artifact_root=root,
         drive_folder_id=folder,
-        identity=load_saved_map(root),
-        approved=resolve_approvals(_context(root)["pairs"], _decisions(root))[0],
+        identity=identity,
+        approved=approved,
     )
-    write_json(root / "canonical" / f"evaluation-{payload['etl_version']}.json", payload)
-    shown = ("etl_version", "macro", "micro", "held_out_influence", "arithmetic_ok")
-    return {key: payload[key] for key in shown}
+    write_json(root / "canonical" / f"evaluation-{listed['etl_version']}.json", listed)
+    shown = ("etl_version", "target_rule", "macro", "micro", "held_out_influence", "arithmetic_ok")
+    result = {key: listed[key] for key in shown}
+    _, status = _billing(root, evidence)
+    if status is not None:
+        kept = kept_occurrences(status, contracted_or_billed=True)
+        tight = run_evaluation(
+            data_root=data_root,
+            artifact_root=root,
+            drive_folder_id=folder,
+            identity=identity,
+            approved=approved,
+            kept=kept,
+            target_rule="contracted_or_billed",
+        )
+        write_json(
+            root / "canonical" / f"evaluation-{tight['etl_version']}-contracted-or-billed.json",
+            tight,
+        )
+        result["contracted_or_billed"] = {key: tight[key] for key in shown}
+    return result
 
 
-def cmd_review_export(root: Path, limit: int) -> dict[str, object]:
+def cmd_review_export(root: Path, limit: int, evidence: Path | None) -> dict[str, object]:
+    from decimal import Decimal, InvalidOperation
+
+    from dyar_ai_engine.canonical.billing import real_amount_keys
     from dyar_ai_engine.canonical.review import line_values, review_pairs, write_review_workbook
 
     data = _context(root)
-    values = line_values(data["contracted"], data["prices"])
-    chosen = review_pairs(data["items"], data["pairs"], values, limit=limit)
+    loaded, status = _billing(root, evidence)
+    billed = None
+    real = None
+    if loaded is not None and status is not None:
+        billed = {}
+        for pair, row in loaded.items():
+            raw = row.get("billed_quantity", "")
+            if not raw:
+                continue
+            try:
+                billed[pair] = Decimal(raw)
+            except InvalidOperation:
+                continue
+        real = real_amount_keys(data["contracted"], status, loaded)
+    values = line_values(data["contracted"], data["prices"], billed)
+    chosen = review_pairs(data["items"], data["pairs"], values, limit=limit, real=real)
     path = write_review_workbook(root / REVIEW_FILE, data["items"], chosen, values)
     return {"workbook": path.name, "rows": len(chosen)}
 
@@ -80,7 +141,9 @@ def cmd_review_import(root: Path, workbook: Path) -> dict[str, object]:
     data = _context(root)
     payload = import_decisions(workbook, data["items"], data["pairs"])
     write_json(root / DECISIONS_FILE, payload)
-    _, _, summary = build(root, decisions=_decisions(root))
+    _, _, summary = build(
+        root, decisions=_decisions(root), evidence_path=_evidence_path(root, None)
+    )
     return {
         "decided": len(payload["decisions"]),  # type: ignore[arg-type]
         "left_blank": payload["left_blank"],
@@ -117,7 +180,11 @@ def cmd_external(root: Path, external_root: Path, boq: Path | None) -> dict[str,
 
 
 def cmd_datasets(
-    root: Path, data_root: Path, folder: str, external_root: Path | None
+    root: Path,
+    data_root: Path,
+    folder: str,
+    external_root: Path | None,
+    evidence_path: Path | None,
 ) -> dict[str, object]:
     from dyar_ai_engine.canonical import datasets as ds
     from dyar_ai_engine.canonical.terminology import parallel_names
@@ -174,7 +241,12 @@ def cmd_datasets(
             out,
             "item_applicability",
             ds.applicability_rows(
-                data["contracted"], data["catalog"], identity, contexts, evidence
+                data["contracted"],
+                data["catalog"],
+                identity,
+                contexts,
+                evidence,
+                _billing(root, evidence_path)[1],
             ),
             {
                 **versions,
@@ -198,10 +270,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dyar-canonical", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("embed", help="Local embeddings of item texts (needs scripts/fetch_embedder.sh)")
-    sub.add_parser("build", help=f"Write {MAP_FILE} and a text-free summary")
-    sub.add_parser("evaluate", help="Five-arm LOPO in old and new label spaces")
+    build_cmd = sub.add_parser("build", help=f"Write {MAP_FILE} and a text-free summary")
+    build_cmd.add_argument("--billing-evidence", type=Path, default=None)
+    evaluate_cmd = sub.add_parser("evaluate", help="Five-arm LOPO in old and new label spaces")
+    evaluate_cmd.add_argument("--billing-evidence", type=Path, default=None)
     export = sub.add_parser("review-export", help="Write the owner review workbook")
     export.add_argument("--limit", type=int, default=60)
+    export.add_argument("--billing-evidence", type=Path, default=None)
     imported = sub.add_parser("review-import", help="Import a completed workbook and rebuild")
     imported.add_argument("workbook", type=Path)
     external = sub.add_parser("external", help="Measure what external text contributes")
@@ -209,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     external.add_argument("--boq", type=Path, default=None)
     tables = sub.add_parser("datasets", help="Write matching and applicability datasets")
     tables.add_argument("--external-root", type=Path, default=None)
+    tables.add_argument("--billing-evidence", type=Path, default=None)
     args = parser.parse_args(argv)
     settings = load_settings()
     if settings.artifact_root_path is None:
@@ -222,18 +298,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "embed":
         result = {"embeddings": embed_items(root).name}
     elif args.command == "build":
-        result = build(root, decisions=_decisions(root))[2]
+        result = build(
+            root,
+            decisions=_decisions(root),
+            evidence_path=_evidence_path(root, args.billing_evidence),
+        )[2]
     elif args.command == "evaluate":
-        result = cmd_evaluate(root, data_root, folder)
+        result = cmd_evaluate(root, data_root, folder, args.billing_evidence)
     elif args.command == "review-export":
-        result = cmd_review_export(root, args.limit)
+        result = cmd_review_export(root, args.limit, args.billing_evidence)
     elif args.command == "review-import":
         result = cmd_review_import(root, args.workbook)
     elif args.command == "external":
         result = cmd_external(root, args.external_root, args.boq)
     else:
         result = cmd_datasets(
-            root, data_root, folder, args.external_root
+            root, data_root, folder, args.external_root, args.billing_evidence
         )
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return 0

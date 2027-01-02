@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,10 @@ from dyar_ai_engine.canonical.apply import map_path, source_items
 from dyar_ai_engine.canonical.evaluate import (
     coarseness_check,
     project_keys,
+    restrict_keys,
     review_headroom,
+    selection_f1,
+    unmatched,
 )
 from dyar_ai_engine.canonical.mapping import (
     EMBEDDING_CANDIDATE,
@@ -112,17 +116,33 @@ def load_cosine(artifact_root: Path, keys: set[str]) -> dict[tuple[str, str], fl
 
 
 def build(
-    artifact_root: Path, *, decisions: dict | None = None
+    artifact_root: Path,
+    *,
+    decisions: dict | None = None,
+    evidence_path: Path | None = None,
 ) -> tuple[IdentityMap, list[Pair], dict[str, object]]:
     """Write the identity map and a text-free summary. Decisions come from `review`."""
+    from dyar_ai_engine.canonical.billing import (
+        load_evidence,
+        occurrence_status,
+        real_amount_keys,
+        status_counts,
+        unmatched_by_status,
+    )
     from dyar_ai_engine.canonical.review import line_values, resolve_approvals, review_pairs
 
     items, keys = load_items(artifact_root)
     ids = development_ids(artifact_root)
+    contracted = read_table(artifact_root, "contracted_quantities", ids)
+    evidence = load_evidence(evidence_path, ids) if evidence_path is not None else None
+    status = occurrence_status(contracted, evidence) if evidence is not None else None
+    billed = _billed_quantities(evidence) if evidence is not None else None
     values = line_values(
-        read_table(artifact_root, "contracted_quantities", ids),
+        contracted,
         read_table(artifact_root, "price_history", ids),
+        billed,
     )
+    real = real_amount_keys(contracted, status, evidence) if status and evidence else None
     cosine = load_cosine(artifact_root, {item.catalog_key for item in items})
     pairs = compare_all(items, cosine)
     approved, refused = resolve_approvals(pairs, decisions or {})
@@ -163,9 +183,30 @@ def build(
         "owner_approvals_refused": refused,
         "coarseness": coarseness_check(items, keys, identity),
         "review_headroom": review_headroom(
-            items, keys, pairs, review_pairs(items, pairs, values)
+            items, keys, pairs, review_pairs(items, pairs, values, real=real)
         ),
     }
+    if status is not None:
+        kept = {
+            (anon, key)
+            for (anon, key), name in status.items()
+            if name in {"contracted", "billed_without_contracted_quantity"}
+        }
+        restricted = restrict_keys(keys, kept)
+        new = restrict_keys(
+            {anon: {identity.resolve(key) for key in row} for anon, row in keys.items()},
+            {(anon, identity.resolve(key)) for anon, key in kept},
+        )
+        summary["billing"] = {
+            "occurrences": status_counts(status),
+            "unmatched": unmatched_by_status(contracted, status),
+            "listed_unmatched": unmatched(keys),
+            "contracted_or_billed_occurrences": len(kept),
+            "contracted_or_billed_unmatched_before": unmatched(restricted),
+            "contracted_or_billed_unmatched_after": unmatched(new),
+            "contracted_or_billed_selection_f1_before": round(selection_f1(restricted), 4),
+            "contracted_or_billed_selection_f1_after": round(selection_f1(new), 4),
+        }
     summary["reasons_by_state"] = {
         f"{reason} / {where}": count
         for (reason, where), count in sorted(
@@ -174,3 +215,20 @@ def build(
     }
     write_json(Path(artifact_root) / "canonical" / "summary.json", summary)
     return identity, pairs, summary
+
+
+def _billed_quantities(
+    evidence: dict[tuple[str, str], dict[str, str]],
+) -> dict[tuple[str, str], Decimal]:
+    from decimal import Decimal, InvalidOperation
+
+    found: dict[tuple[str, str], Decimal] = {}
+    for pair, row in evidence.items():
+        raw = row.get("billed_quantity", "")
+        if not raw:
+            continue
+        try:
+            found[pair] = Decimal(raw)
+        except InvalidOperation:
+            continue
+    return found

@@ -67,8 +67,15 @@ FLAGS_AR = {
 }
 
 
-def line_values(contracted: pd.DataFrame, prices: pd.DataFrame) -> dict[str, Decimal]:
-    """Largest quantity x rate seen in one project. Absent when either part is unknown."""
+def line_values(
+    contracted: pd.DataFrame,
+    prices: pd.DataFrame,
+    billed: dict[tuple[str, str], Decimal] | None = None,
+) -> dict[str, Decimal]:
+    """Largest quantity x rate seen in one project. Absent when either part is unknown.
+
+    A billed quantity is used only when the contracted quantity is absent.
+    """
 
     def _last(frame: pd.DataFrame, column: str) -> dict[tuple[str, str], Decimal]:
         found = frame[frame[f"{column}.presence"].astype(str) == str(Presence.PRESENT)]
@@ -78,8 +85,15 @@ def line_values(contracted: pd.DataFrame, prices: pd.DataFrame) -> dict[str, Dec
         }
 
     rates = _last(prices, "amount")
+    quantities = _last(contracted, "quantity")
     values: dict[str, Decimal] = {}
-    for (anon, key), quantity in _last(contracted, "quantity").items():
+    for (anon, key), quantity in quantities.items():
+        rate = rates.get((anon, key))
+        if rate is not None:
+            values[key] = max(values.get(key, Decimal("0")), abs(quantity * rate))
+    for (anon, key), quantity in (billed or {}).items():
+        if (anon, key) in quantities:
+            continue
         rate = rates.get((anon, key))
         if rate is not None:
             values[key] = max(values.get(key, Decimal("0")), abs(quantity * rate))
@@ -92,8 +106,9 @@ def review_pairs(
     values: dict[str, Decimal],
     *,
     limit: int = 60,
+    real: set[str] | None = None,
 ) -> list[Pair]:
-    """Best open candidate of each unmatched identity, most projects then most money first."""
+    """Open candidates. Real contracted or billed amounts come first, then frequency, then money."""
     rows = {item.catalog_key: item for item in items}
     candidates = [pair for pair in pairs if pair.relation == "candidate_review"]
     chosen = {
@@ -102,10 +117,11 @@ def review_pairs(
         if len(rows[key].projects) == 1
     }
 
-    def _rank(pair: Pair) -> tuple[int, Decimal, float, str]:
+    def _rank(pair: Pair) -> tuple[int, int, Decimal, float, str]:
         spread = rows[pair.left].projects | rows[pair.right].projects
         money = max(values.get(pair.left, Decimal("0")), values.get(pair.right, Decimal("0")))
-        return (-len(spread), -money, -pair.lexical, pair.pair_id)
+        amount = 0 if real is None or pair.left in real or pair.right in real else 1
+        return (amount, -len(spread), -money, -pair.lexical, pair.pair_id)
 
     return sorted(chosen.values(), key=_rank)[:limit]
 
@@ -135,7 +151,10 @@ def write_review_workbook(
     for index, text in enumerate(
         (
             "مراجعة تطابق بنود المقايسات",
-            f"عدد الصفوف المطلوب مراجعتها: {len(chosen)}. الترتيب حسب عدد المشاريع ثم القيمة.",
+            (
+                f"عدد الصفوف المطلوب مراجعتها: {len(chosen)}. "
+                "الترتيب: البنود ذات كمية تعاقد أو كمية مفوترة أولاً، ثم عدد المشاريع، ثم القيمة."
+            ),
             "اختر القرار من القائمة في عمود «القرار»: نفس البند، بند مختلف، غير متأكد.",
             "«نفس البند» تعني أن البندين يُسعّران ويُحصران كبند واحد: نفس العمل والخامة والوحدة.",
             "اترك الخانة فارغة إذا لم تراجع الصف. الصف الفارغ أو «غير متأكد» لا يغيّر شيئاً.",

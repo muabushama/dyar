@@ -57,6 +57,21 @@ def unmatched(keys: dict[str, set[str]]) -> int:
     return sum(1 for row in keys.values() for key in row if counts[key] == 1)
 
 
+def restrict_keys(
+    keys: dict[str, set[str]], kept: set[tuple[str, str]]
+) -> dict[str, set[str]]:
+    """Drop occurrences the target rule does not count. Training and targets use the same rule."""
+    return {anon: {key for key in row if (anon, key) in kept} for anon, row in keys.items()}
+
+
+def restrict_rows(
+    rows: list[dict[str, object]], anon: str, kept: set[tuple[str, str]] | None
+) -> list[dict[str, object]]:
+    if kept is None:
+        return rows
+    return [row for row in rows if (anon, str(row["catalog_key"])) in kept]
+
+
 def selection_f1(keys: dict[str, set[str]], *, min_projects: int = 2) -> float:
     """Macro F1 of the default frequent-item selection, straight from project item sets."""
     scores = []
@@ -241,6 +256,8 @@ def run_evaluation(
     drive_folder_id: str,
     identity: IdentityMap,
     approved: Sequence[tuple[str, str]] = (),
+    kept: set[tuple[str, str]] | None = None,
+    target_rule: str = "every_listed_item",
 ) -> dict[str, object]:
     """Five arms on the eight folds. The last one rebuilds the map without the held-out project."""
     holdout_id = require_holdout_id(artifact_root)
@@ -295,10 +312,18 @@ def run_evaluation(
         default = _run(DEFAULT, "default", None)
         full = _run(CANONICAL_PIPELINE, "all", identity)
         strict = _run(CANONICAL_PIPELINE, "fold", fold_map)
-        mine = contracted[contracted["anon_id"] == anon]
+        source = contracted
+        if kept is not None:
+            source = contracted[
+                [
+                    (str(row.anon_id), str(row.catalog_key)) in kept
+                    for row in contracted.itertuples(index=False)
+                ]
+            ]
+        mine = source[source["anon_id"] == anon]
         old_rows = mine.to_dict("records")
-        new_rows, new_rates = _target(contracted, prices, anon, identity)
-        fold_rows, fold_rates = _target(contracted, prices, anon, own)
+        new_rows, new_rates = _target(source, prices, anon, identity)
+        fold_rows, fold_rates = _target(source, prices, anon, own)
         arms = {
             "default_old_targets": (default, old_rows, old_rates),
             "default_new_targets": (_relabelled(default, identity.canonical), new_rows, new_rates),
@@ -321,6 +346,7 @@ def run_evaluation(
     return {
         "holdout_sealed": True,
         "etl_version": resolve_etl_version(),
+        "target_rule": target_rule,
         "projects_selected_by": "explicit development list",
         "n_projects": len(folds),
         "macro": {
