@@ -45,28 +45,6 @@ const convertSchema = z.object({
   managerUserId: z.string().uuid(),
 });
 
-const projectSchema = z.object({
-  arName: z.string().min(1).optional(),
-  enName: z.string().min(1).optional(),
-  name: z.string().min(1).optional(),
-  arClient: z.string().min(1).optional(),
-  enClient: z.string().min(1).optional(),
-  arPm: z.string().min(1).optional(),
-  enPm: z.string().min(1).optional(),
-  contract: z.union([z.string(), z.number()]).optional(),
-  cost: z.union([z.string(), z.number()]).optional(),
-  profit: z.union([z.string(), z.number()]).optional().nullable(),
-  completion: z.number().min(0).max(100).optional(),
-  status: z.enum(['onTrack', 'delayed', 'atRisk']).optional(),
-  deadline: z.string().min(1).optional().nullable(),
-  managerUserId: z.string().uuid(),
-  customerId: z.string().uuid().optional(),
-  unitId: z.string().uuid().optional().nullable(),
-  leadId: z.string().optional().nullable(),
-}).refine((value) => Boolean(value.customerId || value.leadId), {
-  message: 'customerId or leadId is required',
-});
-
 const checklistSchema = z.object({
   index: z.number().int().min(0),
   val: z.enum(['pass', 'fail', 'na']),
@@ -200,21 +178,6 @@ router.get(
   })
 );
 
-router.get(
-  '/projects',
-  requirePermission('projects.read'),
-  asyncRoute(async (req, res) => {
-    res.json(await erp.listProjectsPage(req.query as Record<string, unknown>));
-  })
-);
-
-router.get(
-  '/projects/:id',
-  requirePermission('projects.read'),
-  asyncRoute(async (req, res) => {
-    res.json(await erp.getProjectByCode(routeId(req)));
-  })
-);
 
 router.get(
   '/warehouses/:id',
@@ -290,17 +253,6 @@ router.post(
   })
 );
 
-router.post(
-  '/projects',
-  requirePermission('projects.create'),
-  asyncRoute(async (req, res) => {
-    const raw = (req.body || {}) as Record<string, unknown>;
-    if (raw.commercialStatus === 'contracted' || raw.commercial_status === 'contracted') {
-      throw badRequest('POST /api/projects creates a preliminary project. Confirm a contract with POST /api/crm/leads/:id/confirm-contract');
-    }
-    res.status(201).json(await erp.createProject(parse(projectSchema, req.body)));
-  })
-);
 
 router.patch(
   '/irs/:id/checklist',

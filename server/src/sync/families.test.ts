@@ -27,6 +27,8 @@ function user(partial: Partial<AuthUser> & Pick<AuthUser, 'effectivePermissions'
 async function main() {
   assert.ok(AUTH_REFRESH_MS >= 60_000, 'session probe must not run more than once per minute per connection');
   assert.ok(familiesFromPath('/api/crm/customers').includes('/api/crm/leads'));
+  assert.ok(familiesFromPath('/api/crm/leads/1/stage').includes('/api/crm/follow-ups'));
+  assert.ok(familiesFromPath('/api/crm/leads/1/follow-ups').includes('/api/crm/leads'));
   assert.equal(resourceIdFromPath('/api/projects/11111111-1111-4111-8111-111111111111'), '11111111-1111-4111-8111-111111111111');
   const scoped = user({
     isRoot: false,

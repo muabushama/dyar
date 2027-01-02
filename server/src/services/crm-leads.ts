@@ -16,9 +16,164 @@ type Client = pg.PoolClient;
 const LEAD_SORT = ['created_at', 'code', 'status', 'follow_up'];
 const PIPELINE = ['new', 'visit', 'drawings', 'negotiation', 'lost', 'contracted'] as const;
 
+const LEAD_DATE_FOLLOW_PREFIX = 'lead:';
+const FOLLOW_UP_LIST_SELECT = `f.id::text as id, f.code, f.follow_date::text as follow_date, f.follow_time::text as follow_time, f.channel, f.status, f.ar_note, f.en_note,
+            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code,
+            au.ar_name as assigned_ar, au.en_name as assigned_en`;
+const NEXT_FOLLOW_UP_SQL = `coalesce(
+              (select min(nf.follow_date)::text from public.lead_follow_ups nf where nf.lead_id = l.id and nf.status = 'scheduled'),
+              l.follow_up::text
+            )`;
+
 function followUpState(status: string, followDate: string): string {
   if (status === 'scheduled' && followDate < new Date().toISOString().slice(0, 10)) return 'overdue';
   return status;
+}
+
+function parseLeadDateFollowId(id: string): string | null {
+  return id.startsWith(LEAD_DATE_FOLLOW_PREFIX) ? id.slice(LEAD_DATE_FOLLOW_PREFIX.length) : null;
+}
+
+async function insertScheduledFollowUp(
+  client: Client,
+  input: {
+    leadId: string;
+    date: string;
+    note: string;
+    time?: string | null;
+    channel?: string;
+    assignedUserId: string | null;
+    user: AuthUser;
+  }
+): Promise<string> {
+  const code = await nextCode(client, 'follow_ups');
+  const note = input.note.trim() || 'متابعة';
+  const inserted = await client.query<{ id: string }>(
+    `insert into public.lead_follow_ups (code, lead_id, follow_date, follow_time, channel, assigned_user_id, ar_note, en_note, by_ar, by_en, status, actor_user_id)
+     values ($1,$2::bigint,$3,$4::time,$5,$6::uuid,$7,$7,$8,$9,'scheduled',$10)
+     returning id::text`,
+    [
+      code,
+      input.leadId,
+      input.date,
+      normalizeClockTime(input.time),
+      input.channel || 'call',
+      input.assignedUserId,
+      note,
+      input.user.arName || input.user.enName || '—',
+      input.user.enName || input.user.arName || '—',
+      input.user.id,
+    ]
+  );
+  const id = inserted.rows[0].id;
+  await client.query(`update public.leads set follow_up = $2::date, updated_at = now() where id = $1::bigint`, [
+    input.leadId,
+    input.date,
+  ]);
+  await client.query(
+    `insert into public.lead_follow_up_events (follow_up_id, lead_id, actor_user_id, event_type, new_status, new_scheduled_for, notes)
+     values ($1::bigint,$2::bigint,$3,'scheduled','scheduled',$4,$5)`,
+    [id, input.leadId, input.user.id, input.date, note]
+  );
+  return id;
+}
+
+async function syncNextFollowUp(
+  client: Client,
+  lead: { id: string; assigned_user_id: string | null },
+  date: string,
+  user: AuthUser,
+  note?: string
+): Promise<void> {
+  const existing = await client.query<{ id: string }>(
+    `select id::text from public.lead_follow_ups
+     where lead_id = $1::bigint and status = 'scheduled'
+     order by follow_date, id
+     limit 1`,
+    [lead.id]
+  );
+  if (existing.rows[0]) {
+    await client.query(`update public.lead_follow_ups set follow_date = $2::date where id = $1::bigint`, [
+      existing.rows[0].id,
+      date,
+    ]);
+    await client.query(`update public.leads set follow_up = $2::date, updated_at = now() where id = $1::bigint`, [
+      lead.id,
+      date,
+    ]);
+    return;
+  }
+  await insertScheduledFollowUp(client, {
+    leadId: lead.id,
+    date,
+    note: note || 'متابعة',
+    assignedUserId: lead.assigned_user_id,
+    user,
+  });
+}
+
+async function loadFollowUpForUpdate(
+  client: Client,
+  followUpId: string,
+  user: AuthUser
+): Promise<{
+  id: string;
+  lead_id: string;
+  status: string;
+  follow_date: string;
+  assigned_user_id: string | null;
+  lead_code: string;
+}> {
+  const leadKey = parseLeadDateFollowId(followUpId);
+  let targetId = followUpId;
+  if (leadKey) {
+    const lead = await client.query<{
+      id: string;
+      assigned_user_id: string | null;
+      follow_up: string | null;
+    }>(
+      `select id::text, assigned_user_id::text, follow_up::text
+       from public.leads where id::text = $1 or code = $1 for update`,
+      [leadKey]
+    );
+    const leadRow = lead.rows[0];
+    if (!leadRow?.follow_up) throw notFound('Follow-up', followUpId);
+    await assertAssignedVisible(client, user, leadRow.assigned_user_id);
+    const existing = await client.query<{ id: string }>(
+      `select id::text from public.lead_follow_ups
+       where lead_id = $1::bigint and status = 'scheduled'
+       order by follow_date, id
+       limit 1`,
+      [leadRow.id]
+    );
+    targetId =
+      existing.rows[0]?.id ||
+      (await insertScheduledFollowUp(client, {
+        leadId: leadRow.id,
+        date: leadRow.follow_up,
+        note: 'متابعة',
+        assignedUserId: leadRow.assigned_user_id,
+        user,
+      }));
+  }
+  const row = await client.query<{
+    id: string;
+    lead_id: string;
+    status: string;
+    follow_date: string;
+    assigned_user_id: string | null;
+    lead_code: string;
+  }>(
+    `select f.id::text, f.lead_id::text, f.status, f.follow_date::text, l.assigned_user_id::text, l.code as lead_code
+     from public.lead_follow_ups f
+     join public.leads l on l.id = f.lead_id
+     where f.id::text = $1 or f.code = $1 for update of f`,
+    [targetId]
+  );
+  const item = row.rows[0];
+  if (!item) throw notFound('Follow-up', followUpId);
+  await assertAssignedVisible(client, user, item.assigned_user_id);
+  return item;
 }
 
 function normalizeClockTime(value: string | null | undefined): string | null {
@@ -421,7 +576,7 @@ export async function listLeads(raw: Record<string, unknown> = {}, user: AuthUse
   const sort = LEAD_SORT.includes(page.sort) ? page.sort : 'created_at';
   const rows = await query(
     `select l.id::text, l.code, l.ar_name, l.en_name, l.phone, l.phone_normalized, l.ar_loc, l.en_loc,
-            l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
+            l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, ${NEXT_FOLLOW_UP_SQL} as follow_up,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
             l.preliminary_project_id::text, l.archived_at::text, l.created_at::text,
@@ -445,7 +600,7 @@ export async function getLead(id: string, user: AuthUser = currentUser()) {
   const af = crmAccessSql(access, 'l.assigned_user_id', 2);
   const row = await query(
     `select l.id::text, l.code, l.ar_name, l.en_name, l.phone, l.phone_normalized, l.ar_loc, l.en_loc,
-            l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, l.follow_up::text,
+            l.area::text, l.ar_finish, l.en_finish, l.ar_emp, l.en_emp, l.status, ${NEXT_FOLLOW_UP_SQL} as follow_up,
             l.customer_id::text, l.unit_id::text, l.campaign_id::text, l.assigned_user_id::text,
             l.source, l.lost_reason, l.converted_at::text, l.converted_project_id::text,
             l.preliminary_project_id::text, l.archived_at::text, l.created_at::text,
@@ -572,6 +727,15 @@ export async function createLead(
       ]
     );
     await writeLeadHistory(client, inserted.rows[0].id, inserted.rows[0].code, null, 'new', user.id, 'created');
+    if (input.followUp) {
+      await insertScheduledFollowUp(client, {
+        leadId: inserted.rows[0].id,
+        date: input.followUp,
+        note: input.notes?.trim() || 'متابعة أولى',
+        assignedUserId,
+        user,
+      });
+    }
     if (input.notes) {
       await client.query(
         `insert into public.customer_interactions (customer_id, lead_code, actor_user_id, channel, notes)
@@ -751,6 +915,9 @@ export async function updateLead(
         input.followUp || null,
       ]
     );
+    if (input.followUp) {
+      await syncNextFollowUp(client, { id: row.id, assigned_user_id: nextAssigned }, input.followUp, user, input.notes);
+    }
     if (input.notes && row.customer_id) {
       await client.query(
         `insert into public.customer_interactions (customer_id, lead_code, actor_user_id, channel, notes)
@@ -810,33 +977,15 @@ export async function scheduleFollowUp(
     const row = lead.rows[0];
     if (!row) throw notFound('Lead', id);
     await assertAssignedVisible(client, user, row.assigned_user_id);
-    const code = await nextCode(client, 'follow_ups');
-    const inserted = await client.query<{ id: string }>(
-      `insert into public.lead_follow_ups (code, lead_id, follow_date, follow_time, channel, assigned_user_id, ar_note, en_note, by_ar, by_en, status, actor_user_id)
-       values ($1,$2::bigint,$3,$4::time,$5,$6::uuid,$7,$7,$8,$9,'scheduled',$10)
-       returning id::text`,
-      [
-        code,
-        row.id,
-        input.date,
-        normalizeClockTime(input.time),
-        input.channel || 'call',
-        input.assignedUserId || row.assigned_user_id,
-        input.note.trim(),
-        user.arName,
-        user.enName,
-        user.id,
-      ]
-    );
-    await client.query(`update public.leads set follow_up = $2, updated_at = now() where id = $1::bigint`, [
-      row.id,
-      input.date,
-    ]);
-    await client.query(
-      `insert into public.lead_follow_up_events (follow_up_id, lead_id, actor_user_id, event_type, new_status, new_scheduled_for, notes)
-       values ($1::bigint,$2::bigint,$3,'scheduled','scheduled',$4,$5)`,
-      [inserted.rows[0].id, row.id, user.id, input.date, input.note.trim()]
-    );
+    const insertedId = await insertScheduledFollowUp(client, {
+      leadId: row.id,
+      date: input.date,
+      note: input.note,
+      time: input.time,
+      channel: input.channel,
+      assignedUserId: input.assignedUserId || row.assigned_user_id,
+      user,
+    });
     if (row.customer_id) {
       await client.query(
         `insert into public.customer_interactions (customer_id, lead_code, actor_user_id, channel, notes, next_followup_at)
@@ -850,7 +999,7 @@ export async function scheduleFollowUp(
       action: 'leads.follow_up',
       module: 'leads',
       entityType: 'lead_follow_ups',
-      entityId: inserted.rows[0].id,
+      entityId: insertedId,
     });
     return row.code;
   }).then((code) => getLead(code, user));
@@ -859,23 +1008,7 @@ export async function scheduleFollowUp(
 export async function completeFollowUp(followUpId: string, user: AuthUser = currentUser()) {
   assertPermission(user, 'leads.follow_up');
   return withTransaction(async (client) => {
-    const row = await client.query<{
-      id: string;
-      lead_id: string;
-      status: string;
-      follow_date: string;
-      assigned_user_id: string | null;
-      lead_code: string;
-    }>(
-      `select f.id::text, f.lead_id::text, f.status, f.follow_date::text, l.assigned_user_id::text, l.code as lead_code
-       from public.lead_follow_ups f
-       join public.leads l on l.id = f.lead_id
-       where f.id::text = $1 or f.code = $1 for update of f`,
-      [followUpId]
-    );
-    const item = row.rows[0];
-    if (!item) throw notFound('Follow-up', followUpId);
-    await assertAssignedVisible(client, user, item.assigned_user_id);
+    const item = await loadFollowUpForUpdate(client, followUpId, user);
     await client.query(
       `update public.lead_follow_ups set status = 'completed', completed_at = now() where id = $1::bigint`,
       [item.id]
@@ -892,23 +1025,7 @@ export async function completeFollowUp(followUpId: string, user: AuthUser = curr
 export async function cancelFollowUp(followUpId: string, reason: string, user: AuthUser = currentUser()) {
   assertPermission(user, 'leads.follow_up');
   return withTransaction(async (client) => {
-    const row = await client.query<{
-      id: string;
-      lead_id: string;
-      status: string;
-      follow_date: string;
-      assigned_user_id: string | null;
-      lead_code: string;
-    }>(
-      `select f.id::text, f.lead_id::text, f.status, f.follow_date::text, l.assigned_user_id::text, l.code as lead_code
-       from public.lead_follow_ups f
-       join public.leads l on l.id = f.lead_id
-       where f.id::text = $1 or f.code = $1 for update of f`,
-      [followUpId]
-    );
-    const item = row.rows[0];
-    if (!item) throw notFound('Follow-up', followUpId);
-    await assertAssignedVisible(client, user, item.assigned_user_id);
+    const item = await loadFollowUpForUpdate(client, followUpId, user);
     await client.query(
       `update public.lead_follow_ups set status = 'cancelled', cancelled_at = now(), cancelled_reason = $2 where id = $1::bigint`,
       [item.id, reason]
@@ -929,23 +1046,7 @@ export async function rescheduleFollowUp(
 ) {
   assertPermission(user, 'leads.follow_up');
   return withTransaction(async (client) => {
-    const row = await client.query<{
-      id: string;
-      lead_id: string;
-      status: string;
-      follow_date: string;
-      assigned_user_id: string | null;
-      lead_code: string;
-    }>(
-      `select f.id::text, f.lead_id::text, f.status, f.follow_date::text, l.assigned_user_id::text, l.code as lead_code
-       from public.lead_follow_ups f
-       join public.leads l on l.id = f.lead_id
-       where f.id::text = $1 or f.code = $1 for update of f`,
-      [followUpId]
-    );
-    const item = row.rows[0];
-    if (!item) throw notFound('Follow-up', followUpId);
-    await assertAssignedVisible(client, user, item.assigned_user_id);
+    const item = await loadFollowUpForUpdate(client, followUpId, user);
     if (item.status !== 'scheduled') throw badRequest('Only scheduled follow-ups can be rescheduled');
     const note = input.note?.trim() || null;
     await client.query(
@@ -983,55 +1084,78 @@ export async function listFollowUps(raw: Record<string, unknown> = {}, user: Aut
   const access = resolveCrmAccess(user);
   if (access.kind === 'none') return pageResult([], 0, page);
   const af = crmAccessSql(access, 'l.assigned_user_id', 1);
-  const clauses = [af.sql];
+  const followClauses = [af.sql];
+  const leadClauses = [
+    af.sql,
+    'l.archived_at is null',
+    'l.follow_up is not null',
+    `not exists (select 1 from public.lead_follow_ups fx where fx.lead_id = l.id and fx.status = 'scheduled')`,
+  ];
   const params: unknown[] = [...af.params];
   let i = af.next;
-  if (raw.status === 'overdue') {
-    clauses.push(`f.status = 'scheduled' and f.follow_date < current_date`);
-  } else if (raw.status === 'today') {
-    clauses.push(`f.status = 'scheduled' and f.follow_date = current_date`);
-  } else if (raw.status === 'upcoming') {
-    clauses.push(`f.status = 'scheduled' and f.follow_date > current_date`);
-  } else if (raw.status) {
-    clauses.push(`f.status = $${i}`);
-    params.push(String(raw.status));
+  const status = raw.status ? String(raw.status) : '';
+  const includeLeadDates = !status || status === 'today' || status === 'upcoming' || status === 'overdue' || status === 'scheduled';
+  if (status === 'overdue') {
+    followClauses.push(`f.status = 'scheduled' and f.follow_date < current_date`);
+    leadClauses.push(`l.follow_up < current_date`);
+  } else if (status === 'today') {
+    followClauses.push(`f.status = 'scheduled' and f.follow_date = current_date`);
+    leadClauses.push(`l.follow_up = current_date`);
+  } else if (status === 'upcoming') {
+    followClauses.push(`f.status = 'scheduled' and f.follow_date > current_date`);
+    leadClauses.push(`l.follow_up > current_date`);
+  } else if (status === 'scheduled') {
+    followClauses.push(`f.status = 'scheduled'`);
+  } else if (status) {
+    followClauses.push(`f.status = $${i}`);
+    params.push(status);
     i += 1;
   }
   if (raw.customerId) {
-    clauses.push(`l.customer_id::text = $${i}`);
+    followClauses.push(`l.customer_id::text = $${i}`);
+    leadClauses.push(`l.customer_id::text = $${i}`);
     params.push(String(raw.customerId));
     i += 1;
   }
   if (raw.leadId) {
-    clauses.push(`(l.id::text = $${i} or l.code = $${i})`);
+    followClauses.push(`(l.id::text = $${i} or l.code = $${i})`);
+    leadClauses.push(`(l.id::text = $${i} or l.code = $${i})`);
     params.push(String(raw.leadId));
     i += 1;
   }
   if (raw.from) {
-    clauses.push(`f.follow_date >= $${i}::date`);
+    followClauses.push(`f.follow_date >= $${i}::date`);
+    leadClauses.push(`l.follow_up >= $${i}::date`);
     params.push(String(raw.from));
     i += 1;
   }
   if (raw.to) {
-    clauses.push(`f.follow_date <= $${i}::date`);
+    followClauses.push(`f.follow_date <= $${i}::date`);
+    leadClauses.push(`l.follow_up <= $${i}::date`);
     params.push(String(raw.to));
     i += 1;
   }
-  const where = clauses.join(' and ');
-  const total = await query<{ n: string }>(
-    `select count(*)::text as n from public.lead_follow_ups f join public.leads l on l.id = f.lead_id where ${where}`,
-    params
-  );
-  const rows = await query(
-    `select f.id::text, f.code, f.follow_date::text, f.follow_time::text, f.channel, f.status, f.ar_note, f.en_note,
-            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code,
-            au.ar_name as assigned_ar, au.en_name as assigned_en
+  const followWhere = followClauses.join(' and ');
+  const leadWhere = leadClauses.join(' and ');
+  const followSelect = `select ${FOLLOW_UP_LIST_SELECT}
      from public.lead_follow_ups f
      join public.leads l on l.id = f.lead_id
      left join public.customers c on c.id = l.customer_id
      left join public.users au on au.id = coalesce(f.assigned_user_id, l.assigned_user_id)
-     where ${where}
-     order by f.follow_date ${page.dir}
+     where ${followWhere}`;
+  const leadSelect = `select concat('lead:', l.id::text) as id, l.code, l.follow_up::text as follow_date, null::text as follow_time,
+            'call'::text as channel, 'scheduled'::text as status, ''::text as ar_note, ''::text as en_note,
+            l.code as lead_code, l.ar_name, l.en_name, l.customer_id::text, c.full_name as customer_name, c.code as customer_code,
+            au.ar_name as assigned_ar, au.en_name as assigned_en
+     from public.leads l
+     left join public.customers c on c.id = l.customer_id
+     left join public.users au on au.id = l.assigned_user_id
+     where ${leadWhere}`;
+  const itemsSql = includeLeadDates ? `${followSelect} union all ${leadSelect}` : followSelect;
+  const total = await query<{ n: string }>(`select count(*)::text as n from (${itemsSql}) items`, params);
+  const rows = await query(
+    `select * from (${itemsSql}) items
+     order by follow_date ${page.dir}
      limit $${i} offset $${i + 1}`,
     [...params, page.limit, page.offset]
   );
@@ -1279,6 +1403,14 @@ export async function initializeProject(
         row.customer_id,
         manager.id,
       ]
+    );
+    const pmRole = await client.query<{ id: string }>(`select id from public.roles where code = 'pm'`);
+    if (!pmRole.rowCount) throw badRequest('Unknown role');
+    await client.query(
+      `insert into public.project_members (project_id, user_id, role_id)
+       values ($1::bigint, $2::uuid, $3::uuid)
+       on conflict (project_id, user_id, role_id) do nothing`,
+      [inserted.rows[0].id, manager.id, pmRole.rows[0].id]
     );
     await client.query(`update public.leads set preliminary_project_id = $2::bigint, updated_at = now() where id = $1::bigint`, [
       row.id,

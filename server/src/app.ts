@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import { config } from './config.js';
+import { isAllowedBrowserOrigin } from './http/browser-origin.js';
 import { ZodError } from 'zod';
 import { HttpError } from './errors.js';
 import { attachRequestId, handleAuthError, requireSession } from './middleware/auth.js';
@@ -12,6 +13,7 @@ import { erpRouter } from './routes/erp.js';
 import { syncRouter } from './routes/sync.js';
 import { techRouter } from './routes/tech.js';
 import { quotesRouter } from './routes/quotes.js';
+import { projectsRouter } from './routes/projects.js';
 import * as tech from './services/tech.js';
 import { asyncRoute } from './middleware/auth.js';
 import { publishFromHttpPath } from './sync/bus.js';
@@ -37,7 +39,13 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: config.corsOrigin.split(',').map((value) => value.trim()),
+      origin(origin, callback) {
+        if (!origin || isAllowedBrowserOrigin(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
       allowedHeaders: ['Content-Type', 'Authorization', 'x-request-id', 'x-dyar-mutation-id', 'x-dyar-filename'],
     })
@@ -167,6 +175,7 @@ export function createApp() {
   app.use('/api/crm', requireSession, crmRouter);
   app.use('/api/tech', requireSession, techRouter);
   app.use('/api/quotes', requireSession, quotesRouter);
+  app.use('/api/projects', requireSession, projectsRouter);
   app.use('/api/sync', requireSession, syncRouter);
   app.use('/api', requireSession, erpRouter);
   app.use(handleAuthError);

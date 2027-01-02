@@ -63,7 +63,7 @@ const TAB_TO_SEGMENT: Record<Exclude<CrmTab, 'profile'>, string> = {
   analytics: 'analytics',
 };
 
-const ALLOWED_VIEWS = new Set(['kanban', 'table', 'agenda', 'calendar', 'ir', 'dsr', 'snag', 'mr']);
+const ALLOWED_VIEWS = new Set(['kanban', 'table', 'agenda', 'calendar', 'ir', 'dsr', 'snag', 'mr', 'summary', 'stages', 'team']);
 
 const TECH_TABS: Record<string, TechTab> = {
   overview: 'overview',
@@ -125,8 +125,12 @@ export function hrefForCrmTab(tab: CrmTab, recordId?: string | null): string {
   return segment === 'overview' ? '/crm' : `/crm/${segment}`;
 }
 
-export function hrefForProject(recordId?: string | null): string {
-  return isUuid(recordId) ? `/projects/${recordId}` : '/projects';
+export type ProjectTab = 'summary' | 'stages' | 'team';
+
+export function hrefForProject(recordId?: string | null, tab?: ProjectTab | null): string {
+  const path = isUuid(recordId) ? `/projects/${recordId}` : '/projects';
+  if (tab && tab !== 'summary') return `${path}?view=${tab}`;
+  return path;
 }
 
 export function hrefForTechTab(

@@ -12,8 +12,7 @@ import { bumpSyncEpoch, getSyncEpoch } from './session-epoch';
 import { NETWORK_LIMITS, remoteSyncMode, type RemoteSyncMode } from './policy';
 import { openStatusAwareSse, type SseConnection, type SseTerminal } from './sse-fetch';
 import { visibleFamiliesSnapshot } from './visible-families';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:4000');
+import { resolveApiOrigin } from '@/lib/api-origin';
 
 export type SyncConnectionState = 'idle' | 'connected' | 'reconnecting' | 'disconnected' | 'authExpired' | 'needsRefresh';
 
@@ -185,7 +184,7 @@ function stopSse(): void {
 }
 
 function sseUrl(): string {
-  return `${API_URL || ''}/api/sync/events`;
+  return `${resolveApiOrigin()}/api/sync/events`;
 }
 
 function canReconnect(): boolean {
@@ -356,7 +355,7 @@ async function conservativeCatchup(options: { force?: boolean } = {}): Promise<v
   catchupInflight = true;
   lastCatchupAt = now;
   try {
-    const response = await fetch(`${API_URL || ''}/api/sync/revision`, {
+    const response = await fetch(`${resolveApiOrigin()}/api/sync/revision`, {
       credentials: 'include',
       cache: 'no-store',
       headers: { 'Cache-Control': 'no-cache' },
@@ -415,7 +414,7 @@ async function resolveRemoteMode(): Promise<void> {
   resolvedMode = remoteSyncMode();
   if (typeof fetch === 'undefined') return;
   try {
-    const response = await fetch(`${API_URL || ''}/api/sync/config`, {
+    const response = await fetch(`${resolveApiOrigin()}/api/sync/config`, {
       credentials: 'include',
       cache: 'no-store',
       signal: AbortSignal.timeout(1500),

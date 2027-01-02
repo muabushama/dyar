@@ -21,6 +21,7 @@ export function Drawer({
   footerHint,
   closeLabel = 'Close',
   wide,
+  compact,
   icon,
 }: {
   open: boolean;
@@ -32,6 +33,7 @@ export function Drawer({
   footerHint?: ReactNode;
   closeLabel?: string;
   wide?: boolean;
+  compact?: boolean;
   icon?: ReactNode;
 }) {
   const titleId = useId();
@@ -65,7 +67,12 @@ export function Drawer({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="crm-workspace crm-drawer-root" dir={dir} data-wide={wide ? 'true' : 'false'}>
+    <div
+      className="crm-workspace crm-drawer-root"
+      dir={dir}
+      data-wide={wide ? 'true' : 'false'}
+      data-compact={compact ? 'true' : 'false'}
+    >
       <button
         type="button"
         className="crm-drawer-backdrop"
@@ -102,7 +109,7 @@ export function Drawer({
             <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
           </button>
         </div>
-        <div className="flex-1 overflow-auto px-6 py-6">{children}</div>
+        <div className={cn('flex-1 overflow-auto px-6', compact ? 'py-4' : 'py-6')}>{children}</div>
         {footer || footerHint ? (
           <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant bg-surface-subtle px-6 py-3">
             {footerHint ? <span className="font-caption text-[12px] text-on-surface-variant">{footerHint}</span> : <span />}

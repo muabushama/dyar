@@ -200,7 +200,7 @@ export function LeadsPanel({
     try {
       const [page, board] = await Promise.all([
         listLeads(params, init),
-        listLeads({ q, limit: 100, offset: 0, status: statusFilter || undefined }, init),
+        listLeads({ q, limit: 100, offset: 0 }, init),
       ]);
       if (gen !== loadGen.current || epoch !== getSyncEpoch()) return;
       setRows(page.items);
@@ -228,7 +228,7 @@ export function LeadsPanel({
 
   useResourceSync([RESOURCE_FAMILIES.leads], {
     visible,
-    dirty: Boolean(kind),
+    dirty: kind === 'edit' || createOpen,
     onInvalidate: ({ fresh }) => void load(fresh),
     onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
@@ -305,6 +305,23 @@ export function LeadsPanel({
     setDetail(null);
   };
 
+  const applyLead = (lead: CrmLead) => {
+    setRows((current) => {
+      const index = current.findIndex((item) => item.id === lead.id || item.code === lead.code);
+      if (index < 0) return current;
+      const next = [...current];
+      next[index] = { ...next[index], ...lead };
+      return next;
+    });
+    setPipeline((current) => {
+      const index = current.findIndex((item) => item.id === lead.id || item.code === lead.code);
+      if (index < 0) return [lead, ...current];
+      const next = [...current];
+      next[index] = { ...next[index], ...lead };
+      return next;
+    });
+  };
+
   const submitCreate = async () => {
     const parsed = validateForm(leadCreateSchema(t), form);
     if (parsed.errors) {
@@ -317,7 +334,7 @@ export function LeadsPanel({
     }
     setBusy(true);
     try {
-      await createLead({
+      const created = await createLead({
         customerId: parsed.data.customerId,
         arLoc: parsed.data.location,
         enLoc: parsed.data.location,
@@ -334,7 +351,8 @@ export function LeadsPanel({
       onToast(t('تم تسجيل طلب العميل', 'Customer request saved'));
       setCreateOpen(false);
       setForm({ ...emptyForm, customerId: presetCustomerId || '' });
-      await load();
+      applyLead(created);
+      await load(true);
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'));
     } finally {
@@ -347,21 +365,23 @@ export function LeadsPanel({
     setBusy(true);
     try {
       if (kind === 'edit') {
-        await patchLead(active.id, {
-          arLoc: edit.location,
-          enLoc: edit.location,
-          area: edit.area,
-          arFinish: edit.finishing,
-          enFinish: edit.finishing,
-          assignedUserId: edit.assignedUserId || null,
-          campaignId: edit.campaignId || null,
-          source: edit.source || null,
-          unitId: edit.unitId || null,
-          followUp: edit.followUp || undefined,
-        });
+        applyLead(
+          await patchLead(active.id, {
+            arLoc: edit.location,
+            enLoc: edit.location,
+            area: edit.area,
+            arFinish: edit.finishing,
+            enFinish: edit.finishing,
+            assignedUserId: edit.assignedUserId || null,
+            campaignId: edit.campaignId || null,
+            source: edit.source || null,
+            unitId: edit.unitId || null,
+            followUp: edit.followUp || undefined,
+          })
+        );
         onToast(t('تم تحديث طلب العميل', 'Customer request updated'));
       } else if (kind === 'stage') {
-        await stageLead(active.id, { status: stageStatus });
+        applyLead(await stageLead(active.id, { status: stageStatus }));
         onToast(t('تم تحديث المرحلة', 'Stage updated'));
       } else if (kind === 'lost') {
         if (!lostReason.trim()) {
@@ -369,10 +389,12 @@ export function LeadsPanel({
           setBusy(false);
           return;
         }
-        await stageLead(active.id, { status: 'lost', lostReason: lostReason.trim() });
+        applyLead(await stageLead(active.id, { status: 'lost', lostReason: lostReason.trim() }));
         onToast(t('تم إغلاق الطلب دون تعاقد', 'Customer request closed without a contract'));
       } else if (kind === 'archive') {
         await archiveLead(active.id);
+        setRows((current) => current.filter((item) => item.id !== active.id && item.code !== active.code));
+        setPipeline((current) => current.filter((item) => item.id !== active.id && item.code !== active.code));
         onToast(t('تمت أرشفة طلب العميل', 'Customer request archived'));
       } else if (kind === 'prelim') {
         if (!managerUserId) {
@@ -398,7 +420,14 @@ export function LeadsPanel({
           setBusy(false);
           return;
         }
-        await scheduleLeadFollowUp(active.id, { date: followDate, note: followNote.trim(), time: followTime || undefined, channel: followChannel });
+        applyLead(
+          await scheduleLeadFollowUp(active.id, {
+            date: followDate,
+            note: followNote.trim(),
+            time: followTime || undefined,
+            channel: followChannel,
+          })
+        );
         onToast(t('تم جدولة المتابعة', 'Follow-up scheduled'));
       } else if (kind === 'survey') {
         if (!active.preliminary_project_id && !active.converted_project_id) {
@@ -415,7 +444,7 @@ export function LeadsPanel({
         onToast(t('تم طلب المعاينة', 'Survey requested'));
       }
       close();
-      await load();
+      await load(true);
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('تعذر التنفيذ', 'Action failed'));
     } finally {

@@ -90,6 +90,7 @@ function ModuleOutlet() {
           initialCreateOpen={openNewProjectFlag}
           onClearCreateFlag={() => setOpenNewProjectFlag(false)}
           recordId={location.recordId}
+          view={location.view}
         />
       );
     }

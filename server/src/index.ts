@@ -6,8 +6,8 @@ import { assertRuntimeReady } from './readiness.js';
 async function main() {
   const ready = await assertRuntimeReady();
   const app = createApp();
-  const server = app.listen(config.port, () => {
-    console.log(`DYAR API listening on http://localhost:${config.port} (${ready.mode} db)`);
+  const server = app.listen(config.port, '0.0.0.0', () => {
+    console.log(`DYAR API listening on http://0.0.0.0:${config.port} (${ready.mode} db)`);
   });
 
   const shutdown = async () => {

@@ -233,6 +233,22 @@ try {
   assert.equal(patched.rows[0]?.assigned_user_id, rootUser.rows[0].id);
   record('lead-patch');
 
+  const staged = await fetch(`${base}/api/crm/leads/${lead.code}/stage`, {
+    method: 'POST',
+    headers: auth(rootToken),
+    body: JSON.stringify({ status: 'visit' }),
+  });
+  assert.equal(staged.status, 200);
+  const stagedBody = await json(staged);
+  assert.equal(stagedBody.status, 'visit');
+  const listed = await fetch(`${base}/api/crm/leads?limit=100`, { headers: auth(rootToken) });
+  assert.equal(listed.status, 200);
+  const listedLead = (((await json(listed)).items as Array<{ code: string; status: string }>) || []).find(
+    (item) => item.code === lead.code
+  );
+  assert.equal(listedLead?.status, 'visit');
+  record('lead-stage-persists');
+
   const missingManager = await fetch(`${base}/api/crm/leads/${lead.code}/initialize-project`, {
     method: 'POST',
     headers: auth(rootToken),
@@ -284,6 +300,24 @@ try {
   assert.equal(fuRow.rows[0]?.follow_date, '2026-02-01');
   assert.equal(fuRow.rows[0]?.event_n, '1');
   record('follow-up-reschedule');
+
+  const followDatePatch = await fetch(`${base}/api/crm/leads/${lead.code}`, {
+    method: 'PATCH',
+    headers: auth(rootToken),
+    body: JSON.stringify({ followUp: '2027-07-01' }),
+  });
+  assert.equal(followDatePatch.status, 200);
+  const upcomingList = await fetch(`${base}/api/crm/follow-ups?status=upcoming`, { headers: auth(rootToken) });
+  assert.equal(upcomingList.status, 200);
+  const upcomingBody = await json(upcomingList);
+  assert.equal(
+    ((upcomingBody.items as Array<{ follow_date: string }>) || []).some((item) => String(item.follow_date).slice(0, 10) === '2027-07-01'),
+    true
+  );
+  const allFollow = await fetch(`${base}/api/crm/follow-ups`, { headers: auth(rootToken) });
+  assert.equal(allFollow.status, 200);
+  assert.equal(Number((await json(allFollow)).total) >= 1, true);
+  record('lead-follow-up-date-syncs');
 
   const assignees = await fetch(`${base}/api/crm/users/assignees`, { headers: auth(rootToken) });
   assert.equal(assignees.status, 200);

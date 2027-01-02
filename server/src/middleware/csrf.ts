@@ -1,18 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
-import { config } from '../config.js';
 import { forbidden } from '../errors.js';
+import { isAllowedBrowserOrigin } from '../http/browser-origin.js';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function allowedOrigins(): string[] {
-  return config.corsOrigin
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-}
-
 function originAllowed(origin: string): boolean {
-  return allowedOrigins().includes(origin);
+  return isAllowedBrowserOrigin(origin);
 }
 
 export function requireCsrf(req: Request, _res: Response, next: NextFunction): void {

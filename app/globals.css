@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "../components/screens/crm/crm-stitch.css";
 @import "../components/screens/quotes/quotes-stitch.css";
+@import "../components/screens/projects/projects-stitch.css";
 
 :root {
   --font-cairo: "Cairo Variable", "Cairo", "Segoe UI", Tahoma, sans-serif;

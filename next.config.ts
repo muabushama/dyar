@@ -1,4 +1,17 @@
+import os from 'node:os';
 import type {NextConfig} from 'next';
+
+function lanDevOrigins(): string[] {
+  const hosts = new Set<string>(['127.0.0.1']);
+  for (const addrs of Object.values(os.networkInterfaces())) {
+    for (const addr of addrs || []) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        hosts.add(addr.address);
+      }
+    }
+  }
+  return [...hosts];
+}
 
 const pdfRuntimeIncludes = [
   './node_modules/pdfkit/**/*',
@@ -13,6 +26,7 @@ const pdfRuntimeIncludes = [
 ];
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: lanDevOrigins(),
   reactStrictMode: true,
   eslint: {
     ignoreDuringBuilds: true,

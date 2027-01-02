@@ -227,7 +227,7 @@ export function archiveLead(id: string) {
 }
 
 export function stageLead(id: string, body: { status: string; lostReason?: string }) {
-  return dyarRequest(`/api/crm/leads/${encodeURIComponent(id)}/stage`, {
+  return dyarRequest<CrmLead>(`/api/crm/leads/${encodeURIComponent(id)}/stage`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -237,7 +237,7 @@ export function scheduleLeadFollowUp(
   id: string,
   body: { date: string; note: string; time?: string; channel?: string; assignedUserId?: string }
 ) {
-  return dyarRequest(`/api/crm/leads/${encodeURIComponent(id)}/follow-ups`, {
+  return dyarRequest<CrmLead>(`/api/crm/leads/${encodeURIComponent(id)}/follow-ups`, {
     method: 'POST',
     body: JSON.stringify(body),
   });

@@ -73,7 +73,7 @@ export function FollowUpsPanel({
   const t = tFor(lang);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const initialFollow = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit: 25, offset: 0, status: 'today' });
+  const initialFollow = peekPage<CrmFollowUp>('/api/crm/follow-ups', { limit: 25, offset: 0 });
   const [loading, setLoading] = useState(!initialFollow);
   const [rows, setRows] = useState<CrmFollowUp[]>(initialFollow?.value.items ?? []);
   const [calendarRows, setCalendarRows] = useState<CrmFollowUp[]>([]);
@@ -84,7 +84,7 @@ export function FollowUpsPanel({
     setViewState(next);
     onViewMode?.(next);
   };
-  const [bucket, setBucket] = useState<Bucket>('today');
+  const [bucket, setBucket] = useState<Bucket>('');
   const [target, setTarget] = useState<CrmFollowUp | null>(null);
   const [date, setDate] = useState('');
   const [note, setNote] = useState('');
@@ -161,9 +161,9 @@ export function FollowUpsPanel({
     return later(() => void loadRef.current());
   }, [visible, bucket, month, offset, presetCustomerId, presetLeadId]);
 
-  useResourceSync([RESOURCE_FAMILIES.followUps], {
+  useResourceSync([RESOURCE_FAMILIES.followUps, RESOURCE_FAMILIES.leads], {
     visible,
-    dirty: createOpen,
+    dirty: createOpen || Boolean(target),
     onInvalidate: ({ fresh }) => void load(fresh),
     onConflict: () => onToast(t('تم تحديث السجل من موظف آخر. احفظ مسودتك قبل إعادة التحميل.', 'Another employee updated this record. Keep your draft, then reload to inspect the latest version.')),
   });
@@ -203,7 +203,7 @@ export function FollowUpsPanel({
       await rescheduleFollowUp(target.id, { date, note: note || undefined });
       onToast(t('تم إعادة الجدولة', 'Follow-up rescheduled'));
       setTarget(null);
-      await load();
+      await load(true);
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('تعذر التنفيذ', 'Action failed'));
     }
@@ -224,7 +224,7 @@ export function FollowUpsPanel({
       });
       onToast(t('تم جدولة المتابعة', 'Follow-up scheduled'));
       setCreateOpen(false);
-      await load();
+      await load(true);
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('تعذر الحفظ', 'Save failed'));
     } finally {
@@ -344,7 +344,7 @@ export function FollowUpsPanel({
                               void completeFollowUp(row.id)
                                 .then(() => {
                                   onToast(t('تم إكمال المتابعة', 'Follow-up completed'));
-                                  void load();
+                                  void load(true);
                                 })
                                 .catch((err: Error) => onToast(err.message))
                             }
@@ -369,7 +369,7 @@ export function FollowUpsPanel({
                               void cancelFollowUp(row.id, t('إلغاء من شاشة المتابعات', 'Cancelled from follow-ups'))
                                 .then(() => {
                                   onToast(t('تم إلغاء المتابعة', 'Follow-up cancelled'));
-                                  void load();
+                                  void load(true);
                                 })
                                 .catch((err: Error) => onToast(err.message))
                             }

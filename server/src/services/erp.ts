@@ -218,7 +218,10 @@ export async function listProjectsPage(
 
 export async function getProjectByCode(code: string, user: AuthUser = currentUser()): Promise<ProjectRow> {
   assertPermission(user, 'projects.read');
-  const row = await query<ProjectRow>(`select * from public.projects where code = $1`, [code]);
+  const row = await query<ProjectRow>(
+    `select * from public.projects where uid::text = $1 or code = $1 or id::text = $1 limit 1`,
+    [code]
+  );
   const project = row.rows[0];
   if (!project) throw notFound('Project', code);
   const access = await resolveProjectAccess(user);
@@ -526,13 +529,22 @@ export async function createProject(input: NewProjectInput): Promise<DyarErpStat
     if (!row || !row.is_active || row.is_root || row.is_synthetic) throw badRequest('managerUserId must be an eligible active employee');
     const name = (input.name || input.arName || input.enName || unitLabel || customer.rows[0].full_name).trim();
     const code = await nextCode(client, 'projects');
-    await client.query(
+    const created = await client.query<{ id: string }>(
       `insert into public.projects (
         code, ar_name, en_name, ar_client, en_client, ar_pm, en_pm,
         contract, cost, profit, completion, status, deadline, commercial_status, manager_user_id,
         customer_id, unit_id, lead_id
-      ) values ($1,$2,$2,$3,$3,$4,$5,null,null,null,0,'onTrack',null,'preliminary',$6::uuid,$7::uuid,$8::uuid,null)`,
+      ) values ($1,$2,$2,$3,$3,$4,$5,null,null,null,0,'onTrack',null,'preliminary',$6::uuid,$7::uuid,$8::uuid,null)
+      returning id::text`,
       [code, name, customer.rows[0].full_name, row.ar_name, row.en_name, row.id, customer.rows[0].id, unitId]
+    );
+    const role = await client.query<{ id: string }>(`select id from public.roles where code = 'pm'`);
+    if (!role.rowCount) throw badRequest('Unknown role');
+    await client.query(
+      `insert into public.project_members (project_id, user_id, role_id)
+       values ($1::bigint, $2::uuid, $3::uuid)
+       on conflict (project_id, user_id, role_id) do nothing`,
+      [created.rows[0].id, row.id, role.rows[0].id]
     );
     const notif = await nextCode(client, 'notifications');
     await client.query(

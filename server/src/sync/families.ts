@@ -36,7 +36,7 @@ export function familiesFromPath(path: string): string[] {
     extra.push('/api/crm/overview', '/api/crm/analytics');
     if (path.includes('/customers')) extra.push('/api/crm/units', '/api/crm/leads', '/api/crm/follow-ups');
     if (path.includes('/leads') || path.includes('/follow-ups') || path.includes('/units') || path.includes('/interactions')) {
-      extra.push('/api/crm/customers');
+      extra.push('/api/crm/customers', '/api/crm/follow-ups', '/api/crm/leads');
     }
   }
   if (path.startsWith('/api/tech/')) {
