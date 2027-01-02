@@ -25,7 +25,6 @@ def logo_data_uri() -> str:
     return "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
 
 
-@lru_cache(maxsize=1)
 def stylesheet(theme: str) -> str:
     dark = theme == "dark"
     faces = []
@@ -71,7 +70,21 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
   direction: rtl; text-align: right; background: var(--bg); color: var(--on-bg);
   font-family: "IBM Plex Sans Arabic", Inter, sans-serif;
 }
-[data-testid="stHeader"] { background: transparent; }
+[data-testid="stDeployButton"],
+[data-testid="stMainMenu"],
+button[aria-label="Main menu"],
+#MainMenu { display: none !important; }
+[data-testid="stToolbar"] { pointer-events: none; background: transparent; }
+[data-testid="stExpandSidebarButton"] { pointer-events: auto; }
+[data-testid="stHeader"] { background: transparent; pointer-events: none; }
+button[aria-label="Collapse sidebar"] { pointer-events: auto; }
+[data-testid="stExpandSidebarButton"] {
+  position: fixed; top: 8px; inset-inline-end: 8px; z-index: 400;
+  width: 40px; height: 40px;
+}
+[data-testid="stSidebarCollapsedControl"] {
+  display: flex; position: fixed; top: 8px; inset-inline-start: 8px; z-index: 200;
+}
 [data-testid="stSidebar"] {
   background: var(--sidebar); color: var(--on-sidebar); border-left: 1px solid #2a2d37;
 }
@@ -147,11 +160,37 @@ div.stButton > button {
   border: 0; font-weight: 600;
 }
 div.stButton > button:hover { background: #92001c; color: #fff; }
-[data-testid="stFileUploader"] { background: var(--subtle); border-radius: 12px; padding: 8px; }
+[data-testid="stFileUploader"] {
+  background: var(--subtle); border-radius: 12px; padding: 8px; max-width: 100%;
+}
+[data-testid="stFileUploaderDropzoneInstructions"],
+[data-testid="stFileUploader"] small { display: none; }
+[data-testid="stFileUploaderDropzone"] button p { font-size: 0; }
+[data-testid="stFileUploaderDropzone"] button p::after {
+  content: "اختيار ملف";
+  font-size: 14px;
+  font-family: "IBM Plex Sans Arabic", Inter, sans-serif;
+}
+[data-testid="stFileUploader"] [data-testid="stIconMaterial"] { display: none; }
+[data-testid="stFileUploader"]::after {
+  content: "اسحب الملف إلى هنا أو اختره. الحد 200 ميجابايت.";
+  display: block; margin-top: 8px; color: var(--muted); font-size: 13px;
+}
+button[aria-label="Expand sidebar"],
+button[title="Expand sidebar"] {
+  position: fixed; top: 8px; inset-inline-end: 8px; z-index: 300;
+}
 @media (max-width: 800px) {
-  .cards { grid-template-columns: 1fr 1fr; }
+  section[data-testid="stSidebar"] { z-index: 100; }
+  [data-testid="stMain"],
+  [data-testid="stAppViewContainer"] > .main {
+    width: 100% !important; margin: 0 !important;
+  }
+  .block-container { max-width: 100%; padding-inline: 12px; box-sizing: border-box; }
+  .cards { grid-template-columns: 1fr; }
   .pair { grid-template-columns: 1fr; }
-  .dyar-header { align-items: flex-start; }
-  .block-container { padding-inline: 12px; }
+  .dyar-header { align-items: flex-start; max-width: 100%; overflow: hidden; }
+  .dyar-header h1 { font-size: 20px; line-height: 28px; }
+  [data-testid="stTextInput"], [data-testid="stFileUploader"] { max-width: 100%; }
 }
 """

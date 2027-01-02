@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from dyar_ai_engine.config import load_settings
-from dyar_ai_engine.constants import PHASE, __version__
+from dyar_ai_engine.constants import __version__
 from dyar_ai_engine.estimator import labels
 from dyar_ai_engine.estimator.corrections import load_approval, load_history, record
 from dyar_ai_engine.estimator.intake import Upload
@@ -59,21 +59,30 @@ def _artifact_root() -> Path:
 def render() -> None:
     import streamlit as st
 
-    st.set_page_config(page_title="ديار — تقدير الكميات", layout="wide")
+    st.set_page_config(
+        page_title="ديار — تقدير الكميات",
+        layout="wide",
+        initial_sidebar_state="auto",
+    )
     _require_loopback()
     theme = st.sidebar.radio("المظهر", ("فاتح", "داكن"), horizontal=True)
     st.markdown(stylesheet("dark" if theme == "داكن" else "light"), unsafe_allow_html=True)
+    _fit_narrow_sidebar()
+    page = st.sidebar.radio("القائمة", PAGES)
+    artifact = _artifact_root()
+    try:
+        data_version = load_strategy(artifact).data_version
+    except EstimatorError:
+        data_version = DEFAULT_DATA_VERSION
     st.markdown(
         "<div class='dyar-header'>"
         f"<img src='{logo_data_uri()}' alt='ديار'/>"
         "<div><h1>محرك ديار للتقدير</h1>"
-        f"<p>المرحلة {PHASE} · الإصدار {__version__} · مسودة غير معتمدة للصرف</p>"
+        f"<p>إصدار التقدير {__version__} · إصدار البيانات {data_version}</p>"
         "<span class='dyar-badge badge-warn'>مستخلص متوقع — غير معتمد للصرف</span>"
         "</div></div>",
         unsafe_allow_html=True,
     )
-    page = st.sidebar.radio("القائمة", PAGES)
-    artifact = _artifact_root()
     runs = list_runs(artifact)
     chosen = st.sidebar.selectbox(
         "التقدير الحالي",
@@ -101,6 +110,45 @@ def render() -> None:
         _downloads(artifact, current)
     else:
         _model(artifact, current)
+
+
+def _fit_narrow_sidebar() -> None:
+    import streamlit.components.v1 as components
+
+    components.html(
+        """
+        <script>
+        const doc = window.parent.document;
+        const win = window.parent;
+        let opened = false;
+        function sideEl() { return doc.querySelector('section[data-testid="stSidebar"]'); }
+        function hide() {
+          const side = sideEl();
+          if (!side || win.innerWidth > 800 || opened) return;
+          const box = side.getBoundingClientRect();
+          if (box.right > 0) {
+            side.style.setProperty('transform', 'translateX(-120vw)', 'important');
+          }
+        }
+        function show() {
+          opened = true;
+          const side = sideEl();
+          if (side) side.style.removeProperty('transform');
+        }
+        doc.addEventListener('click', (event) => {
+          const target = event.target.closest('button');
+          if (!target) return;
+          const name = target.getAttribute('aria-label') || target.getAttribute('title') || '';
+          if (name === 'Expand sidebar') show();
+          if (name === 'Collapse sidebar') { opened = false; setTimeout(hide, 50); }
+        }, true);
+        hide();
+        setTimeout(hide, 300);
+        win.addEventListener('resize', () => { if (!opened) hide(); });
+        </script>
+        """,
+        height=0,
+    )
 
 
 def _require_loopback() -> None:
