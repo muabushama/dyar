@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Phase | **Finalization** development evaluation |
-| Status | **MEASURED** — default `v1sel_median` on `etl/v3`; `v1sel_v2qty` remains selectable |
+| Status | **MEASURED** — default `v1sel_median` on `etl/v3`; primary item-target rule `contracted`; `v1sel_v2qty` remains selectable |
 | Data | v3 rebuilt; contracted table hash matches the frozen reference |
 | Vision | cached semantic observations only; inference was not rerun |
 | CWICR | still ingested |
@@ -18,6 +18,7 @@
 - [x] Promote median quantities on the frozen quantity endpoint
 - [x] Keep `v1sel_v2qty` selectable
 - [x] Frozen LOPO on identical folds, both target rules
+- [x] Primary item-target rule recorded as `contracted`; `contracted_or_billed` remains a sensitivity check
 - [x] Record unavailable experiments D–F, H, I
 - [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping

@@ -1,7 +1,7 @@
 # Evaluation protocol
 
-Protocol version `eval-2`. Neither item-target rule is frozen as primary. The hash of the frozen metric and protocol sources is checked by
-`python -m dyar_ai_engine.evaluation status`. A change to those sources needs a new version.
+Protocol version `eval-2`. The primary item-target rule is `contracted`. The hash of the frozen metric and protocol sources is checked by
+`python -m dyar_ai_engine.evaluation status`. A change to those sources needs a new version. This note records the primary rule; it does not change metric definitions, promotion thresholds, or the meaning of either target rule.
 
 Corrected ETL tables (`etl/v3`) are the primary targets. Legacy `etl/v2` numbers stay available
 for reference. The harness sets the ETL version once. Every result stores that version inside
@@ -36,7 +36,20 @@ knowledge is disclosed; it is not treated as independent evidence.
 
 ## Targets
 
-Two named rules are reported side by side. Neither is frozen as primary.
+The primary item-target rule is `contracted` (`targets-2`). A positive contracted quantity is
+required. `contracted_or_billed` remains computed and reported beside it as a sensitivity check.
+It is not the primary rule. Metric definitions, promotion thresholds, and the meaning of either
+rule are unchanged.
+
+Working line classes for this primary rule, chosen from the file pattern rather than a
+line-by-line owner review of every row:
+
+- A BOQ line whose contracted quantity is blank or zero, and that was never billed on any
+  certificate, is an unused shared-template line. It is outside that project's scope and is not
+  a required prediction.
+- A line with no contracted quantity that was later billed is an addition or variation agreed
+  during the work. The estimator works from drawings and design before execution, so these lines
+  are not required predictions.
 
 - `contracted` (`targets-2`): a positive contracted quantity is required.
 - `contracted_or_billed` (`targets-2`): required if contracted or later billed with a positive

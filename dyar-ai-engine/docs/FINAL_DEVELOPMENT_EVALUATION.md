@@ -6,6 +6,16 @@ Sanitized. Development projects only. The locked project was not opened, listed 
 
 The default is **`v1sel_median`**: V1 item selection and historical median quantities, on `etl/v3`.
 
+The primary item-target rule is now **`contracted`** (`targets-2`). A positive contracted quantity is required. `contracted_or_billed` remains computed and reported beside it as a sensitivity check. It is not primary. Metric definitions, promotion thresholds, and the meaning of either rule are unchanged.
+
+Working line classes, chosen from the file pattern rather than a line-by-line owner review of every row:
+
+- A BOQ line whose contracted quantity is blank or zero, and that was never billed on any certificate, is an unused shared-template line. It is outside that project's scope and is not a required prediction.
+- A line with no contracted quantity that was later billed is an addition or variation agreed during the work. The estimator works from drawings and design before execution, so these lines are not required predictions.
+- Project items with no billing columns stay unresolved and ignored on both sides, as the protocol already says. They are not reclassified.
+
+Headline development numbers stay the already measured contracted figures for default `v1sel_median` on `etl/v3`: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756. Owner targets remain unmet.
+
 Evidence, contracted targets, identical folds:
 
 - Required-item F1 is unchanged at 0.5724. The item endpoint does not promote the change.
