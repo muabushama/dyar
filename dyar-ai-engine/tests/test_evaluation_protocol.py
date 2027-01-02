@@ -268,6 +268,66 @@ def test_isolation_records_a_withheld_read(tmp_path: Path) -> None:
         )
 
 
+def test_billed_rule_marks_a_project_without_billing_unresolved() -> None:
+    contracted = pd.DataFrame(
+        [
+            {
+                "anon_id": "anon-bill",
+                "catalog_key": KEY_A,
+                "quantity.presence": "missing",
+                "quantity.value": "",
+                "source.document_id": "d1",
+                "source.worksheet": "boq",
+            },
+            {
+                "anon_id": "anon-bill",
+                "catalog_key": KEY_B,
+                "quantity.presence": "present",
+                "quantity.value": "4",
+                "source.document_id": "d1",
+                "source.worksheet": "boq",
+            },
+            {
+                "anon_id": "anon-none",
+                "catalog_key": KEY_C,
+                "quantity.presence": "missing",
+                "quantity.value": "",
+                "source.document_id": "d2",
+                "source.worksheet": "boq",
+            },
+        ]
+    )
+    prices = pd.DataFrame(
+        columns=["anon_id", "catalog_key", "amount.presence", "amount.value"]
+    )
+    executed = pd.DataFrame(
+        [
+            {
+                "anon_id": "anon-bill",
+                "catalog_key": KEY_A,
+                "quantity.presence": "present",
+                "quantity.value": "2",
+            }
+        ]
+    )
+    built = build_targets(
+        contracted, prices, rule="contracted_or_billed", executed=executed
+    )
+    by_key = {item.key: item.status for item in built["anon-bill"].items}
+    assert by_key[KEY_A] == "required"
+    assert by_key[KEY_B] == "required"
+    assert built["anon-none"].items[0].status == "unresolved"
+
+
+def test_comparable_cost_does_not_borrow_the_actual_rate() -> None:
+    line = _line(KEY_A, "10", "5")
+    missing = line.model_copy(update={"unit_rate": None, "line_total": None})
+    scored = score_project(_result(missing), _targets(), IdentityMap())
+    assert scored["comparable_cost"]["substitutes_actual_rate"] is False
+    assert scored["comparable_cost"]["missing_predicted_rate"] == 1
+    assert scored["comparable_cost"]["compared"] == 0
+
+
 def test_results_on_different_targets_are_incomparable() -> None:
     left = {
         "target_fingerprint": {"all": "a"},

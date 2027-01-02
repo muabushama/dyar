@@ -34,7 +34,6 @@ from dyar_ai_engine.evaluation.reconcile import reconcile_project
 from dyar_ai_engine.evaluation.strategies import Experiment, Factory, builtin_experiments
 from dyar_ai_engine.evaluation.targets import (
     LEGACY_RULE,
-    PRIMARY_RULE,
     ProjectTargets,
     fingerprint,
     load_targets,
@@ -62,6 +61,8 @@ def run_experiment(
     identity: IdentityMap | None = None,
     out_dir: Path | None = None,
     plugin: Experiment | None = None,
+    target_rule: str = "contracted",
+    align_training: bool = True,
 ) -> dict[str, object]:
     protocol_hash = assert_frozen()
     identity = identity or IdentityMap()
@@ -88,7 +89,10 @@ def run_experiment(
     if set(records) != set(development):
         raise LeakageError("the data root does not contain exactly the development projects")
 
-    targets = load_targets(artifact_root, etl_version=target_version, rule=PRIMARY_RULE)
+    rule = "contracted" if target_rule == "latest_sheet" else target_rule
+    targets = load_targets(artifact_root, etl_version=target_version, rule=rule)  # type: ignore[arg-type]
+    other_rule = "contracted_or_billed" if rule == "contracted" else "contracted"
+    other_targets = load_targets(artifact_root, etl_version=target_version, rule=other_rule)  # type: ignore[arg-type]
     legacy_targets = load_targets(artifact_root, etl_version=target_version, rule=LEGACY_RULE)
     _refuse_locked_rows(artifact_root, train_version, locked_id)
     _refuse_locked_rows(artifact_root, target_version, locked_id)
@@ -123,6 +127,7 @@ def run_experiment(
             evaluated=evaluated,
             locked_id=locked_id,
             documents=documents,
+            target_rule=rule if align_training else "",
         )
         history_keys = _history_keys(fold_root, train_version)
         fold = FoldData(
@@ -133,7 +138,7 @@ def run_experiment(
             train_documents={key: fold_documents[key] for key in train_ids},
             identity_entries=identity.restricted(history_keys),
             etl_version=train_version,
-            target_rule=PRIMARY_RULE,
+            target_rule=rule,  # type: ignore[arg-type]
         )
         isolated = run_isolated(
             _fit_predict,
@@ -150,6 +155,7 @@ def run_experiment(
             history_keys,
         )
         folds[evaluated] = score_project(result, targets[evaluated], identity)
+        folds[evaluated]["other_rule"] = score_project(result, other_targets[evaluated], identity)
         original[evaluated] = score_project(result, targets[evaluated], IdentityMap())
         folds[evaluated]["certificate"] = reconcile_project(
             result,
@@ -181,10 +187,17 @@ def run_experiment(
         "name": experiment.name,
         "train_version": train_version,
         "target_version": target_version,
-        "target_rule": PRIMARY_RULE,
+        "target_rule": rule,
+        "other_rule": other_rule,
         "legacy_rule": LEGACY_RULE,
         "target_fingerprint": fingerprint(
-            targets, etl_version=target_version, rule=PRIMARY_RULE
+            targets, etl_version=target_version, rule=rule  # type: ignore[arg-type]
+        ),
+        "other_fingerprint": fingerprint(
+            other_targets, etl_version=target_version, rule=other_rule  # type: ignore[arg-type]
+        ),
+        "other": aggregate(
+            {project: row["other_rule"] for project, row in folds.items()}  # type: ignore[misc]
         ),
         "legacy_fingerprint": fingerprint(
             legacy_targets, etl_version=target_version, rule=LEGACY_RULE
@@ -254,9 +267,12 @@ def _build_fold(
     evaluated: str,
     locked_id: str,
     documents: Mapping[str, ProjectDocuments],
+    target_rule: str = "contracted",
 ) -> dict[str, ProjectDocuments]:
     tables = tables_dir(train_version)
     materialize_tables(artifact_root / tables, fold_root / tables, excluded=excluded)
+    if target_rule:
+        _keep_training_targets(fold_root, train_version, target_rule)
     for artifact in GRANDFATHERED:
         source = artifact_root / artifact.path
         if source.exists():
@@ -270,6 +286,24 @@ def _build_fold(
     inputs = fold_root / "inputs"
     inputs.mkdir(parents=True, exist_ok=True)
     return {anon: _copy_documents(docs, inputs / anon) for anon, docs in documents.items()}
+
+
+def _keep_training_targets(fold_root: Path, version: str, rule: str) -> None:
+    """Training rows follow the same target rule that will be scored."""
+    targets = load_targets(fold_root, etl_version=version, rule=rule)  # type: ignore[arg-type]
+    allowed = {
+        (project_id, item.key)
+        for project_id, project in targets.items()
+        for item in project.items
+        if item.status == "required"
+    }
+    path = fold_root / tables_dir(version) / "contracted_quantities.parquet"
+    frame = pd.read_parquet(path)
+    keep = [
+        (str(anon), str(key)) in allowed
+        for anon, key in zip(frame["anon_id"], frame["catalog_key"], strict=True)
+    ]
+    frame.loc[keep].to_parquet(path, index=False)
 
 
 def _copy_documents(docs: ProjectDocuments, destination: Path) -> ProjectDocuments:

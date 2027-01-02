@@ -46,7 +46,11 @@ def score_project(
     offered = {identity.of(line.item_code) for line in offered_lines} - predicted
     listed = {identity.of(item.key) for item in targets.items}
     required = {identity.of(item.key) for item in targets.items if item.status == "required"}
-    unreadable = {identity.of(i.key) for i in targets.items if i.status == "unknown"} - required
+    unreadable = {
+        identity.of(item.key)
+        for item in targets.items
+        if item.status in {"unknown", "unresolved"}
+    } - required
     actual_side = _targets_side(targets, identity)
     predicted_side = _predicted_side(required_lines, identity)
     missing = required - predicted
@@ -62,6 +66,7 @@ def score_project(
         "high_value": _high_value(actual_side, predicted),
         "quantity": _quantity(actual_side, predicted_side),
         "cost": _cost(actual_side, predicted_side, required, unreadable),
+        "comparable_cost": _comparable_cost(targets, result, identity),
         "arithmetic": arithmetic(result),
         "n_target_identities": len(listed),
         "n_predicted_identities": len(predicted),
@@ -205,6 +210,45 @@ def unit_table(rows: Iterable[Mapping[str, object]]) -> dict[str, dict[str, obje
     }
 
 
+def _comparable_cost(
+    targets: ProjectTargets, result: PredictionResult, identity: IdentityMap
+) -> dict[str, object]:
+    """Predicted quantity times the predicted rate, against quantity times the target rate.
+
+    A missing predicted rate is left missing. The target rate is never substituted.
+    """
+    predicted = {
+        identity.of(line.item_code): line
+        for line in result.lines
+        if line.inclusion == "required"
+    }
+    actual_total = ZERO
+    abs_error = ZERO
+    compared = 0
+    missing_rate = 0
+    for item in targets.items:
+        if item.status != "required" or item.quantity is None or item.rate is None:
+            continue
+        actual = item.quantity * item.rate
+        if actual <= 0:
+            continue
+        actual_total += actual
+        line = predicted.get(identity.of(item.key))
+        if line is None or line.quantity is None or line.unit_rate is None:
+            missing_rate += int(line is not None and line.unit_rate is None)
+            abs_error += actual
+            continue
+        compared += 1
+        abs_error += abs(line.quantity * line.unit_rate - actual)
+    return {
+        "definition": "predicted_quantity_times_predicted_rate",
+        "substitutes_actual_rate": False,
+        "compared": compared,
+        "missing_predicted_rate": missing_rate,
+        "wape_all_targets": _ratio(abs_error, actual_total),
+    }
+
+
 def _cost(
     actual: Mapping[str, _Side],
     predicted: Mapping[str, _Side],
@@ -335,6 +379,16 @@ def aggregate(projects: Mapping[str, Mapping[str, object]]) -> dict[str, object]
         "worst_wape_compared": _worst(projects, "cost", "wape_compared", lowest=False),
     }
     out["arithmetic_ok"] = all(row["arithmetic"]["ok"] for row in rows)
+    comparable = [
+        row["comparable_cost"]["wape_all_targets"]
+        for row in rows
+        if row.get("comparable_cost") and row["comparable_cost"]["wape_all_targets"] is not None
+    ]
+    out["comparable_cost"] = {
+        "definition": "predicted_quantity_times_predicted_rate",
+        "substitutes_actual_rate": False,
+        "wape_all_targets": mean(comparable) if comparable else None,
+    }
     return out
 
 

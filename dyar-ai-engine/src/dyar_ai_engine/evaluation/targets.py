@@ -20,12 +20,17 @@ import pandas as pd
 from dyar_ai_engine.etl.taxonomy import normalize_unit
 from dyar_ai_engine.etl.versions import etl_root, resolve_etl_version
 
-Status = Literal["required", "zero", "unknown"]
-# latest_sheet: latest sheet with a stated quantity wins; same-sheet rows are added.
+Status = Literal["required", "zero", "unknown", "unresolved"]
+# contracted: a positive contracted quantity is required. latest_sheet is the same rule.
+# contracted_or_billed: required if contracted or later billed. A project with no billing
+# columns leaves its uncontracted items unresolved.
 # legacy_listed: every catalog key is a target; quantity is the last present row.
-Rule = Literal["latest_sheet", "legacy_listed"]
+Rule = Literal["contracted", "latest_sheet", "contracted_or_billed", "legacy_listed"]
+CONTRACTED_RULE: Rule = "contracted"
+BILLED_RULE: Rule = "contracted_or_billed"
 PRIMARY_RULE: Rule = "latest_sheet"
 LEGACY_RULE: Rule = "legacy_listed"
+RULE_VERSION = "targets-2"
 
 # Units that measure the same thing. Every other unit forms a group of its own.
 UNIT_GROUPS = {"مط": "lm", "مقط": "lump_sum", "ls": "lump_sum", "lump": "lump_sum"}
@@ -59,24 +64,29 @@ class ProjectTargets:
 
 
 def build_targets(
-    contracted: pd.DataFrame, prices: pd.DataFrame, *, rule: Rule = PRIMARY_RULE
+    contracted: pd.DataFrame,
+    prices: pd.DataFrame,
+    *,
+    rule: Rule = PRIMARY_RULE,
+    executed: pd.DataFrame | None = None,
 ) -> dict[str, ProjectTargets]:
     rates = _latest_rates(prices)
+    billed, billable = _billed(executed)
     grouped: dict[str, dict[str, list[dict[str, object]]]] = {}
     for row in contracted.to_dict("records"):
         project = grouped.setdefault(str(row["anon_id"]), {})
         project.setdefault(str(row["catalog_key"]), []).append(row)
     choose = _legacy_item if rule == LEGACY_RULE else _item
-    return {
-        project_id: ProjectTargets(
-            project_id,
-            tuple(
-                choose(key, rows, rates.get((project_id, key)))
-                for key, rows in sorted(items.items())
-            ),
-        )
-        for project_id, items in sorted(grouped.items())
-    }
+    built = {}
+    for project_id, items in sorted(grouped.items()):
+        rows = []
+        for key, lines in sorted(items.items()):
+            item = choose(key, lines, rates.get((project_id, key)))
+            if rule == BILLED_RULE:
+                item = _with_billing(item, project_id, billed, billable)
+            rows.append(item)
+        built[project_id] = ProjectTargets(project_id, tuple(rows))
+    return built
 
 
 def _item(key: str, rows: list[dict[str, object]], rate: Decimal | None) -> TargetItem:
@@ -101,6 +111,38 @@ def _item(key: str, rows: list[dict[str, object]], rate: Decimal | None) -> Targ
         rate=rate,
         versions_disagree=len(set(totals)) > 1,
     )
+
+
+def _with_billing(
+    item: TargetItem,
+    project_id: str,
+    billed: set[tuple[str, str]],
+    billable: set[str],
+) -> TargetItem:
+    if item.status == "required":
+        return item
+    if project_id not in billable:
+        return TargetItem(
+            item.key, item.unit, "unresolved", item.quantity, item.rate, item.versions_disagree
+        )
+    if (project_id, item.key) in billed:
+        return TargetItem(
+            item.key, item.unit, "required", item.quantity, item.rate, item.versions_disagree
+        )
+    return item
+
+
+def _billed(executed: pd.DataFrame | None) -> tuple[set[tuple[str, str]], set[str]]:
+    if executed is None or executed.empty or "anon_id" not in executed.columns:
+        return set(), set()
+    billable = set(executed["anon_id"].astype(str))
+    billed: set[tuple[str, str]] = set()
+    for row in executed.to_dict("records"):
+        value = row.get("quantity.value")
+        present = str(row.get("quantity.presence")) == "present" and not _blank(value)
+        if present and Decimal(str(value)) > 0:
+            billed.add((str(row["anon_id"]), str(row["catalog_key"])))
+    return billed, billable
 
 
 def _legacy_item(key: str, rows: list[dict[str, object]], rate: Decimal | None) -> TargetItem:
@@ -144,10 +186,14 @@ def load_targets(
     artifact_root: Path, *, etl_version: str | None = None, rule: Rule = PRIMARY_RULE
 ) -> dict[str, ProjectTargets]:
     root = etl_root(artifact_root, etl_version)
+    executed_path = root / "executed_quantities.parquet"
+    executed = pd.read_parquet(executed_path) if executed_path.is_file() else None
+    chosen: Rule = "contracted" if rule == "latest_sheet" else rule
     return build_targets(
         pd.read_parquet(root / "contracted_quantities.parquet"),
         pd.read_parquet(root / "price_history.parquet"),
-        rule=rule,
+        rule=chosen,
+        executed=executed,
     )
 
 
@@ -169,7 +215,9 @@ def fingerprint(
         name: hashlib.sha256(json.dumps(value, ensure_ascii=False).encode("utf-8")).hexdigest()
         for name, value in parts.items()
     }
-    header = json.dumps({"etl_version": version, "rule": rule}, sort_keys=True)
+    header = json.dumps(
+        {"etl_version": version, "rule": rule, "rule_version": RULE_VERSION}, sort_keys=True
+    )
     digests["all"] = hashlib.sha256(
         (header + "".join(digests.values())).encode("utf-8")
     ).hexdigest()

@@ -56,6 +56,18 @@ def test_target_files_are_refused_without_being_opened(tmp_path: Path) -> None:
     assert secret.read_bytes() == b"secret-target"
 
 
+def test_content_refuses_a_spreadsheet_and_a_certificate_text(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "plan-2d.pdf").write_bytes(b"%PDF-synthetic")
+    (project / "notes.txt").write_text("مستخلص المشروع", encoding="utf-8")
+    (project / "sheet.xlsx").write_bytes(b"PK")
+    verify(tmp_path, _manifest(tmp_path / "manifest.json"), rehearsal=True)
+    result = admit_inputs(tmp_path, project, project_id="anon-eval")
+    assert result["admitted"] == 1
+    assert len(result["refused"]) == 2
+
+
 def test_certificate_fetch_waits_for_the_seal(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()

@@ -80,7 +80,6 @@ def admit_inputs(root: Path, project_dir: Path, *, project_id: str) -> dict[str,
     if inputs.exists():
         shutil.rmtree(inputs)
     inputs.mkdir()
-    # Classify from the file name and suffix only. Contents are not opened here.
     for path in sorted(project_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -93,6 +92,7 @@ def admit_inputs(root: Path, project_dir: Path, *, project_id: str) -> dict[str,
             or is_post_construction(relative)
             or role not in ADMITTED
             or path.suffix.lower() not in {".pdf", ".txt", ".md"}
+            or _looks_like_target(path)
         )
         if blocked:
             refused.append({"id": anon, "reason": "not a pre-construction input"})
@@ -246,6 +246,41 @@ def fetch_inputs(root: Path, source: Path, *, certificate: bool) -> None:
     for path in sorted(source.rglob("*")):
         if path.is_file():
             shutil.copyfile(path, destination / path.name)
+
+
+_TARGET_MARKERS = (
+    "boq",
+    "bill of quantities",
+    "مستخلص",
+    "كميه التعاقد",
+    "كمية التعاقد",
+    "payment certificate",
+    "شهادة دفع",
+)
+
+
+def _looks_like_target(path: Path) -> bool:
+    """Refuse spreadsheets, and PDFs or text whose content looks like a BOQ or certificate."""
+    suffix = path.suffix.lower()
+    if suffix in {".xlsx", ".xlsm", ".xls", ".csv"}:
+        return True
+    text = ""
+    if suffix in {".txt", ".md"}:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    elif suffix == ".pdf":
+        text = _pdf_text(path)
+    folded = text.casefold()
+    return any(marker in folded for marker in _TARGET_MARKERS)
+
+
+def _pdf_text(path: Path) -> str:
+    try:
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(path))
+        return "\n".join((page.extract_text() or "") for page in reader.pages[:12])
+    except Exception:
+        return ""
 
 
 def _documents(inputs: Path, admitted: list[dict[str, str]]) -> ProjectDocuments:

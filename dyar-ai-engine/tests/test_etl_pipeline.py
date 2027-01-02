@@ -38,6 +38,8 @@ def test_etl_synthetic_skips_holdout_targets(tmp_path: Path) -> None:
     assert set(CANONICAL_TABLES).issubset(result.counts)
     assert (tmp_path / "artifacts" / "etl" / "v3" / "projects.jsonl").is_file()
     assert (tmp_path / "artifacts" / "etl" / "v3" / "projects.parquet").is_file()
+    locked_rows = [row for row in result.bundle.projects if row.anon_id == holdout]
+    assert locked_rows and locked_rows[0].relative_path == ""
     holdout_rooms = [row for row in result.bundle.rooms if row.anon_id == holdout]
     assert holdout_rooms, "holdout room schedules are not target contents"
     issues_path = tmp_path / "artifacts" / "etl" / "v3" / "validation-issues.json"

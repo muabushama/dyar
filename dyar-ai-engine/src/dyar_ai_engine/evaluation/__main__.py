@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--identity-map", type=Path, default=None)
     run.add_argument("--out", type=Path, default=None)
     run.add_argument("--plugin", default="")
+    run.add_argument("--target-rule", default="contracted")
     compare = sub.add_parser("compare", help="Paired comparison of two result files")
     compare.add_argument("left", type=Path)
     compare.add_argument("right", type=Path)
@@ -72,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         identity=identity,
         out_dir=args.out,
         plugin=plugin,
+        target_rule=args.target_rule,
     )
     summary = {
         "experiment": payload.get("experiment"),

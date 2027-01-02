@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-Protocol version `eval-1`. The hash of the frozen metric and protocol sources is checked by
+Protocol version `eval-2`. Neither item-target rule is frozen as primary. The hash of the frozen metric and protocol sources is checked by
 `python -m dyar_ai_engine.evaluation status`. A change to those sources needs a new version.
 
 Corrected ETL tables (`etl/v3`) are the primary targets. Legacy `etl/v2` numbers stay available
@@ -36,11 +36,33 @@ knowledge is disclosed; it is not treated as independent evidence.
 
 ## Targets
 
-Two item rules are scored side by side.
+Two named rules are reported side by side. Neither is frozen as primary.
 
-- `listed` counts every BOQ key, which is what the legacy metrics do.
-- `required` counts keys whose contracted quantity is positive. A listed zero is not required.
-  A key with no readable quantity is ignored on both sides.
+- `contracted` (`targets-2`): a positive contracted quantity is required.
+- `contracted_or_billed` (`targets-2`): required if contracted or later billed with a positive
+  executed quantity. Project `anon-3ff6` has no billing columns, so its 32 uncontracted items
+  stay unresolved and are ignored on both sides.
+
+Training rows follow the rule being scored. The quantities worker's private billing labels give
+macro F1 0.468 on the current default predictions. Positive executed quantity is a smaller set
+than those labels, so that 0.468 figure is reported beside the executable rule, not substituted
+for it.
+
+Comparable cost is predicted quantity times the predicted rate, divided into the target value.
+A missing predicted rate stays missing. The target rate is never substituted. Per-unit quantity
+figures stay in the headline because mixed-unit WAPE mostly follows m2.
+
+## Experiments still waiting
+
+| Experiment | Inputs it needs |
+| --- | --- |
+| C corrected taxonomy | canonical item map from `cursor/canonical-boq-items-b72d` |
+| D external taxonomy | grouped external catalog and a frozen family map |
+| E external geometry | paired drawings with measured quantities, grouped by source building |
+| F external paired projects | external projects with inputs and a BOQ, grouped by source |
+| G cached semantic vision | available now |
+| H trained ML | one fitted artifact per fold, with provenance |
+| I combined hybrid | the scored outputs of the components it combines |
 
 The primary quantity rule takes the latest sheet that states a quantity and adds separate lines
 on that sheet. The legacy rule keeps the last present row.
@@ -121,8 +143,10 @@ scorer. New figures use the rules above.
 The old-table reference reproduced exactly: macro precision 0.5823, recall 0.5730, F1 0.5703,
 quantity WAPE 1.0071, coverage 0.6498, cost WAPE 11.3528, micro 600 / 1,036 / 1,073. Semantic
 vision F1 on the old tables is 0.5707. All 157 cached vision observations matched the current
-cache key. The v3 `contracted_quantities.parquet` hash matched
-`3997794d2c0d355f9efba0142d9d45b14ff05b65db5bad75df87f043ca48fc37`.
+cache key. After the linear-metre unit fix, v3 `contracted_quantities.parquet` has SHA-256
+`87dccd3ab6ec270380d6af8209541017bbade71b84088e978180096156a2db46`. The contracted-target
+fingerprint is `c1f39758e570f9b4b8e0f19ffd1fcd97555a00806db45997498309d65c9484d4`.
+Project items are 1,072. Default listed F1 is 0.5706.
 
 The legacy WAPE improvement from 1.0071 to 0.3955 holds only when training rows and targets are
 both corrected. On corrected targets, all-target quantity error moves from 0.6007 to 0.5596.

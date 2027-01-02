@@ -75,7 +75,7 @@ def extract_projects(records: list[ProjectRecord], bundle: CanonicalBundle) -> N
         bundle.projects.append(
             ProjectRow(
                 anon_id=record.anon_id,
-                relative_path=record.relative_path,
+                relative_path="" if record.holdout else record.relative_path,
                 split=split_for(record),
                 complete=record.complete,
                 duplicate_of=record.duplicate_of,

@@ -42,13 +42,12 @@ python -m dyar_ai_engine.evaluation blind-fetch --source <folder> --certificate
 
 ## Input admission
 
-A file is admitted only when its name and suffix classify it as project information, a 2D
-drawing, or an interior-design PDF. BOQ, certificate, schedule, archive and unclassified files
-are refused and listed by anonymous id. Classification does not open the file.
+A spreadsheet is refused. A PDF or text file is opened only far enough to reject it when the
+text looks like a BOQ or certificate. Other admitted files are project information, a 2D
+drawing, or an interior-design PDF. Refused files are listed by anonymous id.
 
-This remains uncertain: a BOQ or certificate saved as a PDF, or a drawing whose name looks like
-a certificate, can be admitted or refused wrongly. Opening the file to decide would risk reading
-a target.
+This remains uncertain: a scanned certificate with no extractable text can still be admitted
+if its name looks like a drawing.
 
 ## Isolation and seal
 

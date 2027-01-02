@@ -154,6 +154,10 @@ def _semantic() -> PipelineStrategy:
     return PipelineStrategy("v1sel_v2qty_semantic", vision=True)
 
 
+def _median_quantities() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_median")
+
+
 def _frequency() -> FrequencyStrategy:
     return FrequencyStrategy(2)
 
@@ -162,19 +166,52 @@ def builtin_experiments() -> dict[str, Experiment]:
     return {
         "A": Experiment("A", "historical baseline", _baseline),
         "B": Experiment("B", "current default", _default),
-        "C": Experiment("C", "corrected DYAR taxonomy", None, "no corrected taxonomy artifact"),
-        "D": Experiment("D", "external taxonomy", None, "external taxonomy is not scored yet"),
-        "E": Experiment("E", "external geometry", None, "no eligible paired geometry set"),
-        "F": Experiment("F", "external paired projects", None, "no eligible paired project set"),
+        "C": Experiment(
+            "C",
+            "corrected DYAR taxonomy",
+            None,
+            "needs the canonical item map from cursor/canonical-boq-items-b72d; not merged here",
+        ),
+        "D": Experiment(
+            "D",
+            "external taxonomy",
+            None,
+            "needs a grouped external catalog and a frozen family map",
+        ),
+        "E": Experiment(
+            "E",
+            "external geometry",
+            None,
+            "needs paired drawings with measured quantities, grouped by source building",
+        ),
+        "F": Experiment(
+            "F",
+            "external paired projects",
+            None,
+            "needs external projects with both inputs and a BOQ, grouped by source",
+        ),
         "G": Experiment("G", "cached semantic vision", _semantic),
-        "H": Experiment("H", "trained ML components", None, "no fold-fitted model artifacts"),
-        "I": Experiment("I", "combined hybrid", None, "depends on unavailable experiments"),
+        "H": Experiment(
+            "H",
+            "trained ML components",
+            None,
+            "needs one fitted artifact per fold, with provenance naming the training projects",
+        ),
+        "I": Experiment(
+            "I",
+            "combined hybrid",
+            None,
+            "needs the scored outputs of the components it combines",
+        ),
         "frequency": Experiment("frequency", "item-frequency k=2", _frequency),
         "nested-frequency": Experiment(
             "nested-frequency", "nested choice of k", NestedFrequencyStrategy
         ),
         "historical-median": Experiment(
             "historical-median", "historical median quantities", HistoricalMedianStrategy
+        ),
+        "v1sel_median": Experiment(
+            "v1sel_median", "default selection with median quantities", _median_quantities
         ),
         "nearest-project": Experiment(
             "nearest-project", "copy the nearest training project", NearestProjectStrategy
