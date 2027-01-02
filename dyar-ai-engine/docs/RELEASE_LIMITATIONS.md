@@ -1,6 +1,6 @@
 # Release limitations
 
-Sanitized. Development measurement only. The locked project was not opened.
+Sanitized. Development measurement plus one owner-authorized blind holdout. Do not retrain on that holdout.
 
 ## Status
 
@@ -9,6 +9,8 @@ Sanitized. Development measurement only. The locked project was not opened.
 ## Accuracy (eval-2, contracted, retrieval-corrected)
 
 Required precision 0.5701, recall 0.5896, F1 0.5724. All-target quantity error 0.5398. Comparable cost error 0.6851. Owner goals (0.85 / 0.90 / 0.87 F1, 0.15 quantity, 0.10 cost) are unmet.
+
+Blind holdout (`anon-9144a7141eff`, contracted): precision 0.4731, recall 0.6984, F1 0.5641, quantity error 0.5119, comparable cost error 0.7482. Certificate reconciliation unsupported. See [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md).
 
 Previously published quantity 0.5356 and cost 0.6756 are not this runtime.
 
@@ -22,7 +24,7 @@ Floor area and perimeter exist on 4 of 8 development drawings. Ceiling, wall, do
 - Convert foreign selling prices to EGP.
 - Auto-approve canonical item mappings (51 candidates remain provisional).
 - Train on unapproved corrections.
-- Open the locked ninth project.
+- Retrain or tune on the locked ninth project.
 - Call remote vision APIs unless the owner sets `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved`.
 - Bind to the ERP, Supabase, Hostinger, 3ds Max, or 2D-to-3D generation.
 - Present a forecast certificate as an approved payment (banner: مستخلص متوقع — غير معتمد للصرف).
