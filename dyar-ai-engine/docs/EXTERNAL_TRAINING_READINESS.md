@@ -33,6 +33,7 @@ Sanitized. Counts are independent sources, not repeated rows. The locked DYAR pr
 - DYAR item, quantity and rate baselines on 8 development projects.
 - External terminology as an optional synonym list.
 - Geometry rule checks on licensed dwellings.
+- Private external geometry, room-quantity, and BOQ-matcher artifacts. These are not DYAR project models.
 
 ## What cannot be trained as a DYAR project model
 
@@ -40,5 +41,6 @@ Sanitized. Counts are independent sources, not repeated rows. The locked DYAR pr
 - CatBoost: fewer than 20 independent DYAR projects.
 - A cost model that mixes foreign aggregate costs with DYAR rates.
 - Drawing quantity models: labelled areas are missing on the development drawings.
+- DYAR fold scoring from the external matcher: 0 confident matches on 542 catalog items, and the matcher does not emit fold predictions.
 
-External rows must stay grouped by source building or project. They are not added to the DYAR development count.
+External rows must stay grouped by source building or project. They are not added to the DYAR development count. Fitted external artifacts did not change the default `v1sel_median`.

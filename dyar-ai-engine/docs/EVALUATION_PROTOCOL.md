@@ -67,15 +67,15 @@ figures stay in the headline because mixed-unit WAPE mostly follows m2.
 
 ## Experiments still waiting
 
-| Experiment | Inputs it needs |
+| Experiment | Status |
 | --- | --- |
-| C corrected taxonomy | available when an identity map is passed; scored on this integration |
-| D external taxonomy | grouped external catalog and a frozen family map |
-| E external geometry | paired drawings with measured quantities, grouped by source building |
-| F external paired projects | external projects with inputs and a BOQ, grouped by source |
+| C corrected taxonomy | available when an identity map is passed; scored on this integration; map stays opt-in |
+| D external taxonomy | unavailable for DYAR fold scoring; matcher fitted, 0 confident matches on 542 catalog items, no fold predictions |
+| E external geometry | unavailable; Swiss geometry is not paired with DYAR BOQ quantities; development drawings produced no measured areas; Pakistan pairs are room-level and drawings are not in the bundle |
+| F external paired projects | unavailable; no full-building external pair with both inputs and a BOQ |
 | G cached semantic vision | available now |
-| H trained ML | one fitted artifact per fold, with provenance |
-| I combined hybrid | the scored outputs of the components it combines |
+| H trained ML | executed on the official harness; not promoted |
+| I combined hybrid | unavailable; no component was promoted, so there is no combined hybrid to score |
 
 The primary quantity rule takes the latest sheet that states a quantity and adds separate lines
 on that sheet. The legacy rule keeps the last present row.
@@ -137,7 +137,7 @@ python -m dyar_ai_engine.evaluation run --experiment B --train-version v3 --targ
 python -m dyar_ai_engine.evaluation run --experiment X --plugin my_plugin
 ```
 
-Experiments C, D, E, F, H and I are recorded as unavailable until eligible data or artifacts exist.
+Experiments D, E, F and I stay unavailable until eligible data or artifacts exist. Experiment H was executed on the official harness and was not promoted.
 
 ## Measured reference
 

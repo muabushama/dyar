@@ -127,3 +127,18 @@ Working line classes:
 Headline development numbers stay the already measured contracted figures for default `v1sel_median` on `etl/v3`: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756. Owner targets remain unmet.
 
 **Why:** The owner asked the coordinator to choose the scoring rule that is correct and most suitable for DYAR's estimation work. This is a working rule chosen from the file pattern, not a line-by-line owner review of every row. Unused shared-template lines and later billed variations are outside the pre-execution estimate.
+
+## ADR-021 — Default stays `v1sel_median` after later measurements
+
+**Decision:** The default stays `v1sel_median` on `etl/v3`, primary rule `contracted`. Measured official eval-2 figures remain required F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756.
+
+Measured and not promoted:
+
+- Retrieval/predictor: required F1 0.5724, quantity error 0.5398, cost error 0.6851. 690 of 690 quantities used the median. Drawing quantities were missing on all 8 folds. That change is not merged.
+- Supervised experiment H, official harness: required F1 0.5784, quantity error 0.5445, cost error 0.6802. Item gain 0.0061 is below 0.02. Quantity and cost are worse.
+- External models are fitted and saved privately. They are not DYAR project models and did not change the default.
+- Canonical mapping stays opt-in. The high-impact review pack is private. Uncertain mappings stay provisional.
+
+Experiments D, E, and F stay unavailable for DYAR fold scoring. Experiment I stays unavailable because no component was promoted. Owner targets remain unmet.
+
+**Why:** Promotion requires a measured gain that holds the frozen endpoints. The later candidates either regressed quantity and cost, missed the item-gain threshold, or could not be scored as DYAR fold predictors.
