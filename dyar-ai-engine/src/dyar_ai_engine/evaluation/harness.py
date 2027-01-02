@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -140,13 +141,19 @@ def run_experiment(
             etl_version=train_version,
             target_rule=rule,  # type: ignore[arg-type]
         )
+        isolated_env = {"DYAR_ETL_VERSION": train_version}
+        isolated_read = [fold_root]
+        supervised_dir = os.environ.get("DYAR_SUPERVISED_DIR", "").strip()
+        if supervised_dir:
+            isolated_env["DYAR_SUPERVISED_DIR"] = supervised_dir
+            isolated_read.append(Path(supervised_dir))
         isolated = run_isolated(
             _fit_predict,
             (experiment.factory, fold),
-            read=[fold_root],
+            read=isolated_read,
             write=[fold_root],
             forbidden=[artifact_root, data_root, *([locked_folder] if locked_folder else [])],
-            env={"DYAR_ETL_VERSION": train_version},
+            env=isolated_env,
         )
         result = isolated.value
         check_predicted_keys(

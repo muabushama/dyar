@@ -76,15 +76,35 @@ G matches B. Cached vision does not change required items on these folds. G is n
 
 The harness legacy scorer is unchanged. On this aligned run it reports listed-style precision 0.6362, recall 0.4193, F1 0.4994. Legacy quantity WAPE is 0.3210 for the new default and 0.4085 for `v1sel_v2qty`. Legacy coverage is 0.5910. These figures are not the primary endpoints.
 
-## Unavailable
+## Measured after the contracted freeze
 
-| Experiment | Reason |
+Protocol `eval-2`. Primary rule `contracted`. Default remains `v1sel_median` on `etl/v3`.
+
+Measured default, official eval-2: required F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756.
+
+| Candidate | Required F1 | All-target qty error | Comparable cost error | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Default `v1sel_median` | 0.5724 | 0.5356 | 0.6756 | stays default |
+| Retrieval / predictor | 0.5724 | 0.5398 | 0.6851 | measured; quantity and cost worse; not merged |
+| Supervised experiment H | 0.5784 | 0.5445 | 0.6802 | measured on the official harness; not promoted |
+
+The retrieval measurement used the median for 690 of 690 quantities. Drawing quantities were missing on all 8 folds. Retrieval code on this branch stays the freeze-branch code.
+
+Experiment H item gain is 0.0061, below the 0.02 promotion threshold. Quantity and cost are worse than the default.
+
+External geometry, room-quantity, and BOQ-matcher models are fitted and saved privately. They are not DYAR project models and did not change the default.
+
+Canonical mapping stays opt-in. The high-impact review pack is private. Uncertain mappings stay provisional.
+
+## Unavailable or not promoted
+
+| Experiment | Status |
 | --- | --- |
-| D external terminology | No grouped external catalog and frozen family map are wired into the harness. CWICR synonyms already load for every strategy. |
-| E drawing measurements | The written-dimension reader is not wired into prediction. No labelled floor areas were available, so drawing quantities stay unknown. |
-| F external paired projects | No compatible external projects with both inputs and a full BOQ. |
-| H trained components | No per-fold fitted artifact with training-project provenance. |
-| I combined | The harness has no combined strategy, and the components that would be combined were not promoted. |
+| D external terminology | Unavailable for DYAR fold scoring. The matcher is fitted, but it produced 0 confident matches on 542 DYAR catalog items and does not emit fold predictions. |
+| E drawing measurements | Unavailable. Swiss geometry is not paired with DYAR BOQ quantities. Development drawings produced no measured areas. Pakistan pairs are room-level and the drawings are not in the bundle. |
+| F external paired projects | Unavailable. No full-building external pair has both inputs and a BOQ. |
+| H trained components | Executed on the official harness. Not promoted. |
+| I combined | Unavailable. No component was promoted, so there is no combined hybrid to score. |
 
 ## Gap to the owner targets
 
