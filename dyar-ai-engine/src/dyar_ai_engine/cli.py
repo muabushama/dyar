@@ -245,9 +245,49 @@ def build_parser() -> argparse.ArgumentParser:
     app.add_argument("--port", type=int, default=8501)
     prepare = sub.add_parser(
         "vision-prepare",
-        help="Fill the local vision cache for one design PDF; the app never starts this",
+        help="Fill the local vision cache for one design PDF",
     )
     prepare.add_argument("--design", type=Path, required=True)
+    analyze = sub.add_parser(
+        "vision-analyze",
+        help="CPU SmolVLM2 analysis of designs in an estimate run; cache-first",
+    )
+    analyze.add_argument("--run-id", required=True)
+    measure = sub.add_parser(
+        "measurements-apply",
+        help="Apply engineer measurements JSON to an estimate run",
+    )
+    measure.add_argument("--run-id", required=True)
+    measure.add_argument("--file", type=Path, required=True)
+    dataset_add = sub.add_parser(
+        "dataset-add",
+        help="Archive one completed project; never retrains",
+    )
+    dataset_add.add_argument("--name", required=True)
+    dataset_add.add_argument("--info", type=Path, action="append", default=[])
+    dataset_add.add_argument("--drawing", type=Path, action="append", default=[])
+    dataset_add.add_argument("--design", type=Path, action="append", default=[])
+    dataset_add.add_argument("--spec", type=Path, action="append", default=[])
+    dataset_add.add_argument("--boq", type=Path, action="append", default=[])
+    dataset_add.add_argument("--executed", type=Path, action="append", default=[])
+    dataset_add.add_argument("--certificate", type=Path, action="append", default=[])
+    dataset_add.add_argument("--prices", type=Path, action="append", default=[])
+    dataset_approve = sub.add_parser(
+        "dataset-approve-labels",
+        help="Explicitly approve archived labels for later training",
+    )
+    dataset_approve.add_argument("--project-id", required=True)
+    dataset_approve.add_argument("--reason", required=True)
+    canon = sub.add_parser(
+        "canonical-export",
+        help="Export the 51 high-impact mapping candidates as private Excel",
+    )
+    canon.add_argument("--run-id", default=None)
+    canon_imp = sub.add_parser(
+        "canonical-import",
+        help="Import owner decisions; never auto-approves",
+    )
+    canon_imp.add_argument("workbook", type=Path)
     return parser
 
 
@@ -947,5 +987,39 @@ def main(argv: Sequence[str] | None = None) -> int:
         from dyar_ai_engine.estimator.cli import cmd_vision_prepare
 
         return cmd_vision_prepare(design=args.design)
+    if args.command == "vision-analyze":
+        from dyar_ai_engine.estimator.cli import cmd_vision_analyze
+
+        return cmd_vision_analyze(run_id=args.run_id)
+    if args.command == "measurements-apply":
+        from dyar_ai_engine.estimator.cli import cmd_measurements_apply
+
+        return cmd_measurements_apply(run_id=args.run_id, path=args.file)
+    if args.command == "dataset-add":
+        from dyar_ai_engine.estimator.cli import cmd_dataset_add
+
+        return cmd_dataset_add(
+            name=args.name,
+            infos=args.info,
+            drawings=args.drawing,
+            designs=args.design,
+            specs=args.spec,
+            boqs=args.boq,
+            executed=args.executed,
+            certificates=args.certificate,
+            prices=args.prices,
+        )
+    if args.command == "dataset-approve-labels":
+        from dyar_ai_engine.estimator.cli import cmd_dataset_approve
+
+        return cmd_dataset_approve(project_id=args.project_id, reason=args.reason)
+    if args.command == "canonical-export":
+        from dyar_ai_engine.estimator.cli import cmd_canonical_export
+
+        return cmd_canonical_export(run_id=args.run_id)
+    if args.command == "canonical-import":
+        from dyar_ai_engine.estimator.cli import cmd_canonical_import
+
+        return cmd_canonical_import(workbook=args.workbook)
     parser.error(f"unknown command {args.command}")
     return 2

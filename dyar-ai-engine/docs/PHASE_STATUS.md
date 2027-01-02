@@ -2,10 +2,10 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **Finalization** development evaluation |
-| Status | **CONDITIONAL INTERNAL PILOT** — integrated on `feature/dyar-ai-engine` (`c671637`); freeze `v1sel_median` / `etl/v3` |
+| Phase | **V1.1 practical pilot** on isolated branch; freeze unchanged |
+| Status | **CONDITIONAL INTERNAL PILOT** — V1.1 continues from `695c5ff`; freeze `v1sel_median` / `etl/v3` |
 | Data | v3 rebuilt; contracted table hash matches the frozen reference |
-| Vision | cached semantic observations only; inference was not rerun |
+| Vision | CPU SmolVLM2 on new designs via explicit action; cache-first, cancellable |
 | CWICR | still ingested |
 | Holdout | opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md) |
 | Canonical map | built, opt-in, not promoted; high-impact review pack private; uncertain mappings provisional |
@@ -27,6 +27,7 @@
 - [x] Product freeze: inference, Streamlit, Excel, freeze manifest, blind procedure ready; CONDITIONAL INTERNAL PILOT
 - [x] One-time blind evaluation of the locked ninth project; status remains CONDITIONAL INTERNAL PILOT
 - [x] Integrate stacked PRs #13–#28 into `feature/dyar-ai-engine` (not `main`)
+- [x] V1.1: local vision on new designs, engineer measurements, 51-candidate review, incremental dataset, correction labels
 - [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping
 - [ ] Human check of visual finishes

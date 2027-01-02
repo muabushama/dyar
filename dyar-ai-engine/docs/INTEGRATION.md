@@ -10,7 +10,9 @@ Owner-approved. History preserved with a no-fast-forward merge. No `main`. No ER
 | Freeze RC (models) | `8a8118eff527fe4f5e7a15e261887e0b6c4eb9dd` |
 | Blind report | `21bf96e1c7b3e55ae4b57cf76bf5bb23ee719a69` |
 
-Engine **0.9.2**. Default **`v1sel_median`**. ETL **v3**. Protocol **eval-2**. Status **CONDITIONAL INTERNAL PILOT**.
+Engine **0.9.2** at integration; V1.1 continuation is **0.9.3**. Default **`v1sel_median`**. ETL **v3**. Protocol **eval-2**. Status **CONDITIONAL INTERNAL PILOT**.
+
+V1.1 lives on an isolated branch. See [V11_PILOT.md](V11_PILOT.md). Do not treat V1.1 as a new freeze.
 
 ## Stack (dependency order)
 

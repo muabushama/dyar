@@ -113,3 +113,128 @@ def cmd_vision_prepare(*, design: Path) -> int:
         )
     )
     return 0
+
+
+def cmd_vision_analyze(*, run_id: str) -> int:
+    from dyar_ai_engine.estimator.service import open_run, refresh_workbooks
+    from dyar_ai_engine.estimator.storage import run_directory
+    from dyar_ai_engine.estimator.types import EstimatorError
+    from dyar_ai_engine.estimator.vision_job import analyse_designs, design_files
+
+    root = artifact_root()
+    try:
+        estimate_now = open_run(root, run_id)
+        directory = run_directory(root, run_id)
+        state = analyse_designs(
+            artifact_root=root,
+            directory=directory,
+            designs=design_files(directory, estimate_now),
+        )
+        if state.status == "complete":
+            refresh_workbooks(root, run_id)
+    except EstimatorError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(state.model_dump(mode="json"), ensure_ascii=False, indent=2))
+    return 0 if state.status in {"complete", "cancelled"} else 2
+
+
+def cmd_measurements_apply(*, run_id: str, path: Path) -> int:
+    from dyar_ai_engine.estimator.measurements import ProjectMeasurements, save_measurements
+    from dyar_ai_engine.estimator.service import refresh_workbooks
+    from dyar_ai_engine.estimator.storage import run_directory
+    from dyar_ai_engine.estimator.types import EstimatorError
+
+    root = artifact_root()
+    try:
+        payload = ProjectMeasurements.model_validate_json(path.read_text(encoding="utf-8"))
+        save_measurements(run_directory(root, run_id), payload)
+        refresh_workbooks(root, run_id)
+    except EstimatorError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({"run_id": run_id, "rooms": len(payload.rooms)}, ensure_ascii=False))
+    return 0
+
+
+def cmd_dataset_add(
+    *,
+    name: str,
+    infos: list[Path],
+    drawings: list[Path],
+    designs: list[Path],
+    specs: list[Path],
+    boqs: list[Path],
+    executed: list[Path],
+    certificates: list[Path],
+    prices: list[Path],
+) -> int:
+    from dyar_ai_engine.estimator.dataset import add_project
+    from dyar_ai_engine.estimator.intake import Upload
+    from dyar_ai_engine.estimator.types import EstimatorError
+
+    def _up(paths: list[Path]) -> list[Upload]:
+        return [Upload.from_path(path) for path in paths]
+
+    try:
+        record = add_project(
+            artifact_root(),
+            project_name=name,
+            uploads={
+                "info": _up(infos),
+                "drawing": _up(drawings),
+                "design": _up(designs),
+                "spec": _up(specs),
+                "boq": _up(boqs),
+                "executed": _up(executed),
+                "certificate": _up(certificates),
+                "prices": _up(prices),
+            },
+        )
+    except EstimatorError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(record.model_dump_json(indent=2))
+    return 0
+
+
+def cmd_dataset_approve(*, project_id: str, reason: str) -> int:
+    from dyar_ai_engine.estimator.dataset import approve_labels
+    from dyar_ai_engine.estimator.types import EstimatorError
+
+    try:
+        record = approve_labels(artifact_root(), project_id, reason=reason, approve=True)
+    except EstimatorError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(record.model_dump_json(indent=2))
+    return 0
+
+
+def cmd_canonical_export(*, run_id: str | None) -> int:
+    from dyar_ai_engine.estimator.exports import export_canonical_review
+    from dyar_ai_engine.estimator.storage import run_directory
+    from dyar_ai_engine.estimator.types import EstimatorError
+
+    root = artifact_root()
+    try:
+        directory = run_directory(root, run_id) if run_id else None
+        path = export_canonical_review(root, directory)
+    except EstimatorError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps({"workbook": str(path.name), "auto_approved": 0}, ensure_ascii=False))
+    return 0
+
+
+def cmd_canonical_import(*, workbook: Path) -> int:
+    from dyar_ai_engine.estimator.exports import import_canonical_review
+    from dyar_ai_engine.estimator.types import EstimatorError
+
+    try:
+        result = import_canonical_review(artifact_root(), workbook)
+    except (EstimatorError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    return 0

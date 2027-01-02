@@ -1,4 +1,4 @@
-"""Arabic-first estimation app. Loopback only. Never starts vision inference."""
+"""Arabic-first estimation app. Loopback only. Local vision is an explicit action."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from dyar_ai_engine.config import load_settings
 from dyar_ai_engine.constants import __version__
 from dyar_ai_engine.estimator import labels
 from dyar_ai_engine.estimator.corrections import load_approval, load_history, record
+from dyar_ai_engine.estimator.exports import CANONICAL_NAME, CORRECTIONS_NAME
 from dyar_ai_engine.estimator.intake import Upload
 from dyar_ai_engine.estimator.numbers import parse_optional_number
 from dyar_ai_engine.estimator.service import EstimateRequest, estimate, open_run, refresh_workbooks
@@ -30,9 +31,12 @@ from dyar_ai_engine.ui.theme import logo_data_uri, stylesheet
 PAGES = (
     "تقدير مشروع جديد",
     "تحليل المستندات",
+    "القياسات الهندسية",
     "جدول الكميات المتوقع",
     "المستخلص المتوقع",
     "المراجعة والتصحيح",
+    "مراجعة البنود",
+    "أرشيف المشروعات",
     "تنزيل ملفات إكسل",
     "معلومات النموذج والتقييم",
 )
@@ -96,17 +100,23 @@ def render() -> None:
     current = _current(artifact)
     if page == PAGES[0]:
         _new(artifact)
+    elif page == PAGES[7]:
+        _dataset(artifact)
+    elif page == PAGES[6]:
+        _canonical(artifact, current)
     elif current is None:
         st.info("لا يوجد تقدير مفتوح. ابدأ من تقدير مشروع جديد.")
     elif page == PAGES[1]:
-        _analysis(current)
+        _analysis(artifact, current)
     elif page == PAGES[2]:
-        _boq(current)
+        _measurements(artifact, current)
     elif page == PAGES[3]:
-        _certificate(current)
+        _boq(current)
     elif page == PAGES[4]:
-        _review(artifact, current)
+        _certificate(current)
     elif page == PAGES[5]:
+        _review(artifact, current)
+    elif page == PAGES[8]:
         _downloads(artifact, current)
     else:
         _model(artifact, current)
@@ -255,7 +265,7 @@ def _cached_evidence(artifact: Path, design: Path | None):
         return None
 
 
-def _analysis(estimate_now: Estimate) -> None:
+def _analysis(artifact: Path, estimate_now: Estimate) -> None:
     import streamlit as st
 
     st.subheader("تحليل المستندات")
@@ -302,7 +312,12 @@ def _analysis(estimate_now: Estimate) -> None:
             for name, docs in analysis.finishes.items()
         ],
     )
-    st.markdown("#### الأدلة البصرية المحفوظة")
+    st.markdown("#### الأدلة البصرية")
+    st.write(
+        "التحليل البصري محلي على هذا الجهاز فقط. الصفحات المحللة سابقاً لا تُعاد. "
+        "الملاحظات مرشحات للمراجعة وليست كميات."
+    )
+    _vision_actions(artifact, estimate_now)
     if not analysis.visual:
         st.write("لا يوجد ملف تصميم، أو لا توجد صفحات عرض للتحليل.")
     for status in analysis.visual:
@@ -339,6 +354,288 @@ def _analysis(estimate_now: Estimate) -> None:
         ],
         numeric={2, 3},
     )
+
+
+def _vision_actions(artifact: Path, estimate_now: Estimate) -> None:
+    import streamlit as st
+
+    from dyar_ai_engine.estimator.storage import run_directory
+    from dyar_ai_engine.estimator.vision_job import load_job, request_cancel
+
+    directory = run_directory(artifact, estimate_now.run_id)
+    job = load_job(directory)
+    if job.status != "idle":
+        st.write(
+            f"الحالة: {job.status} — {job.analysed}/{job.total} "
+            f"(من الذاكرة {job.cached}، استدلال جديد {job.inferred}، فشل {job.failed})"
+        )
+        if job.error:
+            st.error(job.error)
+    cols = st.columns(3)
+    if cols[0].button("تحليل التصميم بصرياً (محلي)"):
+        try:
+            from dyar_ai_engine.estimator.vision_job import analyse_designs, design_files
+
+            analyse_designs(
+                artifact_root=artifact,
+                directory=directory,
+                designs=design_files(directory, estimate_now),
+            )
+            refresh_workbooks(artifact, estimate_now.run_id)
+            st.rerun()
+        except EstimatorError as exc:
+            st.error(str(exc))
+    if cols[1].button("إلغاء التحليل"):
+        request_cancel(directory)
+        st.info("طُلب الإلغاء. الصفحات المحفوظة تبقى في الذاكرة المؤقتة.")
+    if cols[2].button("تحديث حالة التحليل"):
+        st.rerun()
+
+
+def _measurements(artifact: Path, estimate_now: Estimate) -> None:
+    import pandas as pd
+    import streamlit as st
+
+    from dyar_ai_engine.estimator.measurements import (
+        ROOM_TYPES,
+        ProjectMeasurements,
+        coverage_report,
+        load_measurements,
+        parse_room_form,
+        save_measurements,
+    )
+    from dyar_ai_engine.estimator.storage import run_directory
+
+    st.subheader("القياسات الهندسية")
+    st.write(
+        "أدخل أو أكّد قياسات المهندس. الكميات المحسوبة منها تُوسم كقياس موثّق، "
+        "ولا تُخلط مع تنبؤ النموذج. لا تُخترع بنود مخفية."
+    )
+    directory = run_directory(artifact, estimate_now.run_id)
+    existing = load_measurements(directory)
+    default_rows = [
+        {
+            "label": room.label,
+            "room_type": room.room_type,
+            "length_m": None if room.length_m is None else float(room.length_m),
+            "width_m": None if room.width_m is None else float(room.width_m),
+            "floor_area_m2": None if room.floor_area_m2 is None else float(room.floor_area_m2),
+            "ceiling_height_m": None
+            if room.ceiling_height_m is None
+            else float(room.ceiling_height_m),
+            "wall_lengths_m": ",".join(format(item, "f") for item in room.wall_lengths_m),
+            "door_count": next(
+                (item.count for item in room.openings if item.kind == "door"), None
+            ),
+            "window_count": next(
+                (item.count for item in room.openings if item.kind == "window"), None
+            ),
+            "door_width_m": None,
+            "door_height_m": None,
+            "window_width_m": None,
+            "window_height_m": None,
+            "finishes": ",".join(room.finishes),
+            "confirmed": room.confirmed,
+        }
+        for room in (existing.rooms if existing else [])
+    ] or [
+        {
+            "label": "",
+            "room_type": "living",
+            "length_m": None,
+            "width_m": None,
+            "floor_area_m2": None,
+            "ceiling_height_m": None,
+            "wall_lengths_m": "",
+            "door_count": None,
+            "window_count": None,
+            "door_width_m": None,
+            "door_height_m": None,
+            "window_width_m": None,
+            "window_height_m": None,
+            "finishes": "",
+            "confirmed": True,
+        }
+    ]
+    table = st.data_editor(
+        pd.DataFrame(default_rows),
+        num_rows="dynamic",
+        use_container_width=True,
+        column_config={
+            "room_type": st.column_config.SelectboxColumn("نوع الغرفة", options=list(ROOM_TYPES)),
+            "label": "الغرفة",
+            "confirmed": "مؤكد",
+        },
+    )
+    scope = st.text_input(
+        "النطاق التعاقدي (عائلات مفصولة بفاصلة، اتركه فارغاً إن كان غير محدد)",
+        value=",".join(existing.contractual_scope) if existing else "",
+    )
+    finishes = st.text_input(
+        "مواد التشطيب على مستوى المشروع",
+        value=",".join(existing.finishes) if existing else "",
+    )
+    reviewer = st.text_input("اسم المراجع")
+    reason = st.text_input("سبب اعتماد القياسات")
+    if st.button("حفظ القياسات وإعادة حساب الكميات المدعومة"):
+        try:
+            rooms = parse_room_form(table.to_dict(orient="records"))
+            payload = ProjectMeasurements(
+                rooms=rooms,
+                contractual_scope=[part.strip() for part in scope.split(",") if part.strip()],
+                finishes=[part.strip() for part in finishes.split(",") if part.strip()],
+                reviewer=reviewer.strip(),
+                reason=reason.strip(),
+            )
+            save_measurements(directory, payload)
+            refresh_workbooks(artifact, estimate_now.run_id)
+            st.success("حُفظت القياسات. الكميات المدعومة أصبحت قياساً موثّقاً.")
+            st.rerun()
+        except EstimatorError as exc:
+            st.error(str(exc))
+    if existing:
+        report = coverage_report(existing)
+        st.markdown("#### تغطية القياسات")
+        _pairs(
+            [
+                ("الغرف المؤكدة", str(report["rooms"])),
+                ("مساحة الأرض", str(report["floor_area_m2"] or "غير معروف")),
+                ("مساحة السقف", str(report["ceiling_area_m2"] or "غير معروف")),
+                ("مساحة الحوائط", str(report["wall_area_m2"] or "غير معروف")),
+                ("المحيط", str(report["perimeter_m"] or "غير معروف")),
+                ("أبواب", str(report["door_count"] or "غير معروف")),
+                ("شبابيك", str(report["window_count"] or "غير معروف")),
+                ("المصدر", "مهندس — ليس تنبؤاً"),
+            ]
+        )
+
+
+def _canonical(artifact: Path, estimate_now: Estimate | None) -> None:
+    import streamlit as st
+
+    from dyar_ai_engine.estimator.exports import export_canonical_review, import_canonical_review
+    from dyar_ai_engine.estimator.storage import run_directory
+
+    st.subheader("مراجعة البنود عالية الأثر")
+    st.write(
+        "واحد وخمسون مرشحاً مؤقتاً. لا يُعتمد تطابق غامض تلقائياً. "
+        "القرارات: اعتماد / رفض / تعديل. التعديل يبقى مؤقتاً حتى المراجعة."
+    )
+    if st.button("تصدير ملف المراجعة"):
+        try:
+            directory = (
+                run_directory(artifact, estimate_now.run_id) if estimate_now is not None else None
+            )
+            path = export_canonical_review(artifact, directory)
+            st.download_button(
+                "تنزيل DYAR_Canonical_Review.xlsx",
+                data=path.read_bytes(),
+                file_name=CANONICAL_NAME,
+                key="canonical-download",
+            )
+        except Exception as exc:
+            st.error("تعذر تصدير المراجعة على هذا الجهاز.")
+            st.caption(str(exc)[:200])
+    uploaded = st.file_uploader("استيراد قرارات المراجعة", type=["xlsx"])
+    if uploaded is not None and st.button("تطبيق القرارات المستوردة"):
+        try:
+            from dyar_ai_engine.estimator.storage import private_directory, write_private
+
+            folder = private_directory(artifact / "canonical")
+            path = folder / "uploaded-review.xlsx"
+            write_private(path, uploaded.getvalue())
+            result = import_canonical_review(artifact, path)
+            st.success(
+                f"قُرئت القرارات. المعتمد: {result.get('applied', 0)}. "
+                f"المرفوض: {result.get('refused', 0)}. الاعتماد التلقائي: 0."
+            )
+        except Exception as exc:
+            st.error("ملف المراجعة غير صالح أو لا يطابق البيانات الحالية.")
+            st.caption(str(exc)[:200])
+
+
+def _dataset(artifact: Path) -> None:
+    import streamlit as st
+
+    from dyar_ai_engine.estimator.dataset import (
+        add_project,
+        approve_labels,
+        list_projects,
+        write_reserved,
+    )
+    st.subheader("أرشيف المشروعات المكتملة")
+    st.write(
+        "أضف مشروعاً مكتملاً كوحدة مستقلة. المدخلات قبل التنفيذ منفصلة عن التسميات. "
+        "لا يُعاد التدريب تلقائياً. مشروع التقييم التاريخي محجوز."
+    )
+    write_reserved(artifact)
+    name = st.text_input("اسم المشروع المكتمل")
+    infos = st.file_uploader("بيانات المشروع الأصلية", type=["txt", "pdf"], key="ds-info")
+    drawings = st.file_uploader(
+        "مخططات 2D", type=["pdf"], key="ds-draw", accept_multiple_files=True
+    )
+    designs = st.file_uploader(
+        "تصميم داخلي قائم", type=["pdf"], key="ds-des", accept_multiple_files=True
+    )
+    specs = st.file_uploader("مواصفات", type=["txt", "pdf"], key="ds-spec")
+    boq = st.file_uploader("جدول كميات معتمد", type=["xlsx", "pdf"], key="ds-boq")
+    executed = st.file_uploader("كميات منفذة", type=["xlsx", "pdf", "txt"], key="ds-exec")
+    certificate = st.file_uploader("مستخلص ختامي", type=["xlsx", "pdf"], key="ds-cert")
+    prices = st.file_uploader("أسعار ومواصفات معتمدة", type=["xlsx", "pdf", "txt"], key="ds-price")
+    if st.button("إضافة المشروع إلى الأرشيف"):
+        try:
+            record = add_project(
+                artifact,
+                project_name=name,
+                uploads={
+                    "info": _uploads(infos),
+                    "drawing": _uploads(drawings),
+                    "design": _uploads(designs),
+                    "spec": _uploads(specs),
+                    "boq": _uploads(boq),
+                    "executed": _uploads(executed),
+                    "certificate": _uploads(certificate),
+                    "prices": _uploads(prices),
+                },
+            )
+            st.success(
+                f"أُضيف {record.project_name}. التسميات غير معتمدة. إعادة التدريب: لا."
+            )
+            if record.duplicate_of:
+                st.warning(f"قد يكون مكرراً للمشروع {record.duplicate_of}.")
+        except EstimatorError as exc:
+            st.error(str(exc))
+    projects = list_projects(artifact)
+    if projects:
+        _table(
+            ("الرمز", "الاسم", "مكتمل", "تسميات معتمدة", "مكرر"),
+            [
+                (
+                    item.project_id,
+                    item.project_name,
+                    "نعم" if item.completeness.get("complete_for_archive") else "لا",
+                    "نعم" if item.labels_approved else "لا",
+                    item.duplicate_of or "—",
+                )
+                for item in projects
+            ],
+        )
+        chosen = st.selectbox("مشروع لاعتماد تسمياته", [item.project_id for item in projects])
+        reason = st.text_input("سبب اعتماد أو سحب تسميات التدريب", key="ds-reason")
+        cols = st.columns(2)
+        if cols[0].button("اعتماد التسميات للتدريب"):
+            try:
+                approve_labels(artifact, chosen, reason=reason, approve=True)
+                st.success("اعتُمدت التسميات. لن يبدأ التدريب من تلقاء نفسه.")
+                st.rerun()
+            except EstimatorError as exc:
+                st.error(str(exc))
+        if cols[1].button("سحب اعتماد التسميات"):
+            try:
+                approve_labels(artifact, chosen, reason=reason, approve=False)
+                st.rerun()
+            except EstimatorError as exc:
+                st.error(str(exc))
 
 
 def _boq(estimate_now: Estimate) -> None:
@@ -557,10 +854,24 @@ def _downloads(artifact: Path, estimate_now: Estimate) -> None:
     st.subheader("تنزيل ملفات إكسل")
     directory = run_directory(artifact, estimate_now.run_id)
     refresh_workbooks(artifact, estimate_now.run_id)
+    try:
+        from dyar_ai_engine.estimator.corrections import load_approval
+        from dyar_ai_engine.estimator.exports import (
+            export_canonical_review,
+            write_approved_corrections,
+        )
+
+        export_canonical_review(artifact, directory)
+        if load_approval(directory).approved:
+            write_approved_corrections(estimate_now, directory)
+    except Exception:
+        pass
     for label, name in (
         ("جدول الكميات", BOQ_NAME),
         ("المستخلص المتوقع", CERTIFICATE_NAME),
         ("تدقيق الحساب", AUDIT_NAME),
+        ("مراجعة البنود", CANONICAL_NAME),
+        ("التصحيحات المعتمدة", CORRECTIONS_NAME),
     ):
         path = directory / name
         if path.is_file():
@@ -645,6 +956,11 @@ def _model(artifact: Path, estimate_now: Estimate | None) -> None:
         st.info("لا توجد نتائج تقييم محفوظة على هذا الجهاز.")
     st.caption(
         "الأرقام أعلاه مقاسة على مشروعات التطوير فقط. المشروع المحجوز لا يُستخدم هنا."
+    )
+    st.markdown("#### سلامة التقييم")
+    st.write(
+        "نتيجة المشروع التاسع التاريخية محفوظة ولا يُعاد التدريب أو الضبط عليها. "
+        "التقييم التالي يتطلب مشروعاً جديداً غير مرئي. لا تُعلن دقة أعلى بدون تقييم."
     )
     st.markdown("#### تبديل النموذج لاحقاً")
     st.write(

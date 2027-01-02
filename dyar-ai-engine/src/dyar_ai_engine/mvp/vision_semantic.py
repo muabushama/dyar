@@ -404,17 +404,28 @@ class ObservationCache:
         partial.replace(path)
 
 
+class VisionCancelled(Exception):
+    """The caller asked to stop before every render was observed."""
+
+
 def observe_deck(
     deck: RenderDeck,
     *,
     cache: ObservationCache,
     client: LocalVlmClient | None,
     on_result: Callable[[RenderObservation | None, bool], None] | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> tuple[list[RenderObservation], int]:
-    """Returns observations and the number of renders that could not be observed."""
+    """Returns observations and the number of renders that could not be observed.
+
+    Cached renders are never sent to the model again. Missing renders stay missing
+    unless a local client is provided. Cancellation is checked before each render.
+    """
     found: list[RenderObservation] = []
     failures = 0
     for render in deck.renders:
+        if should_cancel is not None and should_cancel():
+            raise VisionCancelled
         observation = cache.get(render)
         cached = observation is not None
         if observation is None and client is not None:

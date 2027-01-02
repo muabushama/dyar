@@ -28,8 +28,11 @@ SHEET = "مراجعة البنود"
 META = "meta"
 DECISIONS: dict[str, Decision] = {
     "نفس البند": "same",
+    "اعتماد": "same",
     "بند مختلف": "different",
+    "رفض": "different",
     "غير متأكد": "unsure",
+    "تعديل": "unsure",
 }
 HEADERS = (
     "م",

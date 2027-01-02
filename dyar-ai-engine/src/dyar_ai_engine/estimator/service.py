@@ -11,6 +11,7 @@ from dyar_ai_engine.estimator.corrections import apply_history
 from dyar_ai_engine.estimator.documents import read_documents, saved_visual_evidence
 from dyar_ai_engine.estimator.intake import Role, Upload, stage_uploads
 from dyar_ai_engine.estimator.known_projects import holdout_id, resolve_exclusion
+from dyar_ai_engine.estimator.measurements import overlay_measurements
 from dyar_ai_engine.estimator.pricebook import apply_price_book, load_price_book
 from dyar_ai_engine.estimator.storage import (
     create_run,
@@ -21,6 +22,7 @@ from dyar_ai_engine.estimator.storage import (
 )
 from dyar_ai_engine.estimator.strategy import StrategyInputs, historical_ranges, load_strategy
 from dyar_ai_engine.estimator.types import Estimate, EstimateLine, EstimatorError
+from dyar_ai_engine.estimator.vision_job import overlay_visual_evidence
 from dyar_ai_engine.estimator.workbooks import write_estimate_workbooks
 from dyar_ai_engine.mvp.types import PredictedLine
 
@@ -90,7 +92,9 @@ def open_run(artifact_root: Path, run_id: str) -> Estimate:
     if not path.is_file():
         raise EstimatorError("هذا التقدير غير مكتمل أو غير موجود.")
     base = Estimate.model_validate_json(path.read_text(encoding="utf-8"))
-    return apply_history(base, directory)
+    with_visual = overlay_visual_evidence(base, directory)
+    with_measured = overlay_measurements(with_visual, directory)
+    return apply_history(with_measured, directory)
 
 
 def refresh_workbooks(artifact_root: Path, run_id: str) -> dict[str, Path]:
