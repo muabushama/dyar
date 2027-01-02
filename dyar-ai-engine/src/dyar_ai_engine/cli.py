@@ -228,6 +228,26 @@ def build_parser() -> argparse.ArgumentParser:
         "external-evaluate",
         help="Measure external taxonomy on DYAR development LOPO; holdout sealed",
     )
+    estimate = sub.add_parser(
+        "estimate",
+        help="Standalone estimation run with private folder, corrections and Excel files",
+    )
+    estimate.add_argument("--info", type=Path, action="append", default=[])
+    estimate.add_argument("--drawing", type=Path, action="append", default=[])
+    estimate.add_argument("--design", type=Path, action="append", default=[])
+    estimate.add_argument("--spec", type=Path, action="append", default=[])
+    estimate.add_argument("--price-book", type=Path, default=None)
+    estimate.add_argument("--project-name", default="مشروع جديد")
+    estimate.add_argument("--exclude-project", default=None)
+    estimate.add_argument("--visual", action="store_true")
+    estimate.add_argument("--strategy-config", type=Path, default=None)
+    app = sub.add_parser("app", help="Arabic estimator on loopback only")
+    app.add_argument("--port", type=int, default=8501)
+    prepare = sub.add_parser(
+        "vision-prepare",
+        help="Fill the local vision cache for one design PDF; the app never starts this",
+    )
+    prepare.add_argument("--design", type=Path, required=True)
     return parser
 
 
@@ -905,5 +925,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_external_ingest(external_root=args.external_root)
     if args.command == "external-evaluate":
         return cmd_external_evaluate()
+    if args.command == "estimate":
+        from dyar_ai_engine.estimator.cli import cmd_estimate
+
+        return cmd_estimate(
+            infos=args.info,
+            drawings=args.drawing,
+            designs=args.design,
+            specs=args.spec,
+            price_book=args.price_book,
+            project_name=args.project_name,
+            exclude_project=args.exclude_project,
+            visual=args.visual,
+            strategy_config=args.strategy_config,
+        )
+    if args.command == "app":
+        from dyar_ai_engine.estimator.cli import cmd_app
+
+        return cmd_app(port=args.port)
+    if args.command == "vision-prepare":
+        from dyar_ai_engine.estimator.cli import cmd_vision_prepare
+
+        return cmd_vision_prepare(design=args.design)
     parser.error(f"unknown command {args.command}")
     return 2

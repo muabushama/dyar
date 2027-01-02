@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dyar_ai_engine.etl.versions import resolve_etl_version
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
-from dyar_ai_engine.mvp.infer import extract_inference
+from dyar_ai_engine.mvp.infer import InferenceContext, extract_inference
 from dyar_ai_engine.mvp.retrieve import load_index
 from dyar_ai_engine.mvp.select import (
     nearest_projects,
@@ -62,8 +62,10 @@ def run_predict(
     vision: VisionEvidence | None = None,
     identity: IdentityMap | None = None,
     etl_version: str | None = None,
+    context: InferenceContext | None = None,
+    directory: Path | None = None,
 ) -> PredictRun:
-    if drawing is None and design is None and info is None:
+    if context is None and drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
     expected_provider = VISUAL_PIPELINES.get(pipeline)
     if expected_provider and (vision is None or vision.provider != expected_provider):
@@ -77,7 +79,7 @@ def run_predict(
     from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
 
     load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
-    ctx = extract_inference(info=info, drawing=drawing, design=design)
+    ctx = context or extract_inference(info=info, drawing=drawing, design=design)
     index = load_index(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
@@ -117,6 +119,10 @@ def run_predict(
         )
         for row in selected
     ]
+    if price_book is not None:
+        from dyar_ai_engine.estimator.pricebook import price_predicted_lines
+
+        lines = price_predicted_lines(lines, price_book)
     if any(line.quantity_method == "trained_model" for line in lines):
         models_trained.append("ridge_intercept")
     if ctx.design_families:
@@ -160,7 +166,7 @@ def run_predict(
         missing_information=sorted(set(ctx.missing)),
         price_assumption=(
             "approved_price_book"
-            if price_book is not None
+            if any(line.unit_rate_source == "approved_price_book" for line in lines)
             else "historical_reference_undated_not_current_market"
         ),
         models_trained=models_trained,
@@ -172,7 +178,7 @@ def run_predict(
     )
     if ctx.indoor_area_m2 is not None:
         result.baselines_used.append("qty_per_area")
-    directory = artifact_root / "mvp" / stamp
+    directory = directory or artifact_root / "mvp" / stamp
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prediction.json").write_text(
         result.model_dump_json(indent=2) + "\n", encoding="utf-8"
