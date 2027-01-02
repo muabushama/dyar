@@ -160,6 +160,13 @@ def score_run(
 def actual_rows(
     artifact_root: Path, anon_id: str, etl_version: str | None = None
 ) -> list[dict[str, object]]:
+    """Legacy reference rows: every listed catalog key, including blank or zero lines.
+
+    This scorer is not a learning target. Prediction reads historical contracted
+    quantities through `load_index`. Training does not call this function. The
+    official harness scores the frozen `contracted` rule and reports these legacy
+    metrics beside it. The metric definition here is left unchanged.
+    """
     path = etl_root(artifact_root, etl_version) / "contracted_quantities.parquet"
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]

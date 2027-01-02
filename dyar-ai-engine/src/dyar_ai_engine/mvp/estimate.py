@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from dyar_ai_engine.mvp.drawing_qty import quantity_from_drawing
 from dyar_ai_engine.mvp.infer import InferenceContext
 from dyar_ai_engine.mvp.models import knn_quantity, ridge_quantity
 from dyar_ai_engine.mvp.retrieve import HistoricalItem
@@ -76,6 +77,11 @@ def _quantity(
     qty_mode: str = "v2",
 ) -> tuple[Decimal | None, QtyMethod]:
     unit = item.unit
+    drawn = quantity_from_drawing(item, ctx.drawing)
+    if drawn is not None:
+        qty, basis = drawn
+        evidence.append(basis)
+        return qty, "engineering_calculation"
     if qty_mode in {"v1", "median"}:
         if (
             qty_mode == "v1"

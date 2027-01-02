@@ -1,4 +1,4 @@
-"""v1sel_median: same V1 items as the default, quantity is the training-fold median only."""
+"""v1sel_median uses V1 items. The median is the fallback when no drawing quantity exists."""
 
 from decimal import Decimal
 from pathlib import Path

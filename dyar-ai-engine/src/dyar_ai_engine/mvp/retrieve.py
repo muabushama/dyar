@@ -103,11 +103,10 @@ def load_index(
         }
     project_families: dict[str, set[str]] = defaultdict(set)
     project_keys: dict[str, set[str]] = defaultdict(set)
+    listed: dict[tuple[str, str], list[dict[str, object]]] = defaultdict(list)
     for row in contracted.to_dict("records"):
         key = str(row["catalog_key"])
         anon = str(row["anon_id"])
-        presence = str(row.get("quantity.presence") or Presence.MISSING)
-        value = row.get("quantity.value")
         desc, family, unit = desc_map.get(key, (key, classify_family(key), "unknown"))
         if family == "other":
             family = classify_family(desc or key)
@@ -124,19 +123,26 @@ def load_index(
         bucket["desc"] = desc
         bucket["family"] = family
         bucket["unit"] = unit
+        listed[(anon, key)].append(row)
+    # Blank or zero contracted lines are unused template rows, not project scope.
+    # Latest sheet wins, matching the contracted item-target rule.
+    for (anon, key), rows in listed.items():
+        qty = _latest_positive_contracted(rows)
+        if qty is None:
+            continue
+        bucket = by_key[key]
+        family = str(bucket["family"] or "other")
         projects = bucket["projects"]
         assert isinstance(projects, set)
         projects.add(anon)
         project_keys[anon].add(key)
-        project_families[anon].add(str(family))
-        if presence == str(Presence.PRESENT) and value not in (None, ""):
-            qty = Decimal(str(value))
-            qty_list = bucket["qty"]
-            assert isinstance(qty_list, list)
-            qty_list.append(qty)
-            qty_by = bucket["qty_by"]
-            assert isinstance(qty_by, dict)
-            qty_by[anon] = qty
+        project_families[anon].add(family)
+        qty_list = bucket["qty"]
+        assert isinstance(qty_list, list)
+        qty_list.append(qty)
+        qty_by = bucket["qty_by"]
+        assert isinstance(qty_by, dict)
+        qty_by[anon] = qty
     for row in prices.to_dict("records"):
         key = str(row["catalog_key"])
         anon = str(row.get("anon_id") or "")
@@ -229,3 +235,24 @@ def _median(values: list[Decimal]) -> Decimal | None:
     if not values:
         return None
     return Decimal(str(median(values)))
+
+
+def _blank_quantity(value: object) -> bool:
+    return value is None or value == "" or (isinstance(value, float) and value != value)
+
+
+def _latest_positive_contracted(rows: list[dict[str, object]]) -> Decimal | None:
+    """Positive contracted quantity on the latest sheet. Blank or zero is not work."""
+    sheets: dict[tuple[str, str], list[Decimal]] = {}
+    for row in rows:
+        value = row.get("quantity.value")
+        if str(row.get("quantity.presence")) not in {str(Presence.PRESENT), str(Presence.ZERO)}:
+            continue
+        if _blank_quantity(value):
+            continue
+        sheet = (str(row.get("source.document_id")), str(row.get("source.worksheet")))
+        sheets.setdefault(sheet, []).append(Decimal(str(value)))
+    if not sheets:
+        return None
+    quantity = sum(list(sheets.values())[-1], Decimal("0"))
+    return quantity if quantity > 0 else None
