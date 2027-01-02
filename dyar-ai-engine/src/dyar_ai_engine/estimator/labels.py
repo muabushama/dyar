@@ -160,8 +160,35 @@ def unit(code: str) -> str:
     return UNITS.get(code, code or "غير محددة")
 
 
+SOURCE_KINDS = {
+    "engineering": "قياس هندسي موثّق",
+    "ml": "تنبؤ نموذج",
+    "historical": "تقدير تاريخي",
+    "unresolved": "قيمة غير محلولة",
+}
+
+_ENGINEERING = {"verified_measurement", "engineering_calculation"}
+_ML = {"trained_model"}
+
+
 def method(code: str) -> str:
     return METHODS.get(code, code or "غير معروفة")
+
+
+def source_kind(quantity_method: str, review_status: str = "ok") -> str:
+    if review_status == "unresolved" or quantity_method in {"", "unknown"}:
+        return SOURCE_KINDS["unresolved"]
+    if quantity_method in _ENGINEERING:
+        return SOURCE_KINDS["engineering"]
+    if quantity_method in _ML:
+        return SOURCE_KINDS["ml"]
+    return SOURCE_KINDS["historical"]
+
+
+def evidence_text(items: list[str] | tuple[str, ...] | None) -> str:
+    if not items:
+        return "—"
+    return "؛ ".join(str(item) for item in items if item) or "—"
 
 
 def rate_source(code: str) -> str:

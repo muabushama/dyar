@@ -1,0 +1,17 @@
+{
+  "protocol": "eval-2",
+  "protocol_hash": "5b0152c54a69624b253ee784b1d66f76a59e5b0ab0536ff498c54c472d0c4c40",
+  "target_rule": "contracted",
+  "target_fingerprint": "c1f39758e570f9b4b8e0f19ffd1fcd97555a00806db45997498309d65c9484d4",
+  "default": "v1sel_median",
+  "data_version": "v3",
+  "precision": "0.5701",
+  "recall": "0.5896",
+  "f1": "0.5724",
+  "quantity_error": "0.5398",
+  "cost_error": "0.6851",
+  "previously_published_quantity_error": "0.5356",
+  "previously_published_cost_error": "0.6756",
+  "status": "CONDITIONAL INTERNAL PILOT",
+  "notes": "Retrieval-corrected runtime. Previously published quantity/cost are not this runtime. Owner aspirational targets unmet."
+}

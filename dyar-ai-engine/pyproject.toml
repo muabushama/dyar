@@ -86,6 +86,7 @@ dyar_ai_engine = [
     "quantity/goldens/*.json",
     "ui/static/*",
     "ui/static/fonts/*",
+    "release/*.json",
 ]
 
 [tool.ruff]

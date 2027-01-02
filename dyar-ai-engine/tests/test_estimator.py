@@ -129,6 +129,8 @@ def test_estimate_records_data_version_and_writes_checked_workbooks(tmp_path: Pa
     run = tmp_path / "estimates" / result.run_id
     assert (run / "estimate.json").is_file()
     assert (run / "DYAR_BOQ.xlsx").is_file()
+    assert (run / "DYAR_Calculation_Audit.xlsx").is_file()
+    assert (run / "DYAR_Estimation_Audit.xlsx").is_file()
     book = load_workbook(run / CERTIFICATE_NAME)
     assert "غير معتمد للصرف" in str(book.active["A1"].value)
     verify_workbook(run / CERTIFICATE_NAME, result)
@@ -262,6 +264,31 @@ def test_category_incomplete_count_includes_review_lines() -> None:
     assert door.split_missing_items == 1
     assert door.complete is False
     assert door.totals_complete is False
+
+
+def test_optional_inputs_and_multiple_drawings(tmp_path: Path) -> None:
+    _tiny_etl(tmp_path)
+    info = tmp_path / "info.txt"
+    info.write_text("فيلا مساحة داخلية 80 م2", encoding="utf-8")
+    spec = tmp_path / "spec.txt"
+    spec.write_text("دهان بلاستيك", encoding="utf-8")
+    result = estimate(
+        EstimateRequest.from_paths(
+            tmp_path,
+            infos=[info],
+            drawings=[_pdf(tmp_path / "a-2d.pdf"), _pdf(tmp_path / "b-2d.pdf")],
+            designs=[_pdf(tmp_path / "design-3d.pdf")],
+            specs=[spec],
+            synthetic=True,
+        )
+    )
+    roles = {item.role for item in result.documents}
+    assert roles >= {"info", "drawing", "design", "spec"}
+    assert result.strategy.name == "v1sel_median"
+    book = load_workbook(tmp_path / "estimates" / result.run_id / "DYAR_BOQ.xlsx")
+    headers = [cell.value for cell in book.active[5]]
+    assert "نوع المصدر" in headers
+    assert "الدليل" in headers
 
 
 def test_content_sniff_ignores_extension() -> None:

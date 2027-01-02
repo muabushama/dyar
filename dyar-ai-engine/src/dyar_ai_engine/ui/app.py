@@ -345,6 +345,15 @@ def _boq(estimate_now: Estimate) -> None:
     import streamlit as st
 
     st.subheader("جدول الكميات المتوقع")
+    st.markdown(
+        "<div class='source-legend'>"
+        "<span class='dyar-badge badge-eng'>قياس هندسي موثّق</span>"
+        "<span class='dyar-badge badge-ml'>تنبؤ نموذج</span>"
+        "<span class='dyar-badge badge-hist'>تقدير تاريخي</span>"
+        "<span class='dyar-badge badge-unresolved'>قيمة غير محلولة</span>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
     _totals(estimate_now)
     required = [line for line in estimate_now.lines if line.inclusion == "required"]
     _lines_table(required)
@@ -597,6 +606,24 @@ def _model(artifact: Path, estimate_now: Estimate | None) -> None:
     _pairs(rows)
     st.markdown("#### نتائج التقييم المحفوظة")
     shown = False
+    frozen = _frozen_metrics()
+    if frozen:
+        shown = True
+        st.markdown("**تقييم eval-2 المعتمد (مشروعات التطوير، القاعدة contracted)**")
+        _pairs(
+            [
+                ("الدقة المطلوبة", _metric(frozen.get("precision"))),
+                ("الاستدعاء المطلوب", _metric(frozen.get("recall"))),
+                ("F1 المطلوب", _metric(frozen.get("f1"))),
+                ("خطأ الكمية", _metric(frozen.get("quantity_error"))),
+                ("خطأ التكلفة", _metric(frozen.get("cost_error"))),
+                ("الاستراتيجية", str(frozen.get("default") or "v1sel_median")),
+            ]
+        )
+        st.caption(
+            "أرقام الكمية 0.5356 والتكلفة 0.6756 نُشرت قبل استبعاد بنود القالب غير المستخدمة، "
+            "وليست قياس هذا التشغيل."
+        )
     for title, path in (
         ("تقييم الإصدار 3", artifact / "mvp" / "evaluation-v3" / "lopo.json"),
         ("تقييم الإصدار 2 الموثّق", artifact / "mvp" / "phase7c" / "lopo.json"),
@@ -624,6 +651,14 @@ def _model(artifact: Path, estimate_now: Estimate | None) -> None:
         "ضع ملف الإعداد في مجلد الاستراتيجية داخل جذر النماذج، أو حدّد DYAR_STRATEGY_CONFIG. "
         "لا حاجة لتغيير شاشات التطبيق."
     )
+
+
+def _frozen_metrics() -> dict[str, object] | None:
+    path = Path(__file__).resolve().parents[1] / "release" / "eval2_metrics.json"
+    if not path.is_file():
+        return None
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return payload if isinstance(payload, dict) else None
 
 
 def _metrics(path: Path) -> dict[str, object] | None:
@@ -724,6 +759,8 @@ def _lines_table(lines) -> None:
             "سعر الوحدة",
             "قيمة البند",
             "المصدر",
+            "نوع المصدر",
+            "الدليل",
             "المراجعة",
         ),
         [
@@ -738,6 +775,8 @@ def _lines_table(lines) -> None:
                 labels.number(line.unit_rate, money=True),
                 labels.number(line.line_value, money=True),
                 labels.method(line.quantity_method),
+                labels.source_kind(line.quantity_method, line.review_status),
+                labels.evidence_text(line.evidence),
                 labels.review(line.review_status),
             )
             for line in lines

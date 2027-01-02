@@ -46,5 +46,12 @@ Previously published quantity 0.5356 and cost 0.6756 were measured before unused
 ```bash
 python -m dyar_ai_engine estimate --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine predict --drawing <2d.pdf> --design <3d.pdf>
+python -m dyar_ai_engine app --port 8501
 python -m dyar_ai_engine.evaluation run --experiment v1sel_median --train-version v3 --target-version v3
 ```
+
+Loopback only. Restore: [MODEL_RESTORE_GUIDE.md](MODEL_RESTORE_GUIDE.md). Limitations: [RELEASE_LIMITATIONS.md](RELEASE_LIMITATIONS.md).
+
+## Release status
+
+**CONDITIONAL INTERNAL PILOT.** Not autonomous commercial accuracy.
