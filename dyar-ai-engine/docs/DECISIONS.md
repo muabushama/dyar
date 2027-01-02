@@ -142,3 +142,9 @@ Measured and not promoted:
 Experiments D, E, and F stay unavailable for DYAR fold scoring. Experiment I stays unavailable because no component was promoted. Owner targets remain unmet.
 
 **Why:** Promotion requires a measured gain that holds the frozen endpoints. The later candidates either regressed quantity and cost, missed the item-gain threshold, or could not be scored as DYAR fold predictors.
+
+## ADR-022 — Global engineering vs Egyptian finance
+
+**Decision:** Geometry and quantity-structure datasets may be global. Financial rates used for Egyptian estimates must already be in EGP. Foreign catalogs stay in their currency. No FX conversion. ResPlan pickle is converted in an isolated subprocess that refuses credential-like environment variables. The versioned Egyptian book is `egypt-v1` (CAPMAS retail as `material_cost` plus DYAR development history as `historical_comparable`). Protocol experiments D, E, and F stay unavailable: new geometry corpora are not grouped DYAR fold predictors and there are still no full-building external drawing+BOQ pairs. Large-Scale IFC (Zenodo 23319644) stays unused until the 2027-02-15 embargo. MLSTRUCT-FP stays blocked as form-gated. Working commits for this work land on `develop/dyar-ai-engine` only.
+
+**Why:** Owner instruction: most accurate standalone Egyptian finishing estimator; DYAR has no extra historical projects; Cursor-only; zero paid APIs. Accuracy goals remain objectives, not guarantees. Headline eval-2 baseline stays required F1 0.5724, quantity error 0.5398, cost error 0.6851; blind historical F1 0.5641.

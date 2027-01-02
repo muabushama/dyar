@@ -22,10 +22,18 @@ _ROOM = (
         "living",
         ("صالة", "صاله", "معيشة", "reception", "living", "salon", "ريسبشن", "ريسيبشن", "استقبال"),
     ),
+    ("dining", ("سفرة", "طعام", "dining")),
     ("terrace", ("تراس", "terrace", "بلكونة", "balcony")),
     ("corridor", ("corridor", "ممر")),
     ("dressing", ("dressing", "دريسنج")),
+    ("storage", ("مخزن", "storage", "store room")),
+    ("laundry", ("غسيل", "laundry")),
+    ("office", ("مكتب", "office")),
+    ("entrance", ("مدخل", "entrance", "lobby")),
+    ("garage", ("جراج", "garage")),
+    ("stair", ("سلم", "stair", "staircase")),
 )
+_HEIGHT = re.compile(r"(?:ارتفاع|height)\s*[:=]?\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
 _OPENING = re.compile(r"\b(door|window|باب|شباك)\b", re.IGNORECASE)
 _CAD_SEGMENTS = 200
 _CAD_NUMBERS = 20
@@ -38,6 +46,7 @@ class WrittenPage:
     dimensions_m: list[Decimal] = field(default_factory=list)
     rooms: list[str] = field(default_factory=list)
     openings: list[str] = field(default_factory=list)
+    heights_m: list[Decimal] = field(default_factory=list)
     labelled_areas_m2: list[Decimal] = field(default_factory=list)
 
 
@@ -83,6 +92,18 @@ def room_kind(text: str) -> str | None:
     return None
 
 
+def written_heights(text: str) -> list[Decimal]:
+    found: list[Decimal] = []
+    for match in _HEIGHT.finditer(text.replace(",", ".")):
+        try:
+            value = Decimal(match.group(1))
+        except InvalidOperation:
+            continue
+        if Decimal("1.8") <= value <= Decimal("6"):
+            found.append(value)
+    return found
+
+
 def page_unit(metre_count: int, milli_count: int) -> str:
     if metre_count and metre_count >= milli_count:
         return "m"
@@ -117,6 +138,7 @@ def extract_written(path: Path, *, max_pages: int = 24) -> WrittenDrawing:
             values = []
         rooms = [kind for span in spans if (kind := room_kind(span.text))]
         openings = [match.group(1).casefold() for match in _OPENING.finditer(blob)]
+        heights = written_heights(blob)
         if len(segments) >= _CAD_SEGMENTS and (len(metres) + len(millis)) >= _CAD_NUMBERS:
             cad_pages += 1
         pages.append(
@@ -126,6 +148,7 @@ def extract_written(path: Path, *, max_pages: int = 24) -> WrittenDrawing:
                 dimensions_m=values,
                 rooms=rooms,
                 openings=openings,
+                heights_m=heights,
             )
         )
     plan = max(pages, key=lambda page: (len(page.rooms), len(page.dimensions_m)), default=None)

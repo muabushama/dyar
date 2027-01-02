@@ -90,6 +90,19 @@ CLI `pricing --synthetic` prints match **counts** only (no EGP amounts).
 
 Engine-enforced without waiting: Decimal only; missing ≠ 0; never invent market prices; holdout extracts blocked; drafts unused; selling ≠ cost; parameterized SQL; sqlite file stays private.
 
+## Egyptian book `egypt-v1`
+
+Independent SQLite under `$DYAR_ARTIFACT_ROOT/pricing/egypt-v1.sqlite` (gitignored). Not the synthetic seed. Not a confidential DYAR selling list.
+
+| Source | Used as | Currency | Notes |
+| --- | --- | --- | --- |
+| CAPMAS publication 72 retail parquet | `material_cost` only | EGP | Dated official retail. Never `selling_rate`. Annual change rates skipped. |
+| DYAR `etl/v3/price_history.parquet` | `contractual_rate` historical comparable | EGP | Eight development projects. Holdout id skipped. Undated. Not current market. |
+| MHUC 2026 bulletin PDF | listing | EGP | Stored; not copied into selling rates. |
+| CWICR / Nigeria / other foreign catalogs | taxonomy only | AED/CAD/NGN | **Never converted to EGP.** |
+
+Missing finishing families stay missing. Coverage is reported by family; gaps are not filled with zeros or FX.
+
 ## What was not available
 
-No confidential DYAR price book was ingested or committed. Real Drive rates were not synced. Do not treat synthetic EGP figures as company prices.
+No confidential DYAR price book was committed. Holdout prices are not permitted. Do not treat CAPMAS retail or historical comparables as approved current selling rates. Banner remains `مستخلص متوقع — غير معتمد للصرف`.

@@ -6,6 +6,8 @@
 | Status | **CONDITIONAL INTERNAL PILOT** — V1.1 continues from `695c5ff`; freeze `v1sel_median` / `etl/v3` |
 | Data | v3 rebuilt; contracted table hash matches the frozen reference |
 | Vision | CPU SmolVLM2 on new designs via explicit action; cache-first, cancellable |
+| Global engineering | ResPlan + GNI BIM extracted; Large-IFC embargoed; MLSTRUCT form-gated |
+| Egyptian prices | independent `egypt-v1` book: CAPMAS EGP material_cost + DYAR development history; no FX |
 | CWICR | still ingested |
 | Holdout | opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md) |
 | Canonical map | built, opt-in, not promoted; high-impact review pack private; uncertain mappings provisional |
@@ -28,6 +30,7 @@
 - [x] One-time blind evaluation of the locked ninth project; status remains CONDITIONAL INTERNAL PILOT
 - [x] Integrate stacked PRs #13–#28 into `feature/dyar-ai-engine` (not `main`)
 - [x] V1.1: local vision on new designs, engineer measurements, 51-candidate review, incremental dataset, correction labels
+- [x] Licensed global engineering acquisition (ResPlan, GNI); Egyptian `egypt-v1` book; eval-2 A–F reported vs frozen baseline; D–F stay unavailable
 - [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping
 - [ ] Human check of visual finishes

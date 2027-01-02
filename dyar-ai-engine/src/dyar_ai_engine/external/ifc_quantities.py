@@ -175,7 +175,20 @@ def read_spaces(path: Path, *, building_id: str) -> list[dict[str, Any]]:
         args = model.args(space)
         solid = _extrusion(model, _bodies(model, args[6]))
         measured = next(
-            (props[space][key] for key in ("GSA BIM Area", "090_Pindala") if key in props[space]),
+            (
+                props[space][key]
+                for key in (
+                    "GSA BIM Area",
+                    "090_Pindala",
+                    "NetFloorArea",
+                    "GrossFloorArea",
+                    "FinishFloorArea",
+                    "NetArea",
+                    "GrossArea",
+                    "Area",
+                )
+                if key in props[space]
+            ),
             None,
         )
         rows.append(

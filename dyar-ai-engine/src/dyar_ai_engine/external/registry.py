@@ -6,17 +6,88 @@ from typing import Any
 
 REGISTRY: list[dict[str, Any]] = [
     {
+        "id": "resplan",
+        "title": "ResPlan residential floor plans",
+        "url": "https://github.com/m-agour/ResPlan",
+        "publisher": "Abouagour and Garyfallidis",
+        "license": "CC BY 4.0 data (GitHub LICENSE); code MIT",
+        "commercial_use": "yes-with-attribution",
+        "download": "github-zip",
+        "reason": (
+            "Kaggle listing also shows CC BY-NC-SA; GitHub author LICENSE is CC BY 4.0 "
+            "and is the grant used."
+        ),
+        "tasks": ["geometry", "room_area"],
+        "independent_projects": 0,
+        "independent_plans": 17000,
+        "relevance": (
+            "Residential vector geometry. Not Egyptian prices. Pickle converted in isolation."
+        ),
+    },
+    {
+        "id": "gni-bim",
+        "title": "GNI BIM Dataset",
+        "url": "https://zenodo.org/records/19722012",
+        "publisher": "TUM Georg Nemetschek Institute",
+        "license": "CC BY 4.0",
+        "commercial_use": "yes-with-attribution",
+        "download": "zenodo",
+        "tasks": ["ifc_quantities"],
+        "independent_projects": 0,
+        "independent_ifc_files": 224,
+        "relevance": "Student IFC geometry. Not DYAR finishing projects.",
+    },
+    {
+        "id": "large-scale-ifc",
+        "title": "A Large-Scale 3D IFC Dataset",
+        "url": "https://zenodo.org/records/23319644",
+        "publisher": "Hosseynzadeh et al.",
+        "license": "CC BY 4.0",
+        "commercial_use": "embargoed-until-2027-02-15",
+        "download": "embargoed",
+        "reason": (
+            "Predecessor 20788323 was deleted for personal-data. "
+            "Current files empty until embargo."
+        ),
+        "tasks": ["ifc_quantities"],
+        "independent_projects": 0,
+    },
+    {
+        "id": "mlstruct-fp",
+        "title": "MLSTRUCT-FP",
+        "url": "https://github.com/MLSTRUCT/MLStructFP",
+        "publisher": "MLSTRUCT",
+        "license": "library MIT; dataset unverified",
+        "commercial_use": "not-established",
+        "download": "blocked-form-gated",
+        "reason": "Dataset archive requires a Google Form. Library MIT is not a dataset grant.",
+        "tasks": ["floorplan-images"],
+        "independent_projects": 0,
+    },
+    {
+        "id": "capmas-egypt-retail",
+        "title": "CAPMAS average retail prices of building materials",
+        "url": "https://www.capmas.gov.eg",
+        "publisher": "CAPMAS Egypt",
+        "license": "official statistics; HF packaging license:other",
+        "commercial_use": "material-cost-reference",
+        "download": "hf-parquet-of-publication-72",
+        "currency": "EGP",
+        "tasks": ["egyptian_prices"],
+        "independent_projects": 0,
+        "relevance": "Dated EGP retail material prices. Never selling rates. Never FX conversion.",
+    },
+    {
         "id": "swiss-dwellings",
         "title": "Swiss Dwellings",
-        "url": "https://zenodo.org/records/7215005",
-        "publisher": "Zenodo / Swiss Dwellings authors",
-        "license": "CC BY 4.0 (typical Zenodo record; not verified this run)",
-        "commercial_use": "unknown-unverified",
-        "download": "blocked",
-        "reason": "Zenodo returned HTTP 403 unusual-traffic for this network. No bypass.",
+        "url": "https://zenodo.org/records/7788422",
+        "publisher": "Archilyse AG via Zenodo",
+        "license": "CC BY 4.0",
+        "commercial_use": "yes-with-attribution",
+        "download": "reused-private-bundle",
         "tasks": ["geometry", "room_area"],
-        "independent_projects": None,
-        "size": "large geodata; do not auto-download image archives",
+        "independent_projects": 0,
+        "independent_buildings": 3184,
         "relevance": "European apartment geometry; useful for takeoff rules, not Egyptian rates",
     },
     {
@@ -51,10 +122,10 @@ REGISTRY: list[dict[str, Any]] = [
         "title": "Residential Building BOQ — Turkey",
         "url": "https://zenodo.org/records/17952418",
         "publisher": "Zenodo (record 17952418)",
-        "license": "unverified",
-        "commercial_use": "unknown-unverified",
-        "download": "blocked",
-        "reason": "Zenodo HTTP 403. Commercial permission not established.",
+        "license": "CC BY 4.0",
+        "commercial_use": "yes-with-attribution",
+        "download": "reused-private-bundle",
+        "independent_projects": 1,
         "tasks": ["boq_parsing"],
     },
     {
@@ -89,10 +160,12 @@ REGISTRY: list[dict[str, Any]] = [
         "title": "Residential Building Finishes — Nigeria",
         "url": "https://zenodo.org/records/21310227",
         "publisher": "Zenodo (record 21310227)",
-        "license": "unverified",
-        "commercial_use": "unknown-unverified",
-        "download": "blocked",
-        "reason": "Zenodo HTTP 403. Commercial permission not established.",
+        "license": "CC BY 4.0",
+        "commercial_use": "foreign-ngn-not-converted",
+        "download": "reused-private-bundle",
+        "currency": "NGN",
+        "independent_projects": 0,
+        "note": "Aggregate project costs in Naira. Never converted to EGP.",
         "tasks": ["cost_research"],
     },
     {
@@ -102,10 +175,10 @@ REGISTRY: list[dict[str, Any]] = [
         "publisher": "Ministry of Housing, Utilities and Urban Communities (Egypt)",
         "license": "government publication; all rights reserved notice on site",
         "commercial_use": "reference-listing-only",
-        "download": "html-index-only",
+        "download": "official-pdf",
         "reason": (
-            "Page lists bulletin dates (2020–2026) without machine-readable rate tables. "
-            "No PDF rates ingested."
+            "Official MHUC 2026 bulletin PDF is stored as a dated government listing. "
+            "Rows are not copied into selling rates."
         ),
         "tasks": ["local_price_reference"],
         "price_date": "bulletins named through Dec 2026; values not extracted",

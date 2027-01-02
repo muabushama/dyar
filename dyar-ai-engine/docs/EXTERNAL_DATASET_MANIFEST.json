@@ -96,6 +96,77 @@
       "download": "https://zenodo.org/records/24916857"
     },
     {
+      "id": "resplan",
+      "role": "residential floor-plan geometry",
+      "license": "CC-BY-4.0",
+      "independent_projects": 0,
+      "independent_plans": 17000,
+      "rooms": 139685,
+      "walls": 153635,
+      "openings": 248961,
+      "download": "https://github.com/m-agour/ResPlan",
+      "raw_sha256": {
+        "ResPlan.zip": "f718de8865e51bbe93b49b584798e3c536ed6b4b8a5d32f01b56812f389aeb46"
+      },
+      "note": "Plans are layouts, not DYAR projects. Pickle converted in isolation."
+    },
+    {
+      "id": "gni-bim",
+      "role": "IFC quantities",
+      "license": "CC-BY-4.0",
+      "doi": "10.5281/zenodo.19722012",
+      "independent_projects": 0,
+      "independent_ifc_files": 224,
+      "parsed": 214,
+      "with_wall_to_floor": 139,
+      "download": "https://zenodo.org/records/19722012",
+      "raw_sha256": {
+        "2025_BIMfundamentals.zip": "4a49982fd9af40551f786f91de5d4880fb7070c6e4bdb7cdf36e0b4df53d68b3",
+        "2026_BIMprojects.zip": "72aa9c584d1ccbc8ccc69dccbb32d91047cc15cc2631f4a6fcac3bef89e34781"
+      }
+    },
+    {
+      "id": "large-scale-ifc",
+      "role": "IFC quantities",
+      "license": "CC-BY-4.0",
+      "doi": "10.5281/zenodo.23319644",
+      "independent_projects": 0,
+      "download_status": "embargoed_until_2027-02-15",
+      "download": "https://zenodo.org/records/23319644"
+    },
+    {
+      "id": "mlstruct-fp",
+      "role": "floorplan images",
+      "license": "library MIT; dataset unverified",
+      "independent_projects": 0,
+      "download_status": "blocked_form_gated",
+      "download": "https://github.com/MLSTRUCT/MLStructFP"
+    },
+    {
+      "id": "capmas-egypt-retail",
+      "role": "Egyptian retail material prices",
+      "license": "official statistics; HF packaging license:other",
+      "currency": "EGP",
+      "independent_projects": 0,
+      "rows_read": 17175,
+      "inserted_as_material_cost": 5732,
+      "download": "CAPMAS publication 72 via Hugging Face parquet",
+      "raw_sha256": {
+        "prices.parquet": "8f143df08e5a4a8b74bd10e26dfd6835ffdccee82f0776c3fd744217a428ac74"
+      }
+    },
+    {
+      "id": "mhuc-egypt-bulletin",
+      "role": "Egyptian building-materials listing",
+      "license": "government publication",
+      "currency": "EGP",
+      "independent_projects": 0,
+      "used_as": "listing; not selling rates",
+      "raw_sha256": {
+        "bulletin.pdf": "5f80b31ef0961b5b6652166fdedf43d9ffc3a80beca7a6625a6ded320bae5016"
+      }
+    },
+    {
       "id": "ifc-samples",
       "role": "quantity validation",
       "license": "CC-BY-4.0",

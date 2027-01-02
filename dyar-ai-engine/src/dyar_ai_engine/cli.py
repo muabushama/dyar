@@ -228,6 +228,22 @@ def build_parser() -> argparse.ArgumentParser:
         "external-evaluate",
         help="Measure external taxonomy on DYAR development LOPO; holdout sealed",
     )
+    acquire = sub.add_parser(
+        "acquire-global",
+        help="Download licensed engineering datasets and extract Egyptian prices",
+    )
+    acquire.add_argument("--raw-root", type=Path, default=None)
+    acquire.add_argument("--skip-download", action="store_true")
+    egypt = sub.add_parser(
+        "egypt-prices",
+        help="Build the versioned EGP price book from CAPMAS and DYAR history",
+    )
+    egypt.add_argument("--capmas", type=Path, default=None)
+    eval_letters = sub.add_parser(
+        "eval-letters",
+        help="Report frozen eval-2 experiments A-F vs the measured baseline",
+    )
+    eval_letters.add_argument("--prior", type=Path, default=None)
     estimate = sub.add_parser(
         "estimate",
         help="Standalone estimation run with private folder, corrections and Excel files",
@@ -737,6 +753,63 @@ def cmd_external_ingest(*, external_root: Path | None) -> int:
     return 0
 
 
+def cmd_acquire_global(*, raw_root: Path | None, skip_download: bool) -> int:
+    from dyar_ai_engine.external.pipeline import run_global_engineering
+
+    settings = load_settings()
+    artifact = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    root = raw_root or Path(os.environ.get("DYAR_EXTERNAL_RAW", "external-raw"))
+    payload = run_global_engineering(
+        raw_root=root,
+        artifact_root=artifact,
+        acquire=not skip_download,
+    )
+    print(
+        json.dumps(
+            {
+                "counts": payload.get("counts"),
+                "egyptian_prices": payload.get("egyptian_prices"),
+                "large_ifc": (payload.get("large_ifc") or {}).get("status"),
+                "mlstruct": (payload.get("mlstruct") or {}).get("status"),
+                "foreign_rates_converted_to_egp": False,
+                "ninth_project_trained": False,
+            },
+            indent=2,
+            ensure_ascii=False,
+            default=str,
+        )
+    )
+    return 0
+
+
+def cmd_egypt_prices(*, capmas: Path | None) -> int:
+    from dyar_ai_engine.audit.split import load_holdout_lock
+    from dyar_ai_engine.pricing.egypt import build_egyptian_book
+
+    settings = load_settings()
+    artifact = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    lock = load_holdout_lock(artifact) or {}
+    payload = build_egyptian_book(
+        book_path=artifact / "pricing" / "egypt-v1.sqlite",
+        capmas_parquet=capmas,
+        dyar_history=artifact / "etl" / "v3" / "price_history.parquet",
+        holdout_id=str(lock.get("anon_id") or ""),
+        manifest_path=artifact / "pricing" / "egypt-v1-manifest.json",
+    )
+    print(json.dumps(payload.get("coverage"), indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_eval_letters(*, prior: Path | None) -> int:
+    from dyar_ai_engine.evaluation.letters import report_letters
+
+    settings = load_settings()
+    artifact = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    payload = report_letters(artifact_root=artifact, prior_dir=prior)
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 def cmd_external_evaluate() -> int:
     from dyar_ai_engine.external.evaluate import run_external_experiment
 
@@ -965,6 +1038,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_external_ingest(external_root=args.external_root)
     if args.command == "external-evaluate":
         return cmd_external_evaluate()
+    if args.command == "acquire-global":
+        return cmd_acquire_global(raw_root=args.raw_root, skip_download=args.skip_download)
+    if args.command == "egypt-prices":
+        return cmd_egypt_prices(capmas=args.capmas)
+    if args.command == "eval-letters":
+        return cmd_eval_letters(prior=args.prior)
     if args.command == "estimate":
         from dyar_ai_engine.estimator.cli import cmd_estimate
 

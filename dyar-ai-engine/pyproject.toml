@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dyar-ai-engine"
-version = "0.9.3"
+version = "0.9.4"
 description = "Isolated DYAR construction AI engine. No ERP integration."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
