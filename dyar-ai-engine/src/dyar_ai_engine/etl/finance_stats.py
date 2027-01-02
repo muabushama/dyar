@@ -26,16 +26,16 @@ def certificate_independence(bundle: CanonicalBundle) -> dict[str, object]:
 
 
 def write_certificate_independence(
-    bundle: CanonicalBundle, artifact_root: Path
+    bundle: CanonicalBundle, artifact_root: Path, *, version: str
 ) -> dict[str, str]:
     payload = certificate_independence(bundle)
-    path = artifact_root / "etl" / "v2" / "certificate-independence.json"
+    path = artifact_root / "etl" / version / "certificate-independence.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    written = {f"{version}/certificate-independence.json": str(path)}
+    if version != "v2":
+        return written
     copy = artifact_root / "mvp" / "phase7a1" / "certificate-independence.json"
     copy.parent.mkdir(parents=True, exist_ok=True)
     copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
-    return {
-        "v2/certificate-independence.json": str(path),
-        "phase7a1/certificate-independence.json": str(copy),
-    }
+    return {**written, "phase7a1/certificate-independence.json": str(copy)}

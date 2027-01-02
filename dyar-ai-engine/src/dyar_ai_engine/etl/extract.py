@@ -26,6 +26,7 @@ from dyar_ai_engine.etl.headers import (
     find_column,
     header_map,
     header_row,
+    repeated_header_policy,
 )
 from dyar_ai_engine.etl.ids import stable_id
 from dyar_ai_engine.etl.layout import SheetLayout, classify_row, detect_layout
@@ -74,7 +75,7 @@ def extract_projects(records: list[ProjectRecord], bundle: CanonicalBundle) -> N
         bundle.projects.append(
             ProjectRow(
                 anon_id=record.anon_id,
-                relative_path=record.relative_path,
+                relative_path="" if record.holdout else record.relative_path,
                 split=split_for(record),
                 complete=record.complete,
                 duplicate_of=record.duplicate_of,
@@ -154,6 +155,7 @@ def extract_workbooks(
     bundle: CanonicalBundle,
     guard: HoldoutGuard,
 ) -> None:
+    bundle.repeated_headers = repeated_header_policy()
     catalog: dict[str, BoqCatalogRow] = {}
     rooms_index: dict[tuple[str, str], str] = {}
     role_order = {FileRole.SCHEDULE: 0, FileRole.BOQ: 1, FileRole.XLSX_CERTIFICATE: 2}
@@ -320,7 +322,7 @@ def _extract_boq(
         room_name = str(sheet.cell(row, room_c).value or "") if room_c else ""
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         qty_c = layout.contracted_col() or layout.col("qty")
-        qty = calc.observed(qty_c, row)
+        qty = layout.contracted(calc, qty_c, row)
         source = _source(item, doc_id, sheet, cell_a1(qty_c or desc_c, row))
         bundle.contracted_quantities.append(
             ContractedQuantityRow(
@@ -395,9 +397,9 @@ def _extract_certificate(
         allocation, room_id = _allocation_and_room(rooms_index, record.anon_id, room_name)
         contract_c = layout.contracted_col()
         executed_c = layout.executed_col()
-        qty = calc.observed( executed_c, row)
+        qty = layout.executed(calc, executed_c, row)
         source = _source(item, doc_id, sheet, cell_a1(executed_c or desc_c, row))
-        if contract_c:
+        if contract_c or layout.contract_unresolved:
             bundle.contracted_quantities.append(
                 ContractedQuantityRow(
                     line_id=stable_id(
@@ -406,13 +408,13 @@ def _extract_certificate(
                     anon_id=record.anon_id,
                     catalog_key=key,
                     room_id=room_id,
-                    quantity=calc.observed( contract_c, row),
+                    quantity=layout.contracted(calc, contract_c, row),
                     allocation=allocation,
                     split=split,
-                    source=_source(item, doc_id, sheet, cell_a1(contract_c, row)),
+                    source=_source(item, doc_id, sheet, cell_a1(contract_c or desc_c, row)),
                 )
             )
-        if executed_c:
+        if executed_c or layout.executed_unresolved:
             bundle.executed_quantities.append(
                 ExecutedQuantityRow(
                     line_id=stable_id(

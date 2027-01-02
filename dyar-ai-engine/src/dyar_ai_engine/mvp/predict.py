@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 
+from dyar_ai_engine.etl.versions import resolve_etl_version
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
 from dyar_ai_engine.mvp.infer import extract_inference
@@ -54,6 +55,7 @@ def run_predict(
     pipeline: str = "v2",
     emit_excel: bool = True,
     vision: VisionEvidence | None = None,
+    etl_version: str | None = None,
 ) -> PredictRun:
     if drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
@@ -68,6 +70,7 @@ def run_predict(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
         holdout_anon_id=holdout_anon_id,
+        etl_version=etl_version,
     )
     retrieval_families = ctx.family_set()
     if pipeline == "v1sel_v2qty_semantic_retrieval" and vision is not None:
@@ -170,6 +173,7 @@ def run_predict(
         "holdout_anon_id": holdout_anon_id,
         "training": False,
         "pipeline": pipeline,
+        "etl_version": resolve_etl_version(etl_version),
         "files": files,
         "inferred_families": sorted(ctx.family_set()),
         "room_types": ctx.room_types,
@@ -186,6 +190,7 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "baseline": ("v1", "v1"),
         "v1": ("v1", "v1"),
         "v1sel_v2qty": ("v1", "v2"),
+        "v1sel_median": ("v1", "median"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),
         **{name: ("visual", "v2") for name in VISUAL_PIPELINES},
