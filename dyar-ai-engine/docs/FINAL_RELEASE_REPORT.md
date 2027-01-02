@@ -1,6 +1,6 @@
 # Final release report
 
-Sanitized. Standalone CPU product. No ERP, no holdout, no paid services.
+Sanitized. Standalone CPU product. No ERP, no paid services. Blind holdout scored once after freeze.
 
 ## Status
 
@@ -18,7 +18,7 @@ The application, inference workflow, Excel outputs, correction history, and free
 
 ## Datasets actually used
 
-Eight development projects. Ninth sealed. Eligible external text/geometry as documented in [EXTERNAL_DATA_CONTRIBUTION.md](EXTERNAL_DATA_CONTRIBUTION.md). Foreign rates were not converted to EGP.
+Eight development projects for fit. Ninth locked until the owner-authorized blind run. Eligible external text/geometry as documented in [EXTERNAL_DATA_CONTRIBUTION.md](EXTERNAL_DATA_CONTRIBUTION.md). Foreign rates were not converted to EGP.
 
 ## Measured accuracy (eval-2, contracted)
 
@@ -55,7 +55,7 @@ Agent Store `Library/media/final-release/` (hashes in `SHA256SUMS`): freeze.json
 
 ## Blind evaluation
 
-Prepared. Explicit owner approval is required before opening the locked project. Procedure: [BLIND_EVALUATION_PROCEDURE.md](BLIND_EVALUATION_PROCEDURE.md).
+Completed once after freeze. Required F1 0.5641, quantity error 0.5119, cost error 0.7482. Certificate reconciliation unsupported. Status remains **CONDITIONAL INTERNAL PILOT**. Report: [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md). Procedure: [BLIND_EVALUATION_PROCEDURE.md](BLIND_EVALUATION_PROCEDURE.md).
 
 ## Integration into `feature/dyar-ai-engine`
 

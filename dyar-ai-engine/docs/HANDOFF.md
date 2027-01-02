@@ -2,7 +2,7 @@
 
 ## For the next agent
 
-Standalone product is a **CONDITIONAL INTERNAL PILOT**. Default **`v1sel_median`** on `etl/v3`, contracted targets, protocol eval-2. Do not open the locked project. Do not merge without owner approval. Do not call Gemini unless `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved`. CatBoost stays gated.
+Standalone product is a **CONDITIONAL INTERNAL PILOT**. Default **`v1sel_median`** on `etl/v3`, contracted targets, protocol eval-2. The locked ninth project was opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md). Do not retrain on that holdout. Do not merge without owner approval. Do not call Gemini unless `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved`. CatBoost stays gated.
 
 ```bash
 cd dyar-ai-engine
@@ -11,7 +11,7 @@ python -m dyar_ai_engine app --port 8501
 python -m dyar_ai_engine.evaluation blind-verify --manifest <freeze.json>
 ```
 
-Private: `Library/media/final-release/` and `Library/media/final-training-opt/`.
+Private: `Library/media/final-release/`, `Library/media/final-training-opt/`, and `Library/media/blind-acceptance/`.
 
 - [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md)
 - [MODEL_RESTORE_GUIDE.md](MODEL_RESTORE_GUIDE.md)
@@ -19,3 +19,4 @@ Private: `Library/media/final-release/` and `Library/media/final-training-opt/`.
 - [USER_GUIDE_AR.md](USER_GUIDE_AR.md)
 - [MODEL_CARD.md](MODEL_CARD.md)
 - [BLIND_EVALUATION_PROCEDURE.md](BLIND_EVALUATION_PROCEDURE.md)
+- [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md)

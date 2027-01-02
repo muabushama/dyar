@@ -67,3 +67,5 @@ written beside the report. Development-fold results are the context, not a subst
 blind score.
 
 Nothing in the runner retrains, tunes, or writes back to the model.
+
+The one-time owner-authorized run is recorded in [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md). Do not compare that sealed prediction a second time.
