@@ -49,7 +49,7 @@ The median wins because the previous quantity rules, including the room-count ru
 
 Written CAD sizes are now paired with nearby room labels when two lengths exist. A printed 1:N is a candidate only; it does not void a written dimension-to-vector scale. The CAD sheet is chosen by vectors and dimensions, not by filename order. Dense hatch is not polygonized. Swiss Dwellings compactness filters labelled grid cells.
 
-After that pass, measured floor area and perimeter exist on 2 of 8 development projects. Ceiling, wall, door, and window quantities stay missing: no written height and no opening labels. On frozen eval-2 arm D, 16 of 690 predicted lines used a drawing quantity (floor families and skirting); the rest used the historical median. Historical fallback is not engineering success. Arm D did not improve all-target quantity error over the retrieval-corrected default.
+After that pass, measured floor area and perimeter existed on 2 of 8 development projects. A later fallback uses written L×W when vector cells are unnamed; floor and perimeter now exist on **4 of 8**. Ceiling, wall, door, and window quantities stay missing: no written height and no opening labels. On frozen eval-2 arm D after that fallback, **28 of 690** predicted lines used a drawing quantity (floor families and skirting); the rest used the historical median. Historical fallback is not engineering success. Arm D quantity error is 0.5391 against 0.5398 for the retrieval-corrected default. Not promoted.
 
 ## Datasets
 

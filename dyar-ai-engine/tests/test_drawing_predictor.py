@@ -171,3 +171,96 @@ def test_cad_unitless_sizes_at_a_room_label_become_a_floor_area(tmp_path: Path) 
     ctx = extract_inference(info=None, drawing=pdf, design=None)
     assert ctx.drawing.floor_area_m2 == Decimal("7.14")
     assert ctx.drawing.wall_area_m2 is None
+
+
+def test_furniture_sheet_with_written_sizes_is_a_floor_area(tmp_path: Path) -> None:
+    pdf = _text_pdf(
+        tmp_path / "furniture.pdf",
+        ["FURNITURE PLAN", "KITCHEN", "3.40", "2.10", "BEDROOM", "4.00", "3.20"],
+    )
+    ctx = extract_inference(info=None, drawing=pdf, design=None)
+    assert ctx.drawing.floor_area_m2 == Decimal("19.94")
+
+
+def _two_page_pdf(path: Path, first: list[str], second: list[str]) -> Path:
+    writer = PdfWriter()
+    for lines in (first, second):
+        page = writer.add_blank_page(width=400, height=400)
+        commands = ["BT /F1 12 Tf 40 360 Td"]
+        for index, line in enumerate(lines):
+            safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            if index:
+                commands.append("0 -16 Td")
+            commands.append(f"({safe}) Tj")
+        commands.append("ET")
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(commands).encode("latin-1", "replace"))
+        page[NameObject("/Contents")] = stream
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
+
+
+def test_square_room_two_equal_sizes_are_a_floor_area(tmp_path: Path) -> None:
+    pdf = _text_pdf(tmp_path / "square.pdf", ["BATHROOM", "2.00", "2.00"])
+    ctx = extract_inference(info=None, drawing=pdf, design=None)
+    assert ctx.drawing.floor_area_m2 == Decimal("4.00")
+
+
+def test_unlabelled_vector_cells_do_not_block_written_rooms() -> None:
+    from dyar_ai_engine.drawing.reconstruct import reconstruct_rooms
+    from dyar_ai_engine.drawing.types import (
+        DimensionAnnotation,
+        ScaleResult,
+        TextSpan,
+        VectorSegment,
+    )
+
+    segments = [
+        VectorSegment(x1_pt=40, y1_pt=40, x2_pt=160, y2_pt=40),
+        VectorSegment(x1_pt=160, y1_pt=40, x2_pt=160, y2_pt=160),
+        VectorSegment(x1_pt=160, y1_pt=160, x2_pt=40, y2_pt=160),
+        VectorSegment(x1_pt=40, y1_pt=160, x2_pt=40, y2_pt=40),
+    ]
+    spans = [
+        TextSpan(text="KITCHEN", x_pt=300, y_pt=300, size_pt=11),
+        TextSpan(text="3.40", x_pt=300, y_pt=280, size_pt=10),
+        TextSpan(text="2.10", x_pt=280, y_pt=300, size_pt=10),
+    ]
+    rooms = reconstruct_rooms(
+        page_index=0,
+        page_class="floor_plan",
+        segments=segments,
+        spans=spans,
+        scale=ScaleResult(meters_per_point=Decimal("0.01"), source="written", complete=True),
+        height_m=None,
+        opening_labels=[],
+        cad_dimensions=[
+            DimensionAnnotation(text="3.40", value_m=Decimal("3.40"), x_pt=300, y_pt=280),
+            DimensionAnnotation(text="2.10", value_m=Decimal("2.10"), x_pt=280, y_pt=300),
+        ],
+    )
+    assert rooms
+    assert rooms[0].name == "kitchen"
+    assert any("written_length_width" in " ".join(room.source_evidence) for room in rooms)
+
+
+def test_incomplete_later_page_does_not_void_a_complete_sheet(tmp_path: Path) -> None:
+    pdf = _two_page_pdf(
+        tmp_path / "mixed.pdf",
+        ["FLOOR PLAN", "KITCHEN", "3.40", "2.10", "BEDROOM", "4.00", "3.20"],
+        ["FLOOR PLAN", "KITCHEN", "3.40"],
+    )
+    ctx = extract_inference(info=None, drawing=pdf, design=None)
+    assert ctx.drawing.floor_area_m2 == Decimal("19.94")

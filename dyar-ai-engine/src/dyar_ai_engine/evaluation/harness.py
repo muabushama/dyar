@@ -47,6 +47,8 @@ DATASET_ID = "drive-real"
 GRANDFATHERED = (
     SharedArtifact("external/extra_synonyms.json", "external", grandfathered=True),
     SharedArtifact("external/family_ridge.joblib", "external", grandfathered=True),
+    SharedArtifact("external/qty_factors.json", "external", grandfathered=True),
+    SharedArtifact("finance/billed_rates.parquet", "project_table", grandfathered=True),
     SharedArtifact("mvp/vision-semantic-cache", "inputs_only", grandfathered=True),
 )
 
@@ -97,9 +99,7 @@ def run_experiment(
     legacy_targets = load_targets(artifact_root, etl_version=target_version, rule=LEGACY_RULE)
     _refuse_locked_rows(artifact_root, train_version, locked_id)
     _refuse_locked_rows(artifact_root, target_version, locked_id)
-    hashes = {
-        anon: [item.sha256 for item in record.files] for anon, record in records.items()
-    }
+    hashes = {anon: [item.sha256 for item in record.files] for anon, record in records.items()}
     duplicates = check_duplicate_projects(targets, hashes)
     documents = {anon: _documents(record) for anon, record in records.items()}
     prices = pd.read_parquet(etl_root(artifact_root, train_version) / "price_history.parquet")
@@ -175,9 +175,7 @@ def run_experiment(
             "peak_memory_mb": isolated.peak_memory_mb,
             "isolation": isolated.isolation,
         }
-        legacy_folds[evaluated] = _legacy_score(
-            result, artifact_root, evaluated, target_version
-        )
+        legacy_folds[evaluated] = _legacy_score(result, artifact_root, evaluated, target_version)
         seconds += isolated.seconds
         peak = max(peak, isolated.peak_memory_mb or 0)
         isolation = isolated.isolation
@@ -198,10 +196,14 @@ def run_experiment(
         "other_rule": other_rule,
         "legacy_rule": LEGACY_RULE,
         "target_fingerprint": fingerprint(
-            targets, etl_version=target_version, rule=rule  # type: ignore[arg-type]
+            targets,
+            etl_version=target_version,
+            rule=rule,  # type: ignore[arg-type]
         ),
         "other_fingerprint": fingerprint(
-            other_targets, etl_version=target_version, rule=other_rule  # type: ignore[arg-type]
+            other_targets,
+            etl_version=target_version,
+            rule=other_rule,  # type: ignore[arg-type]
         ),
         "other": aggregate(
             {project: row["other_rule"] for project, row in folds.items()}  # type: ignore[misc]
@@ -241,8 +243,7 @@ def reference_points(
         etl_root(artifact_root, train_version) / "contracted_quantities.parquet"
     )
     by_project = {
-        anon: set(frame["catalog_key"].astype(str))
-        for anon, frame in contracted.groupby("anon_id")
+        anon: set(frame["catalog_key"].astype(str)) for anon, frame in contracted.groupby("anon_id")
     }
     listed_ceiling = []
     required_ceiling = []
