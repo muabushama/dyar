@@ -112,6 +112,11 @@ h1, h2, h3 { font-family: "IBM Plex Sans Arabic", Inter, sans-serif; letter-spac
 .badge-warn { background: var(--warning-bg); color: var(--warning); }
 .badge-ok { background: var(--success-bg); color: var(--success); }
 .badge-partial { background: var(--container); color: var(--on-container); }
+.badge-eng { background: #ecfdf3; color: #067647; }
+.badge-ml { background: #eff8ff; color: #175cd3; }
+.badge-hist { background: #f8f9fc; color: #344054; }
+.badge-unresolved { background: var(--danger-bg); color: var(--danger); }
+.source-legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
 .cards {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px; margin: 8px 0 16px;

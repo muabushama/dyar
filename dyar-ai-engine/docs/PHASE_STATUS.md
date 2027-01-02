@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Phase | **Finalization** development evaluation |
-| Status | **MEASURED** — final training pass complete; default `v1sel_median` on `etl/v3`; owner A–G not promoted; drawing floor 4/8; owner targets unmet |
+| Status | **CONDITIONAL INTERNAL PILOT** — product freeze on `v1sel_median` / `etl/v3`; owner A–G not promoted; drawing floor 4/8; owner targets unmet |
 | Data | v3 rebuilt; contracted table hash matches the frozen reference |
 | Vision | cached semantic observations only; inference was not rerun |
 | CWICR | still ingested |
@@ -24,6 +24,7 @@
 - [x] Keep retrieval/predictor off this branch after quantity and cost regression
 - [x] Keep default `v1sel_median`; retrieval-corrected required F1 0.5724, quantity error 0.5398, cost error 0.6851
 - [x] Final training pass: owner A–G scored; drawing floor 4/8; 28/690 engineering lines; private bundle persisted
+- [x] Product freeze: inference, Streamlit, Excel, freeze manifest, blind procedure ready; CONDITIONAL INTERNAL PILOT
 - [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping
 - [ ] Human check of visual finishes

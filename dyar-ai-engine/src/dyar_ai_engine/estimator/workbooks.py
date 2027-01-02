@@ -14,19 +14,22 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from dyar_ai_engine.estimator.calc import multiply
 from dyar_ai_engine.estimator.labels import (
+    evidence_text,
     family,
     inclusion,
     method,
     number,
     rate_source,
     review,
+    source_kind,
     unit,
 )
 from dyar_ai_engine.estimator.types import BANNER, Estimate, EstimateLine, EstimatorError
 
 BOQ_NAME = "DYAR_BOQ.xlsx"
 CERTIFICATE_NAME = "DYAR_Forecast_Certificate.xlsx"
-AUDIT_NAME = "DYAR_Estimation_Audit.xlsx"
+AUDIT_NAME = "DYAR_Calculation_Audit.xlsx"
+AUDIT_ALIAS = "DYAR_Estimation_Audit.xlsx"
 COMPARISON_NAME = "DYAR_Comparison.xlsx"
 
 HEADERS = (
@@ -40,6 +43,8 @@ HEADERS = (
     "إجمالي البند",
     "مصدر التقدير",
     "حالة المراجعة",
+    "نوع المصدر",
+    "الدليل",
 )
 _DANGEROUS = ("=", "+", "-", "@", "\t", "\r")
 _THIN = Border(
@@ -73,9 +78,15 @@ def write_estimate_workbooks(estimate: Estimate, directory: Path) -> dict[str, P
     _write_boq(estimate, paths["boq"], certificate=False)
     _write_boq(estimate, paths["certificate"], certificate=True)
     _write_audit(estimate, paths["audit"])
+    alias = directory / AUDIT_ALIAS
+    if alias != paths["audit"]:
+        alias.write_bytes(paths["audit"].read_bytes())
+        alias.chmod(0o600)
+        paths["audit_alias"] = alias
     for path in paths.values():
         path.chmod(0o600)
-        verify_workbook(path, estimate)
+        if path.name != AUDIT_ALIAS:
+            verify_workbook(path, estimate)
     return paths
 
 
@@ -229,9 +240,9 @@ def _write_boq(estimate: Estimate, path: Path, *, certificate: bool) -> None:
         sheet.cell(unknown_row + 3, 2, BANNER)
     _category_sheet(book, estimate)
     _review_sheet(book, estimate)
-    _widths(sheet, (8, 46, 12, 16, 20, 22, 14, 16, 28, 16))
+    _widths(sheet, (8, 46, 12, 16, 20, 22, 14, 16, 28, 16, 16, 36))
     sheet.freeze_panes = "A6"
-    sheet.auto_filter.ref = f"A5:J{max(5, row - 1)}"
+    sheet.auto_filter.ref = f"A5:L{max(5, row - 1)}"
     sheet.page_setup.orientation = "landscape"
     sheet.page_setup.fitToPage = True
     sheet.page_setup.fitToWidth = 1
@@ -266,6 +277,8 @@ def _write_groups(
             source = f"{method(line.quantity_method)} · {rate_source(line.rate_source)}"
             _text(sheet, row, 9, source)
             _text(sheet, row, 10, review(line.review_status))
+            _text(sheet, row, 11, source_kind(line.quantity_method, line.review_status))
+            _text(sheet, row, 12, evidence_text(line.evidence))
             if line.quantity is not None and line.unit_rate is not None:
                 value_cells.append(row)
             row += 1
@@ -321,8 +334,10 @@ def _review_sheet(book: WorkbookType, estimate: Estimate) -> None:
         sheet.cell(row, 8, f'=IF(OR(D{row}="",G{row}=""),"",ROUND(D{row}*G{row},2))')
         _text(sheet, row, 9, inclusion(line.inclusion))
         _text(sheet, row, 10, review(line.review_status))
+        _text(sheet, row, 11, source_kind(line.quantity_method, line.review_status))
+        _text(sheet, row, 12, evidence_text(line.evidence))
         row += 1
-    _widths(sheet, (8, 46, 12, 16, 20, 22, 14, 16, 18, 16))
+    _widths(sheet, (8, 46, 12, 16, 20, 22, 14, 16, 18, 16, 16, 36))
 
 
 def _write_audit(estimate: Estimate, path: Path) -> None:
@@ -364,6 +379,8 @@ def _write_audit(estimate: Estimate, path: Path) -> None:
         "قيمة المحرك",
         "طريقة الكمية",
         "مصدر السعر",
+        "نوع المصدر",
+        "الدليل",
     )
     for col, header in enumerate(headers, start=1):
         _header(lines, 1, col, header)
@@ -375,6 +392,8 @@ def _write_audit(estimate: Estimate, path: Path) -> None:
         _number(lines, index, 5, line.line_value, money=True)
         _text(lines, index, 6, method(line.quantity_method))
         _text(lines, index, 7, rate_source(line.rate_source))
+        _text(lines, index, 8, source_kind(line.quantity_method, line.review_status))
+        _text(lines, index, 9, evidence_text(line.evidence))
     docs = book.create_sheet("المستندات")
     _sheet(docs)
     for col, header in enumerate(("الدور", "الاسم المعروض", "الصفحات", "المقروء"), start=1):
@@ -387,7 +406,7 @@ def _write_audit(estimate: Estimate, path: Path) -> None:
             docs, index, 4, None if document.pages_read is None else Decimal(document.pages_read)
         )
     _widths(sheet, (24, 56))
-    _widths(lines, (14, 14, 14, 16, 16, 24, 28))
+    _widths(lines, (14, 14, 14, 16, 16, 24, 28, 16, 36))
     _widths(docs, (16, 36, 12, 12))
     book.save(path)
 
