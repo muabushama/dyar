@@ -37,11 +37,14 @@ def verify_manifest(
     manifest: DatasetManifest,
     *,
     data_root: Path | None = None,
+    skip_folder: str | None = None,
 ) -> IntegrityResult:
     result = IntegrityResult()
     root = Path(data_root or manifest.roots.data_root)
     tree = dataset_tree_root(root, manifest.source.folder_id)
     for entry in manifest.entries:
+        if skip_folder and entry.relative_path.split("/", 1)[0] == skip_folder:
+            continue
         if entry.status not in {"downloaded", "resumed"}:
             result.skipped_not_downloaded += 1
             continue

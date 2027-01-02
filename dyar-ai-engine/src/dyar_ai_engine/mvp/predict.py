@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from dyar_ai_engine.etl.versions import resolve_etl_version
 from dyar_ai_engine.mvp.estimate import estimate_line
 from dyar_ai_engine.mvp.excel_out import write_prediction_workbooks
-from dyar_ai_engine.mvp.infer import extract_inference
+from dyar_ai_engine.mvp.infer import InferenceContext, extract_inference
 from dyar_ai_engine.mvp.retrieve import load_index
 from dyar_ai_engine.mvp.select import (
     nearest_projects,
@@ -27,6 +29,10 @@ from dyar_ai_engine.mvp.vision_semantic import (
     VisionEvidence,
 )
 
+if TYPE_CHECKING:
+    from dyar_ai_engine.canonical.mapping import IdentityMap
+
+CANONICAL_PIPELINE = "v1sel_v2qty_canonical"
 VISUAL_PIPELINES = {
     "v1sel_v2qty_opencv": OPENCV_PROVIDER,
     "v1sel_v2qty_semantic": SEMANTIC_PROVIDER,
@@ -54,20 +60,32 @@ def run_predict(
     pipeline: str = "v2",
     emit_excel: bool = True,
     vision: VisionEvidence | None = None,
+    identity: IdentityMap | None = None,
+    etl_version: str | None = None,
+    context: InferenceContext | None = None,
+    directory: Path | None = None,
 ) -> PredictRun:
-    if drawing is None and design is None and info is None:
+    if context is None and drawing is None and design is None and info is None:
         raise ValueError("at least one inference input is required")
     expected_provider = VISUAL_PIPELINES.get(pipeline)
     if expected_provider and (vision is None or vision.provider != expected_provider):
         raise ValueError(f"{pipeline} needs {expected_provider} evidence")
+    if identity is not None and pipeline != CANONICAL_PIPELINE:
+        raise ValueError(f"an identity map only applies to {CANONICAL_PIPELINE}")
+    if pipeline == CANONICAL_PIPELINE and identity is None:
+        from dyar_ai_engine.canonical.apply import load_saved_map
+
+        identity = load_saved_map(artifact_root)
     from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
 
     load_extra_synonyms(artifact_root / "external" / "extra_synonyms.json")
-    ctx = extract_inference(info=info, drawing=drawing, design=design)
+    ctx = context or extract_inference(info=info, drawing=drawing, design=design)
     index = load_index(
         artifact_root,
         exclude_anon_id=exclude_anon_id,
         holdout_anon_id=holdout_anon_id,
+        identity=identity,
+        etl_version=etl_version,
     )
     retrieval_families = ctx.family_set()
     if pipeline == "v1sel_v2qty_semantic_retrieval" and vision is not None:
@@ -101,6 +119,10 @@ def run_predict(
         )
         for row in selected
     ]
+    if price_book is not None:
+        from dyar_ai_engine.estimator.pricebook import price_predicted_lines
+
+        lines = price_predicted_lines(lines, price_book)
     if any(line.quantity_method == "trained_model" for line in lines):
         models_trained.append("ridge_intercept")
     if ctx.design_families:
@@ -144,7 +166,7 @@ def run_predict(
         missing_information=sorted(set(ctx.missing)),
         price_assumption=(
             "approved_price_book"
-            if price_book is not None
+            if any(line.unit_rate_source == "approved_price_book" for line in lines)
             else "historical_reference_undated_not_current_market"
         ),
         models_trained=models_trained,
@@ -156,7 +178,7 @@ def run_predict(
     )
     if ctx.indoor_area_m2 is not None:
         result.baselines_used.append("qty_per_area")
-    directory = artifact_root / "mvp" / stamp
+    directory = directory or artifact_root / "mvp" / stamp
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "prediction.json").write_text(
         result.model_dump_json(indent=2) + "\n", encoding="utf-8"
@@ -170,6 +192,7 @@ def run_predict(
         "holdout_anon_id": holdout_anon_id,
         "training": False,
         "pipeline": pipeline,
+        "etl_version": resolve_etl_version(etl_version),
         "files": files,
         "inferred_families": sorted(ctx.family_set()),
         "room_types": ctx.room_types,
@@ -186,6 +209,8 @@ def _strategy(pipeline: str) -> tuple[str, str]:
         "baseline": ("v1", "v1"),
         "v1": ("v1", "v1"),
         "v1sel_v2qty": ("v1", "v2"),
+        "v1sel_median": ("v1", "median"),
+        CANONICAL_PIPELINE: ("v1", "v2"),
         "v2": ("v2", "v2"),
         "v3": ("v3", "v2"),
         **{name: ("visual", "v2") for name in VISUAL_PIPELINES},

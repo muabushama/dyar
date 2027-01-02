@@ -20,6 +20,8 @@ def audit_formulas(
     records: list[ProjectRecord],
     guard: HoldoutGuard,
     artifact_root: Path,
+    *,
+    version: str,
 ) -> dict[str, object]:
     names: Counter[str] = Counter()
     sheets = 0
@@ -55,10 +57,11 @@ def audit_formulas(
         "external_links_followed": False,
         "holdout_excluded": True,
     }
-    path = artifact_root / "etl" / "v2" / "formula-audit.json"
+    path = artifact_root / "etl" / version / "formula-audit.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    copy = artifact_root / "mvp" / "phase7c" / "formula-audit.json"
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    if version == "v2":
+        copy = artifact_root / "mvp" / "phase7c" / "formula-audit.json"
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     return payload

@@ -2,31 +2,25 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **7D** local semantic vision |
-| Status | **MEASURED** — default `v1sel_v2qty`; V3 and vision strategies not preferred |
-| Stack | PR #13 → #14 → #16 (7C and 7D) |
-| Excel | `$DYAR_ARTIFACT_ROOT/mvp/phase7d/`; V3 under `mvp/phase7c/` |
-| Independent cert totals | **3/23** after re-ETL |
-| Vision | SmolVLM2-2.2B on CPU, 157/157 development renders; Gemini **not called** |
-| Proposed Gemini id | `gemini-3.5-flash-lite` |
-| CWICR | optional taxonomy; 0 extra projects |
-| Holdout | sealed |
+| Phase | **Finalization** development evaluation |
+| Status | **MEASURED** — default `v1sel_median` on `etl/v3`; primary item-target rule `contracted`; `v1sel_v2qty` remains selectable |
+| Data | v3 rebuilt; contracted table hash matches the frozen reference |
+| Vision | cached semantic observations only; inference was not rerun |
+| CWICR | still ingested |
+| Holdout | sealed; blind evaluation not run |
+| Canonical map | built, opt-in, not promoted |
 | 3D generation | deferred |
 | ERP / main | unchanged |
 
 ## Checklist
 
-- [x] Preserve V1, V2 quantities, CWICR optional, Excel, Streamlit, holdout
-- [x] Hybrid V3; design-service BOQ lines kept; required vs optional measured
-- [x] Vision features used in selection (optional unless text-corroborated)
-- [x] Sensitivity: items/optional/qty change
-- [x] Gemini budget, retries, schema, cache, disablement
-- [x] Formula audit + ETL re-run (3/23)
-- [x] LOPO A–D
-- [x] Free local multimodal model; A/B/C on identical folds ([report](VISION_LOCAL_MODEL_REPORT.md))
-- [x] Workbook totals sum required rows only
-- [ ] Human check of visual finishes (`Render review` sheet)
+- [x] Integrate sealed sync, v3 ETL, quantities, finance recovery, canonical mapping, external data, estimator
+- [x] Promote median quantities on the frozen quantity endpoint
+- [x] Keep `v1sel_v2qty` selectable
+- [x] Frozen LOPO on identical folds, both target rules
+- [x] Primary item-target rule recorded as `contracted`; `contracted_or_billed` remains a sensitivity check
+- [x] Record unavailable experiments D–F, H, I
+- [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
 - [ ] Owner-reviewed canonical item mapping
-- [ ] Owner-authorized Gemini pilot
-- [ ] Item F1 meaningfully above V1
+- [ ] Human check of visual finishes
 - [ ] CatBoost if ≥20 independent projects

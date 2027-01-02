@@ -1,23 +1,24 @@
-# Handoff — Phase 7D (local semantic vision)
+# Handoff — finalization integration
 
 ## For the next agent
 
-Stacked PRs: **#13** (7A/7A.1) → **#14** (7B CWICR) → **#16** (7C and 7D). Do not merge without owner approval. Do not call Gemini until `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved` is set by the owner.
+The default strategy is **`v1sel_median`**: the same item selection as the previous default, with historical median quantities. `v1sel_v2qty` stays selectable. Training rows, targets and prices default to **`etl/v3`** in the estimator. The primary item-target rule is **`contracted`**. `contracted_or_billed` remains reported beside it and is not primary. The locked project stays sealed. Do not run the blind evaluation unless the owner asks. Do not merge without owner approval. Do not call Gemini until `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved` is set by the owner.
 
-Measured default is still **`v1sel_v2qty`**. V3 is selectable; it does not beat V1 F1. Independent cert totals **3/23**. Phase 7D runs SmolVLM2-2.2B locally on CPU: 157 of 157 development renders, no remote call. It reads rooms well but does not improve item F1 (0.5703 to 0.5707), so it stays opt-in. Next blocker: an owner-reviewed canonical item mapping. See [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md).
+Working line classes, chosen from the file pattern rather than a line-by-line owner review of every row: a blank or zero contracted line that was never billed is an unused shared-template line and is not a required prediction; a line with no contracted quantity that was later billed is an addition or variation agreed during the work and is not a required prediction, because the estimator works from drawings and design before execution. Project items with no billing columns stay unresolved and ignored on both sides.
 
-The paid alternative was never called: **`gemini-3.5-flash-lite`**, cap USD 1, estimate ~USD 0.013 for 18 images.
+On the frozen harness, v3, identical folds, contracted targets: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756 for the default. All-target quantity error is 0.5356, against 0.5702 for `v1sel_v2qty`. The quantity endpoint promotes the median. The item endpoint does not. Owner targets remain unmet. See [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md).
 
 ```bash
 cd dyar-ai-engine
+python -m dyar_ai_engine estimate --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine predict --drawing <2d.pdf> --design <3d.pdf>
-python -m dyar_ai_engine predict --pipeline v3 --drawing <2d.pdf> --design <3d.pdf>
-python -m dyar_ai_engine mvp-evaluate
-python -m dyar_ai_engine vision-compare
+python -m dyar_ai_engine predict --pipeline v1sel_v2qty --drawing <2d.pdf> --design <3d.pdf>
+python -m dyar_ai_engine.evaluation run --experiment v1sel_median --train-version v3 --target-version v3
 ```
 
+- [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md)
+- [EXTERNAL_TRAINING_READINESS.md](EXTERNAL_TRAINING_READINESS.md)
+- [EVALUATION_PROTOCOL.md](EVALUATION_PROTOCOL.md)
+- [ENGINEERING_QUANTITY_REPORT.md](ENGINEERING_QUANTITY_REPORT.md)
+- [CANONICAL_BOQ_MAPPING_REPORT.md](CANONICAL_BOQ_MAPPING_REPORT.md)
 - [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md)
-- [BASELINE_COMPARISON.md](BASELINE_COMPARISON.md)
-- [PROJECT_AWARE_PREDICTION_REPORT.md](PROJECT_AWARE_PREDICTION_REPORT.md)
-- [VISION_PILOT_REQUIREMENTS.md](VISION_PILOT_REQUIREMENTS.md)
-- [EXTERNAL_VS_DYAR_BASELINE.md](EXTERNAL_VS_DYAR_BASELINE.md)

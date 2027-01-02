@@ -13,8 +13,8 @@ from openpyxl import Workbook
 
 from dyar_ai_engine.audit.identity import ProjectRecord
 from dyar_ai_engine.audit.roles import FileRole
-from dyar_ai_engine.audit.split import load_holdout_lock
 from dyar_ai_engine.etl.taxonomy import load_extra_synonyms
+from dyar_ai_engine.mvp.development import require_holdout_id
 from dyar_ai_engine.mvp.evaluate import (
     _inputs,
     _macro,
@@ -66,10 +66,7 @@ FIXTURE_ROOMS = {
 def development_decks(
     *, data_root: Path, artifact_root: Path, drive_folder_id: str
 ) -> tuple[str, list[ProjectRecord], dict[str, RenderDeck]]:
-    lock = load_holdout_lock(artifact_root)
-    if not lock:
-        raise RuntimeError("holdout lock missing; run sync --development-only and audit first")
-    holdout_id = str(lock["anon_id"])
+    holdout_id = require_holdout_id(artifact_root)
     records = sorted(
         development_candidates(data_root, drive_folder_id, holdout_id),
         key=lambda record: record.anon_id,

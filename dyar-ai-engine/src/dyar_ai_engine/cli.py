@@ -18,6 +18,7 @@ from dyar_ai_engine.drive.errors import (
     DrivePermissionDeniedError,
 )
 from dyar_ai_engine.drive.gdown_fallback import assert_gdown_authorized
+from dyar_ai_engine.drive.sealed import HoldoutLockError
 from dyar_ai_engine.drive.sync import sync_dataset
 from dyar_ai_engine.fixtures import write_workspace_fixtures
 from dyar_ai_engine.parts import ENGINE_PARTS
@@ -63,8 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument(
         "--development-only",
         action="store_true",
-        help="Lock holdout from metadata, then download development files only",
+        help="Leave out the locked project completely; needs its lock file or --locked-id",
     )
+    sync.add_argument("--locked-id", default="", help="Anonymous id of the locked project")
 
     ingest = sub.add_parser("ingest", help="Alias for sync (Drive read-only)")
     ingest.add_argument("--drive", action="store_true", help="Run Drive sync")
@@ -185,17 +187,19 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--out", type=Path, default=None)
     predict.add_argument(
         "--pipeline",
-        default="v1sel_v2qty",
+        default="v1sel_median",
         choices=(
             "v1",
             "v1sel_v2qty",
+            "v1sel_median",
             "v1sel_v2qty_opencv",
             "v1sel_v2qty_semantic",
+            "v1sel_v2qty_canonical",
             "v2",
             "v3",
             "baseline",
         ),
-        help="Item/quantity strategy (default v1sel_v2qty: V1 items + V2 quantities)",
+        help="Item/quantity strategy (default v1sel_median: V1 items + median quantities)",
     )
 
     sub.add_parser(
@@ -224,6 +228,26 @@ def build_parser() -> argparse.ArgumentParser:
         "external-evaluate",
         help="Measure external taxonomy on DYAR development LOPO; holdout sealed",
     )
+    estimate = sub.add_parser(
+        "estimate",
+        help="Standalone estimation run with private folder, corrections and Excel files",
+    )
+    estimate.add_argument("--info", type=Path, action="append", default=[])
+    estimate.add_argument("--drawing", type=Path, action="append", default=[])
+    estimate.add_argument("--design", type=Path, action="append", default=[])
+    estimate.add_argument("--spec", type=Path, action="append", default=[])
+    estimate.add_argument("--price-book", type=Path, default=None)
+    estimate.add_argument("--project-name", default="مشروع جديد")
+    estimate.add_argument("--exclude-project", default=None)
+    estimate.add_argument("--visual", action="store_true")
+    estimate.add_argument("--strategy-config", type=Path, default=None)
+    app = sub.add_parser("app", help="Arabic estimator on loopback only")
+    app.add_argument("--port", type=int, default=8501)
+    prepare = sub.add_parser(
+        "vision-prepare",
+        help="Fill the local vision cache for one design PDF; the app never starts this",
+    )
+    prepare.add_argument("--design", type=Path, required=True)
     return parser
 
 
@@ -286,7 +310,9 @@ def cmd_fixtures(out: Path) -> int:
     return 0
 
 
-def _run_sync(*, folder_id: str, download: bool, development_only: bool = False) -> int:
+def _run_sync(
+    *, folder_id: str, download: bool, development_only: bool = False, locked_id: str = ""
+) -> int:
     settings = load_settings()
     if folder_id:
         settings = settings.model_copy(update={"drive_folder_id": folder_id})
@@ -294,8 +320,13 @@ def _run_sync(*, folder_id: str, download: bool, development_only: bool = False)
         result = sync_dataset(
             settings,
             download=download,
-            development_only=development_only,
+            # Every CLI download must know which project is locked.
+            development_only=development_only or download,
+            locked_id=locked_id or None,
         )
+    except HoldoutLockError as exc:
+        print(str(exc), file=sys.stderr)
+        return 5
     except DriveCredentialsMissingError as exc:
         print(str(exc), file=sys.stderr)
         return 3
@@ -318,11 +349,14 @@ def cmd_discover(*, folder_id: str) -> int:
     return _run_sync(folder_id=folder_id, download=False)
 
 
-def cmd_sync(*, folder_id: str, discover_only: bool, development_only: bool) -> int:
+def cmd_sync(
+    *, folder_id: str, discover_only: bool, development_only: bool, locked_id: str = ""
+) -> int:
     return _run_sync(
         folder_id=folder_id,
         download=not discover_only,
         development_only=development_only,
+        locked_id=locked_id,
     )
 
 
@@ -597,7 +631,7 @@ def cmd_predict(
     info: Path | None,
     price_book: Path | None,
     out: Path | None,
-    pipeline: str = "v1sel_v2qty",
+    pipeline: str = "v1sel_median",
 ) -> int:
     from dyar_ai_engine.audit.split import load_holdout_lock
     from dyar_ai_engine.mvp.predict import run_predict
@@ -845,6 +879,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             folder_id=args.folder_id,
             discover_only=args.discover_only,
             development_only=args.development_only,
+            locked_id=args.locked_id,
         )
     if args.command == "ingest":
         return cmd_ingest(
@@ -890,5 +925,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_external_ingest(external_root=args.external_root)
     if args.command == "external-evaluate":
         return cmd_external_evaluate()
+    if args.command == "estimate":
+        from dyar_ai_engine.estimator.cli import cmd_estimate
+
+        return cmd_estimate(
+            infos=args.info,
+            drawings=args.drawing,
+            designs=args.design,
+            specs=args.spec,
+            price_book=args.price_book,
+            project_name=args.project_name,
+            exclude_project=args.exclude_project,
+            visual=args.visual,
+            strategy_config=args.strategy_config,
+        )
+    if args.command == "app":
+        from dyar_ai_engine.estimator.cli import cmd_app
+
+        return cmd_app(port=args.port)
+    if args.command == "vision-prepare":
+        from dyar_ai_engine.estimator.cli import cmd_vision_prepare
+
+        return cmd_vision_prepare(design=args.design)
     parser.error(f"unknown command {args.command}")
     return 2

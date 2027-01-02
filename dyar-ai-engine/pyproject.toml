@@ -53,6 +53,11 @@ pdf-pdfium = [
 serve = [
     "uvicorn[standard]>=0.32,<1",
 ]
+# Local CPU embeddings for review candidates. tokenizers 1.x dropped enable_truncation.
+canonical-embed = [
+    "onnxruntime>=1.17,<2",
+    "tokenizers>=0.20,<1",
+]
 # Optional fallback for an owner-authorized public/anonymized folder only.
 # Never used for folder 16FMoe27h_M9WoILMcknhP5uMkohBzmqc.
 drive-gdown = [
@@ -79,6 +84,8 @@ dyar_ai_engine = [
     "drawing/goldens/*.json",
     "vision/goldens/*.json",
     "quantity/goldens/*.json",
+    "ui/static/*",
+    "ui/static/fonts/*",
 ]
 
 [tool.ruff]

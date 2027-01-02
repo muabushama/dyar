@@ -214,7 +214,14 @@ class SheetCalc:
                     values.append(result.observed.value)
                 elif result.observed.presence in {Presence.ZERO, Presence.MISSING}:
                     values.append(Decimal("0"))
+                elif self._is_formula(column, row):
+                    # Excel skips text in ranges; an unresolved formula is not text.
+                    raise FormulaError(f"unresolved-range-cell:{cell_coord(column, row)}")
         return values
+
+    def _is_formula(self, column: int, row: int) -> bool:
+        raw = self.formula_sheet.cell(row, column).value
+        return isinstance(raw, str) and raw.startswith("=")
 
 
 def _stored_number(raw: object) -> ObservedDecimal:

@@ -10,10 +10,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from dyar_ai_engine.audit.identity import collect_project, list_project_folders
 from dyar_ai_engine.audit.roles import FileRole
-from dyar_ai_engine.audit.split import load_holdout_lock
-from dyar_ai_engine.drive.sync import dataset_tree_root
+from dyar_ai_engine.etl.versions import etl_root, resolve_etl_version
+from dyar_ai_engine.mvp.development import collect_development_projects, require_holdout_id
 from dyar_ai_engine.mvp.excel_out import write_baseline_vs_v2, write_comparison
 from dyar_ai_engine.mvp.predict import PredictRun, run_predict
 
@@ -47,11 +46,7 @@ class ProjectMetrics:
 
 
 def development_candidates(data_root: Path, drive_folder_id: str, holdout_id: str | None):
-    tree = dataset_tree_root(data_root, drive_folder_id)
-    records = [
-        collect_project(tree, folder, dataset_id="drive-real")
-        for folder in list_project_folders(tree)
-    ]
+    records = collect_development_projects(data_root, drive_folder_id, holdout_id)
     return [
         rec
         for rec in records
@@ -162,15 +157,19 @@ def score_run(
     )
 
 
-def actual_rows(artifact_root: Path, anon_id: str) -> list[dict[str, object]]:
-    path = artifact_root / "etl" / "v2" / "contracted_quantities.parquet"
+def actual_rows(
+    artifact_root: Path, anon_id: str, etl_version: str | None = None
+) -> list[dict[str, object]]:
+    path = etl_root(artifact_root, etl_version) / "contracted_quantities.parquet"
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]
     return frame.to_dict("records")
 
 
-def load_price_map(artifact_root: Path) -> dict[tuple[str, str], Decimal]:
-    price_path = artifact_root / "etl" / "v2" / "price_history.parquet"
+def load_price_map(
+    artifact_root: Path, etl_version: str | None = None
+) -> dict[tuple[str, str], Decimal]:
+    price_path = etl_root(artifact_root, etl_version) / "price_history.parquet"
     price_map: dict[tuple[str, str], Decimal] = {}
     if price_path.is_file():
         prices = pd.read_parquet(price_path)
@@ -197,13 +196,14 @@ def run_lopo(
     artifact_root: Path,
     drive_folder_id: str,
     strategies: tuple[str, ...] = STRATEGIES,
+    etl_version: str | None = None,
 ) -> dict[str, object]:
-    lock = load_holdout_lock(artifact_root)
-    holdout_id = str(lock["anon_id"]) if lock else None
+    holdout_id = require_holdout_id(artifact_root)
     candidates = development_candidates(data_root, drive_folder_id, holdout_id)
     if not candidates:
         raise RuntimeError("no development project available")
-    price_map = load_price_map(artifact_root)
+    etl_version = resolve_etl_version(etl_version)
+    price_map = load_price_map(artifact_root, etl_version)
     rows: list[dict[str, object]] = []
     micro = {name: Counter() for name in strategies}
     fn_families: Counter[str] = Counter()
@@ -217,7 +217,7 @@ def run_lopo(
         drawing, design, info = _inputs(target)
         if drawing is None and design is None and info is None:
             continue
-        actual = actual_rows(artifact_root, target.anon_id)
+        actual = actual_rows(artifact_root, target.anon_id, etl_version)
         actual_keys = {str(row["catalog_key"]) for row in actual}
         family_of = {
             str(row["catalog_key"]): str(row.get("family") or row["catalog_key"].split("|")[0])
@@ -235,6 +235,7 @@ def run_lopo(
                 pipeline=name,
                 run_id=f"lopo-{name}-{target.anon_id[:8]}",
                 emit_excel=name == "v3" and first_v3 is None,
+                etl_version=etl_version,
             )
             metrics = score_run(
                 run,
@@ -292,6 +293,7 @@ def run_lopo(
     write_prediction_copies(first_v3, comparison_dir)
     payload = {
         "holdout_sealed": True,
+        "etl_version": etl_version,
         "expensive_missing_v3": _rank_expensive(expensive),
         "n_projects": len(rows),
         "strategies": list(strategies),

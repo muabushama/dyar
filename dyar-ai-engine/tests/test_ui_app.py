@@ -19,8 +19,29 @@ class _FakeStreamlit:
         self.errors: list[str] = []
         self.session_state: dict[str, object] = {}
 
+    def subheader(self, *_args, **_kwargs) -> None:
+        return
+
+    def markdown(self, *_args, **_kwargs) -> None:
+        return
+
+    def spinner(self, *_args, **_kwargs):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args) -> None:
+        return
+
+    def write(self, *_args, **_kwargs) -> None:
+        return
+
+    def text_input(self, *_args, **_kwargs) -> str:
+        return "مشروع"
+
     def file_uploader(self, label: str, **_kwargs):
-        return _Upload() if "التصميم" in label else None
+        return [_Upload()] if "التصميم" in label else []
 
     def checkbox(self, *_args, **_kwargs) -> bool:
         return self.semantic
@@ -36,18 +57,17 @@ class _FakeStreamlit:
 
 
 @pytest.fixture
-def calls(monkeypatch) -> list[dict[str, object]]:
-    seen: list[dict[str, object]] = []
+def calls(monkeypatch) -> list[object]:
+    seen: list[object] = []
 
-    class _Run:
-        class result:  # noqa: N801
-            run_id = "ui"
+    class _Result:
+        run_id = "est-20270101T000000Z-aaaaaaaaaaaa"
 
-    def _run_predict(**kwargs):
-        seen.append(kwargs)
-        return _Run()
+    def _estimate(request):
+        seen.append(request)
+        return _Result()
 
-    monkeypatch.setattr("dyar_ai_engine.mvp.predict.run_predict", _run_predict)
+    monkeypatch.setattr(app, "estimate", _estimate)
     return seen
 
 
@@ -62,8 +82,8 @@ def _submit(monkeypatch, tmp_path: Path, *, semantic: bool) -> _FakeStreamlit:
 
 def test_form_uses_the_measured_default_strategy(monkeypatch, tmp_path: Path, calls) -> None:
     _submit(monkeypatch, tmp_path, semantic=False)
-    assert calls[0]["pipeline"] == "v1sel_v2qty"
-    assert calls[0]["vision"] is None
+    assert calls[0].visual is False
+    assert calls[0].strategy_config is None
 
 
 def test_form_refuses_visual_candidates_without_saved_evidence(
@@ -78,6 +98,6 @@ def test_form_refuses_visual_candidates_without_saved_evidence(
 def test_form_passes_saved_evidence(monkeypatch, tmp_path: Path, calls) -> None:
     evidence = VisionEvidence(provider=SEMANTIC_PROVIDER, vocabulary=["marble"], views=1)
     monkeypatch.setattr(app, "_cached_evidence", lambda *_args: evidence)
+    monkeypatch.setattr(app, "_first_design_path", lambda *_args: tmp_path / "design.pdf")
     _submit(monkeypatch, tmp_path, semantic=True)
-    assert calls[0]["pipeline"] == "v1sel_v2qty_semantic"
-    assert calls[0]["vision"] is evidence
+    assert calls[0].visual is True

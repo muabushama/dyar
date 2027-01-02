@@ -113,3 +113,17 @@
 **Decision:** Phase 7D runs SmolVLM2-2.2B-Instruct (Apache-2.0, GGUF Q8_0) through a loopback-only llama.cpp server on CPU. Weights are pinned by revision and SHA-256 and live outside git. The model answers closed questions only. Its evidence may add `optional` items or mark items `confirm`; it never makes an item `required`, sets a quantity, or chooses the projects that quantities come from. Workbook totals count `required` rows only.
 
 **Why:** Company renders must not leave the machine and no spending was authorized. Measured on development folds, vision did not improve item F1 beyond noise, and vision-chosen neighbours worsened quantity WAPE from 1.0071 to 1.7396. Qwen2.5-VL-3B was rejected because its licence is non-commercial.
+
+## ADR-020 — Primary item targets are contracted quantities
+
+**Decision:** The primary item-target rule is `contracted` (`targets-2`). A positive contracted quantity is required. `contracted_or_billed` remains computed and reported beside it as a sensitivity check. Metric definitions, promotion thresholds, and the meaning of either rule stay as frozen in `eval-2`.
+
+Working line classes:
+
+- A BOQ line whose contracted quantity is blank or zero, and that was never billed on any certificate, is an unused shared-template line. It is outside that project's scope and is not a required prediction.
+- A line with no contracted quantity that was later billed is an addition or variation agreed during the work. The estimator works from drawings and design before execution, so these lines are not required predictions.
+- Project items with no billing columns stay unresolved and ignored on both sides. They are not reclassified.
+
+Headline development numbers stay the already measured contracted figures for default `v1sel_median` on `etl/v3`: required precision 0.5701, recall 0.5896, F1 0.5724, all-target quantity error 0.5356, comparable cost error 0.6756. Owner targets remain unmet.
+
+**Why:** The owner asked the coordinator to choose the scoring rule that is correct and most suitable for DYAR's estimation work. This is a working rule chosen from the file pattern, not a line-by-line owner review of every row. Unused shared-template lines and later billed variations are outside the pre-execution estimate.

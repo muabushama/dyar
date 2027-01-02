@@ -7,11 +7,16 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from dyar_ai_engine.etl.taxonomy import classify_family, normalize_description, normalize_unit
+from dyar_ai_engine.etl.versions import etl_root
 from dyar_ai_engine.schema.values import Presence
+
+if TYPE_CHECKING:
+    from dyar_ai_engine.canonical.mapping import IdentityMap
 
 
 @dataclass
@@ -55,18 +60,21 @@ def load_index(
     *,
     exclude_anon_id: str | None,
     holdout_anon_id: str | None,
+    identity: IdentityMap | None = None,
+    etl_version: str | None = None,
 ) -> HistoricalIndex:
-    root = artifact_root / "etl" / "v2"
-    parquet = root / "contracted_quantities.parquet"
-    if not parquet.is_file():
-        raise FileNotFoundError(f"historical index missing: {parquet}")
-    contracted = pd.read_parquet(parquet)
+    root = etl_root(artifact_root, etl_version)
+    contracted = pd.read_parquet(root / "contracted_quantities.parquet")
     prices = pd.read_parquet(root / "price_history.parquet")
     catalog = pd.read_parquet(root / "boq_catalog.parquet")
     blocked = {item for item in (exclude_anon_id, holdout_anon_id) if item}
     if "anon_id" in contracted.columns and blocked:
         contracted = contracted[~contracted["anon_id"].isin(blocked)]
         prices = prices[~prices["anon_id"].isin(blocked)]
+    if identity is not None:
+        from dyar_ai_engine.canonical.apply import canonicalize_tables
+
+        contracted, prices, catalog = canonicalize_tables(contracted, prices, catalog, identity)
 
     def _bucket() -> dict[str, object]:
         return {

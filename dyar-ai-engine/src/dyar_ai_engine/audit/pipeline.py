@@ -8,7 +8,13 @@ from pathlib import Path
 
 from dyar_ai_engine.audit.duplicates import mark_duplicates
 from dyar_ai_engine.audit.errors import AuditBlockedError
-from dyar_ai_engine.audit.identity import ProjectRecord, collect_project, list_project_folders
+from dyar_ai_engine.audit.identity import (
+    ProjectRecord,
+    anonymous_project_id,
+    collect_project,
+    collect_unlocked_projects,
+    list_project_folders,
+)
 from dyar_ai_engine.audit.integrity import IntegrityResult, load_latest_manifest, verify_manifest
 from dyar_ai_engine.audit.isolation import HoldoutGuard
 from dyar_ai_engine.audit.issues import Issue, IssueCode, count_codes
@@ -16,13 +22,19 @@ from dyar_ai_engine.audit.pdf_roles import refine_pdf_roles
 from dyar_ai_engine.audit.pdfs import audit_pdf
 from dyar_ai_engine.audit.roles import FileRole
 from dyar_ai_engine.audit.split import (
+    LOCK_NAME,
     apply_holdout_lock,
     choose_holdout,
-    load_holdout_lock,
     write_holdout_lock,
 )
 from dyar_ai_engine.audit.synthetic import DATASET_ID, write_synthetic_audit_corpus
 from dyar_ai_engine.audit.xlsx import audit_xlsx
+from dyar_ai_engine.drive.sealed import (
+    UNKNOWN_FOLDER,
+    HoldoutLockError,
+    locked_development_ids,
+    resolve_locked_id,
+)
 
 
 @dataclass
@@ -66,28 +78,36 @@ def run_audit(
             )
         resolved_dataset = dataset_id or "drive-real"
 
-    before_hashes = _snapshot(resolved_tree)
+    locked_folder = None
+    if synthetic:
+        records = [
+            collect_project(resolved_tree, folder, dataset_id=resolved_dataset)
+            for folder in list_project_folders(resolved_tree)
+        ]
+    else:
+        locked_id, locked_folder = _require_locked_folder(
+            artifact_root, resolved_tree, resolved_dataset
+        )
+        records = collect_unlocked_projects(
+            resolved_tree, dataset_id=resolved_dataset, locked_id=locked_id
+        )
+    before_hashes = _snapshot(resolved_tree, skip_folder=locked_folder)
     integrity = None
     manifest = load_latest_manifest(artifact_root)
     if manifest is not None:
-        integrity = verify_manifest(manifest, data_root=data_root)
+        integrity = verify_manifest(manifest, data_root=data_root, skip_folder=locked_folder)
 
-    records = [
-        collect_project(resolved_tree, folder, dataset_id=resolved_dataset)
-        for folder in list_project_folders(resolved_tree)
-    ]
     if not synthetic:
         refine_pdf_roles(records)
     mark_duplicates(records, require_project_info=synthetic)
-    existing = None if synthetic else load_holdout_lock(artifact_root)
-    chosen = None
-    if existing and isinstance(existing.get("anon_id"), str):
-        chosen = apply_holdout_lock(records, str(existing["anon_id"]))
-    if chosen is None:
-        chosen = choose_holdout(records)
     lock_path = None
-    if chosen is not None:
-        lock_path = str(write_holdout_lock(artifact_root, records, chosen))
+    if synthetic:
+        chosen = choose_holdout(records)
+        if chosen is not None:
+            lock_path = str(write_holdout_lock(artifact_root, records, chosen))
+    else:
+        chosen = apply_holdout_lock(records, locked_id)
+        lock_path = str(artifact_root / "audit" / LOCK_NAME)
     guard = HoldoutGuard(records)
     if not synthetic:
         _extract_development_archives(records, artifact_root, guard)
@@ -102,7 +122,7 @@ def run_audit(
             )
         )
     issues.extend(_content_audit(records, guard))
-    after_hashes = _snapshot(resolved_tree)
+    after_hashes = _snapshot(resolved_tree, skip_folder=locked_folder)
     unmodified = before_hashes == after_hashes
     if not unmodified:
         issues.append(
@@ -193,14 +213,44 @@ def _issue(code: IssueCode, record: ProjectRecord, detail: str = "") -> Issue:
     return Issue(code=code, anon_id=record.anon_id, role="project", detail=detail)
 
 
-def _snapshot(tree: Path) -> dict[str, tuple[int, str]]:
+def _snapshot(tree: Path, *, skip_folder: str | None) -> dict[str, tuple[int, str]]:
     from dyar_ai_engine.drive.checksums import sha256_file
 
     mapping: dict[str, tuple[int, str]] = {}
-    for path in tree.rglob("*"):
-        if path.is_file():
-            mapping[path.relative_to(tree).as_posix()] = (path.stat().st_size, sha256_file(path))
+    for top in tree.iterdir():
+        if top.name == skip_folder:
+            continue
+        for path in (top,) if top.is_file() else top.rglob("*"):
+            if path.is_file():
+                relative = path.relative_to(tree).as_posix()
+                mapping[relative] = (path.stat().st_size, sha256_file(path))
     return mapping
+
+
+def _require_locked_folder(artifact_root: Path, tree: Path, dataset_id: str) -> tuple[str, str]:
+    """The locked id and its folder name. Real data is never audited under a guessed holdout."""
+    try:
+        locked_id = resolve_locked_id(artifact_root, None)
+        known = locked_development_ids(artifact_root)
+    except HoldoutLockError as exc:
+        raise AuditBlockedError(str(exc)) from exc
+    if locked_id is None or known is None:
+        raise AuditBlockedError(
+            "No holdout lock. Run `sync --development-only --locked-id <id>` first. "
+            "A holdout is never chosen automatically for real data."
+        )
+    by_id = {
+        anonymous_project_id(dataset_id, folder.relative_to(tree).as_posix()): folder.name
+        for folder in list_project_folders(tree)
+    }
+    if set(by_id) - known - {locked_id}:
+        raise AuditBlockedError(UNKNOWN_FOLDER)
+    if locked_id not in by_id:
+        raise AuditBlockedError(
+            "The locked project is missing from the dataset tree. The lock was not changed. "
+            "Run `sync --development-only` to restore its empty folder."
+        )
+    return locked_id, by_id[locked_id]
 
 
 def _write_private_report(artifact_root: Path, result: AuditResult, guard: HoldoutGuard) -> Path:
