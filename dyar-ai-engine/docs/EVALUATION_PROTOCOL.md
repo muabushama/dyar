@@ -56,7 +56,7 @@ figures stay in the headline because mixed-unit WAPE mostly follows m2.
 
 | Experiment | Inputs it needs |
 | --- | --- |
-| C corrected taxonomy | canonical item map from `cursor/canonical-boq-items-b72d` |
+| C corrected taxonomy | available when an identity map is passed; scored on this integration |
 | D external taxonomy | grouped external catalog and a frozen family map |
 | E external geometry | paired drawings with measured quantities, grouped by source building |
 | F external paired projects | external projects with inputs and a BOQ, grouped by source |

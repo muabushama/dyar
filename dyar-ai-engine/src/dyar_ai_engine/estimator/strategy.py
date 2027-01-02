@@ -25,7 +25,7 @@ from dyar_ai_engine.mvp.retrieve import load_index
 from dyar_ai_engine.mvp.types import PredictionResult
 from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
 
-DEFAULT_PIPELINE = "v1sel_v2qty"
+DEFAULT_PIPELINE = "v1sel_median"
 ACTIVE_CONFIG = Path("strategy") / "active.json"
 # v2 reads a hidden column as the contracted quantity in three projects, so runs default to v3.
 DEFAULT_DATA_VERSION = "v3"
@@ -60,7 +60,7 @@ class StrategyConfig(BaseModel):
     visual_pipeline: str | None = "v1sel_v2qty_semantic"
     evaluation_file: str | None = None
     evaluation_key: str | None = None
-    description_ar: str = "اختيار البنود المتكررة في المشروعات السابقة، مع كميات المشروعات الأقرب"
+    description_ar: str = "اختيار البنود المتكررة في المشروعات السابقة، مع وسيط الكميات التاريخية"
 
 
 @dataclass

@@ -39,12 +39,19 @@ class PipelineStrategy:
         docs = fold.documents
         pipeline = self.pipeline
         evidence = None
+        identity = None
         if self.vision:
             found = find_design_deck(list(docs.pdfs) or docs.paths())
             if found is None:
                 pipeline = "v1sel_v2qty"
             else:
                 evidence = semantic_evidence(found[1], fold.artifact_root, run_missing=False)
+        if pipeline == "v1sel_v2qty_canonical":
+            from dyar_ai_engine.canonical.mapping import IdentityMap as CanonicalIdentity
+
+            if not fold.identity_entries:
+                raise RuntimeError("canonical experiment needs an identity map")
+            identity = CanonicalIdentity(canonical=dict(fold.identity_entries))
         return run_predict(
             artifact_root=fold.artifact_root,
             drawing=docs.drawing,
@@ -55,6 +62,7 @@ class PipelineStrategy:
             pipeline=pipeline,
             emit_excel=False,
             vision=evidence,
+            identity=identity,
             etl_version=fold.etl_version,
         ).result
 
@@ -158,6 +166,10 @@ def _median_quantities() -> PipelineStrategy:
     return PipelineStrategy("v1sel_median")
 
 
+def _canonical() -> PipelineStrategy:
+    return PipelineStrategy("v1sel_v2qty_canonical")
+
+
 def _frequency() -> FrequencyStrategy:
     return FrequencyStrategy(2)
 
@@ -166,12 +178,7 @@ def builtin_experiments() -> dict[str, Experiment]:
     return {
         "A": Experiment("A", "historical baseline", _baseline),
         "B": Experiment("B", "current default", _default),
-        "C": Experiment(
-            "C",
-            "corrected DYAR taxonomy",
-            None,
-            "needs the canonical item map from cursor/canonical-boq-items-b72d; not merged here",
-        ),
+        "C": Experiment("C", "corrected DYAR taxonomy", _canonical),
         "D": Experiment(
             "D",
             "external taxonomy",

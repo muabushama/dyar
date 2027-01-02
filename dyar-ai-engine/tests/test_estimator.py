@@ -123,7 +123,7 @@ def test_estimate_records_data_version_and_writes_checked_workbooks(tmp_path: Pa
         )
     )
     assert result.strategy.data_version == "v3"
-    assert result.strategy.name == "v1sel_v2qty"
+    assert result.strategy.name == "v1sel_median"
     assert result.lines
     assert result.banner == "مستخلص متوقع — غير معتمد للصرف"
     run = tmp_path / "estimates" / result.run_id

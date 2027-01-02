@@ -14,7 +14,7 @@ python -m dyar_ai_engine estimate --drawing plan.pdf --design design.pdf --info 
 
 Do **not** pass a historical certificate. Optional `--price-book` is an approved book only.
 
-`predict` still writes `$DYAR_ARTIFACT_ROOT/mvp/<run_id>/`. `estimate` writes a private folder under `$DYAR_ARTIFACT_ROOT/estimates/<run_id>/` with `DYAR_BOQ.xlsx`, `DYAR_Forecast_Certificate.xlsx` and `DYAR_Estimation_Audit.xlsx` (banner: مستخلص متوقع — غير معتمد للصرف). Runs record the strategy and the ETL data version. The estimator defaults to `etl/v3`.
+`predict` still writes `$DYAR_ARTIFACT_ROOT/mvp/<run_id>/`. `estimate` writes a private folder under `$DYAR_ARTIFACT_ROOT/estimates/<run_id>/` with `DYAR_BOQ.xlsx`, `DYAR_Forecast_Certificate.xlsx` and `DYAR_Estimation_Audit.xlsx` (banner: مستخلص متوقع — غير معتمد للصرف). Runs record the strategy and the ETL data version. The default strategy is `v1sel_median` on `etl/v3`. `v1sel_v2qty` stays selectable.
 
 ## Development experiment
 

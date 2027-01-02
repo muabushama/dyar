@@ -631,7 +631,7 @@ def _metrics(path: Path) -> dict[str, object] | None:
         return None
     payload = json.loads(path.read_text(encoding="utf-8"))
     macro = payload.get("macro") or {}
-    found = macro.get("v1sel_v2qty")
+    found = macro.get("v1sel_median") or macro.get("v1sel_v2qty")
     return found if isinstance(found, dict) else None
 
 

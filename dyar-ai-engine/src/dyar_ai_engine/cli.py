@@ -187,7 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--out", type=Path, default=None)
     predict.add_argument(
         "--pipeline",
-        default="v1sel_v2qty",
+        default="v1sel_median",
         choices=(
             "v1",
             "v1sel_v2qty",
@@ -199,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
             "v3",
             "baseline",
         ),
-        help="Item/quantity strategy (default v1sel_v2qty: V1 items + V2 quantities)",
+        help="Item/quantity strategy (default v1sel_median: V1 items + median quantities)",
     )
 
     sub.add_parser(
@@ -631,7 +631,7 @@ def cmd_predict(
     info: Path | None,
     price_book: Path | None,
     out: Path | None,
-    pipeline: str = "v1sel_v2qty",
+    pipeline: str = "v1sel_median",
 ) -> int:
     from dyar_ai_engine.audit.split import load_holdout_lock
     from dyar_ai_engine.mvp.predict import run_predict

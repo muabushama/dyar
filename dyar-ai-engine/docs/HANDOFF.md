@@ -1,23 +1,22 @@
-# Handoff — Phase 7D (local semantic vision)
+# Handoff — finalization integration
 
 ## For the next agent
 
-Stacked PRs: **#13** (7A/7A.1) → **#14** (7B CWICR) → **#16** (7C and 7D). Do not merge without owner approval. Do not call Gemini until `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved` is set by the owner.
+The default strategy is **`v1sel_median`**: the same item selection as the previous default, with historical median quantities. `v1sel_v2qty` stays selectable. Training rows, targets and prices default to **`etl/v3`** in the estimator. The locked project stays sealed. Do not run the blind evaluation unless the owner asks. Do not merge without owner approval. Do not call Gemini until `DYAR_VISION_REMOTE_AUTHORIZED=owner-approved` is set by the owner.
 
-Measured default is still **`v1sel_v2qty`**. V3 is selectable; it does not beat V1 F1. Independent cert totals **3/23**. Phase 7D runs SmolVLM2-2.2B locally on CPU: 157 of 157 development renders, no remote call. It reads rooms well but does not improve item F1 (0.5703 to 0.5707), so it stays opt-in. Next blocker: an owner-reviewed canonical item mapping. See [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md).
-
-The paid alternative was never called: **`gemini-3.5-flash-lite`**, cap USD 1, estimate ~USD 0.013 for 18 images.
+On the frozen harness, v3, identical folds: required-item F1 is 0.5724 for the new default. All-target quantity error is 0.5356, against 0.5702 for `v1sel_v2qty`. The quantity endpoint promotes the median. The item endpoint does not. Owner targets are still far away. See [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md).
 
 ```bash
 cd dyar-ai-engine
+python -m dyar_ai_engine estimate --drawing <2d.pdf> --design <3d.pdf>
 python -m dyar_ai_engine predict --drawing <2d.pdf> --design <3d.pdf>
-python -m dyar_ai_engine predict --pipeline v3 --drawing <2d.pdf> --design <3d.pdf>
-python -m dyar_ai_engine mvp-evaluate
-python -m dyar_ai_engine vision-compare
+python -m dyar_ai_engine predict --pipeline v1sel_v2qty --drawing <2d.pdf> --design <3d.pdf>
+python -m dyar_ai_engine.evaluation run --experiment v1sel_median --train-version v3 --target-version v3
 ```
 
+- [FINAL_DEVELOPMENT_EVALUATION.md](FINAL_DEVELOPMENT_EVALUATION.md)
+- [EXTERNAL_TRAINING_READINESS.md](EXTERNAL_TRAINING_READINESS.md)
+- [EVALUATION_PROTOCOL.md](EVALUATION_PROTOCOL.md)
+- [ENGINEERING_QUANTITY_REPORT.md](ENGINEERING_QUANTITY_REPORT.md)
+- [CANONICAL_BOQ_MAPPING_REPORT.md](CANONICAL_BOQ_MAPPING_REPORT.md)
 - [VISION_LOCAL_MODEL_REPORT.md](VISION_LOCAL_MODEL_REPORT.md)
-- [BASELINE_COMPARISON.md](BASELINE_COMPARISON.md)
-- [PROJECT_AWARE_PREDICTION_REPORT.md](PROJECT_AWARE_PREDICTION_REPORT.md)
-- [VISION_PILOT_REQUIREMENTS.md](VISION_PILOT_REQUIREMENTS.md)
-- [EXTERNAL_VS_DYAR_BASELINE.md](EXTERNAL_VS_DYAR_BASELINE.md)
