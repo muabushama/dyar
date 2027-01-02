@@ -295,7 +295,7 @@ def _certificate(estimate_now: Estimate) -> None:
     import streamlit as st
 
     st.subheader("المستخلص المتوقع")
-    st.error(estimate_now.banner)
+    st.warning(estimate_now.banner)
     _totals(estimate_now)
     _pairs(
         [
@@ -313,6 +313,9 @@ def _review(artifact: Path, estimate_now: Estimate) -> None:
 
     st.subheader("المراجعة والتصحيح")
     st.write("كل تصحيح يُحفظ في سجل خاص لا يُمحى. التراجع يضيف سطراً جديداً.")
+    flash = st.session_state.pop("review_flash", None)
+    if flash:
+        st.success(flash)
     directory = run_directory(artifact, estimate_now.run_id)
     base = open_run(artifact, estimate_now.run_id)
     options = {
@@ -371,7 +374,7 @@ def _review(artifact: Path, estimate_now: Estimate) -> None:
                         new=format(line.material_cost + line.labor_cost, "f"),
                     )
                 refresh_workbooks(artifact, estimate_now.run_id)
-                st.success("حُفظ التصحيح وأُعيد الحساب.")
+                st.session_state["review_flash"] = "حُفظ التصحيح وأُعيد الحساب."
                 st.rerun()
             except EstimatorError as exc:
                 st.error(str(exc))
