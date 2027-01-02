@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,6 +18,7 @@ from dyar_ai_engine.drive.errors import (
     DrivePermissionDeniedError,
 )
 from dyar_ai_engine.drive.gdown_fallback import assert_gdown_authorized
+from dyar_ai_engine.drive.sealed import HoldoutLockError
 from dyar_ai_engine.drive.sync import sync_dataset
 from dyar_ai_engine.fixtures import write_workspace_fixtures
 from dyar_ai_engine.parts import ENGINE_PARTS
@@ -62,8 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument(
         "--development-only",
         action="store_true",
-        help="Lock holdout from metadata, then download development files only",
+        help="Leave out the locked project completely; needs its lock file or --locked-id",
     )
+    sync.add_argument("--locked-id", default="", help="Anonymous id of the locked project")
 
     ingest = sub.add_parser("ingest", help="Alias for sync (Drive read-only)")
     ingest.add_argument("--drive", action="store_true", help="Run Drive sync")
@@ -182,11 +185,69 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--info", type=Path, default=None)
     predict.add_argument("--price-book", type=Path, default=None)
     predict.add_argument("--out", type=Path, default=None)
+    predict.add_argument(
+        "--pipeline",
+        default="v1sel_median",
+        choices=(
+            "v1",
+            "v1sel_v2qty",
+            "v1sel_median",
+            "v1sel_v2qty_opencv",
+            "v1sel_v2qty_semantic",
+            "v1sel_v2qty_canonical",
+            "v2",
+            "v3",
+            "baseline",
+        ),
+        help="Item/quantity strategy (default v1sel_median: V1 items + median quantities)",
+    )
 
     sub.add_parser(
         "mvp-experiment",
         help="Leave-one-development-project prediction; holdout stays sealed",
     )
+    sub.add_parser(
+        "mvp-evaluate",
+        help="Phase 7A.1 LOPO strategies A–D; holdout stays sealed",
+    )
+    semantic = sub.add_parser(
+        "vision-semantic",
+        help="Local open-weight vision on development renders (no remote API)",
+    )
+    semantic.add_argument("--pilot", action="store_true", help="Five renders only")
+    sub.add_parser(
+        "vision-compare",
+        help="LOPO: default vs OpenCV vs semantic vision; holdout stays sealed",
+    )
+    ext = sub.add_parser(
+        "external-ingest",
+        help="Normalize licensed external catalogs (no DYAR replacement)",
+    )
+    ext.add_argument("--external-root", type=Path, default=None)
+    sub.add_parser(
+        "external-evaluate",
+        help="Measure external taxonomy on DYAR development LOPO; holdout sealed",
+    )
+    estimate = sub.add_parser(
+        "estimate",
+        help="Standalone estimation run with private folder, corrections and Excel files",
+    )
+    estimate.add_argument("--info", type=Path, action="append", default=[])
+    estimate.add_argument("--drawing", type=Path, action="append", default=[])
+    estimate.add_argument("--design", type=Path, action="append", default=[])
+    estimate.add_argument("--spec", type=Path, action="append", default=[])
+    estimate.add_argument("--price-book", type=Path, default=None)
+    estimate.add_argument("--project-name", default="مشروع جديد")
+    estimate.add_argument("--exclude-project", default=None)
+    estimate.add_argument("--visual", action="store_true")
+    estimate.add_argument("--strategy-config", type=Path, default=None)
+    app = sub.add_parser("app", help="Arabic estimator on loopback only")
+    app.add_argument("--port", type=int, default=8501)
+    prepare = sub.add_parser(
+        "vision-prepare",
+        help="Fill the local vision cache for one design PDF; the app never starts this",
+    )
+    prepare.add_argument("--design", type=Path, required=True)
     return parser
 
 
@@ -249,7 +310,9 @@ def cmd_fixtures(out: Path) -> int:
     return 0
 
 
-def _run_sync(*, folder_id: str, download: bool, development_only: bool = False) -> int:
+def _run_sync(
+    *, folder_id: str, download: bool, development_only: bool = False, locked_id: str = ""
+) -> int:
     settings = load_settings()
     if folder_id:
         settings = settings.model_copy(update={"drive_folder_id": folder_id})
@@ -257,8 +320,13 @@ def _run_sync(*, folder_id: str, download: bool, development_only: bool = False)
         result = sync_dataset(
             settings,
             download=download,
-            development_only=development_only,
+            # Every CLI download must know which project is locked.
+            development_only=development_only or download,
+            locked_id=locked_id or None,
         )
+    except HoldoutLockError as exc:
+        print(str(exc), file=sys.stderr)
+        return 5
     except DriveCredentialsMissingError as exc:
         print(str(exc), file=sys.stderr)
         return 3
@@ -281,11 +349,14 @@ def cmd_discover(*, folder_id: str) -> int:
     return _run_sync(folder_id=folder_id, download=False)
 
 
-def cmd_sync(*, folder_id: str, discover_only: bool, development_only: bool) -> int:
+def cmd_sync(
+    *, folder_id: str, discover_only: bool, development_only: bool, locked_id: str = ""
+) -> int:
     return _run_sync(
         folder_id=folder_id,
         download=not discover_only,
         development_only=development_only,
+        locked_id=locked_id,
     )
 
 
@@ -560,6 +631,7 @@ def cmd_predict(
     info: Path | None,
     price_book: Path | None,
     out: Path | None,
+    pipeline: str = "v1sel_median",
 ) -> int:
     from dyar_ai_engine.audit.split import load_holdout_lock
     from dyar_ai_engine.mvp.predict import run_predict
@@ -570,6 +642,21 @@ def cmd_predict(
         artifact_root = out
     lock = load_holdout_lock(artifact_root)
     holdout_id = str(lock["anon_id"]) if lock else None
+    vision = None
+    if pipeline.endswith(("_opencv", "_semantic")):
+        from dyar_ai_engine.mvp.render_pages import load_render_deck
+        from dyar_ai_engine.mvp.vision_compare import semantic_evidence
+        from dyar_ai_engine.mvp.vision_semantic import summarize_opencv
+
+        deck = load_render_deck(design) if design is not None else None
+        if deck is None or not deck.renders:
+            print(f"{pipeline} needs --design with interior renders", file=sys.stderr)
+            return 2
+        vision = (
+            summarize_opencv(deck)
+            if pipeline.endswith("_opencv")
+            else semantic_evidence(deck, artifact_root, run_missing=True)
+        )
     run = run_predict(
         artifact_root=artifact_root,
         drawing=drawing,
@@ -577,6 +664,8 @@ def cmd_predict(
         info=info,
         price_book=price_book,
         holdout_anon_id=holdout_id,
+        pipeline=pipeline,
+        vision=vision,
     )
     payload = {
         "run_id": run.result.run_id,
@@ -593,6 +682,108 @@ def cmd_predict(
     }
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     return 0 if run.result.lines else 1
+
+
+def cmd_external_ingest(*, external_root: Path | None) -> int:
+    from dyar_ai_engine.external.ingest import ingest_external
+    from dyar_ai_engine.external.learn import apply_external_taxonomy
+
+    settings = load_settings()
+    artifact = Path(settings.artifact_root) if settings.artifact_root else Path("artifacts")
+    root = external_root or Path(os.environ.get("DYAR_EXTERNAL_ROOT", "external-data"))
+    payload = ingest_external(external_root=root, artifact_root=artifact)
+    payload["learned"] = apply_external_taxonomy(artifact)
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_external_evaluate() -> int:
+    from dyar_ai_engine.external.evaluate import run_external_experiment
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    root = Path(os.environ.get("DYAR_EXTERNAL_ROOT", "external-data"))
+    payload = run_external_experiment(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+        external_root=root,
+    )
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_mvp_evaluate() -> int:
+    from dyar_ai_engine.mvp.evaluate import run_lopo
+    from dyar_ai_engine.mvp.sensitivity import run_sensitivity
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    artifact = Path(settings.artifact_root)
+    lock = None
+    try:
+        from dyar_ai_engine.audit.split import load_holdout_lock
+
+        lock = load_holdout_lock(artifact)
+    except Exception:
+        lock = None
+    holdout_id = str(lock["anon_id"]) if lock else None
+    payload = run_lopo(
+        data_root=Path(settings.data_root),
+        artifact_root=artifact,
+        drive_folder_id=settings.drive_folder_id,
+    )
+    payload["sensitivity"] = run_sensitivity(artifact, holdout_anon_id=holdout_id)
+    try:
+        from dyar_ai_engine.mvp.vision_pilot import run_vision_pilot
+
+        payload["vision_pilot"] = run_vision_pilot(
+            data_root=Path(settings.data_root),
+            artifact_root=artifact,
+            drive_folder_id=settings.drive_folder_id,
+        )
+    except Exception as exc:
+        payload["vision_pilot"] = {"error": str(exc), "remote_api_called": False}
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
+def cmd_vision_semantic(*, pilot: bool) -> int:
+    from dyar_ai_engine.mvp.vision_compare import run_inference
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    payload = run_inference(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+        pilot=pilot,
+    )
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if not payload["failed"] else 1
+
+
+def cmd_vision_compare() -> int:
+    from dyar_ai_engine.mvp.vision_compare import run_comparison
+
+    settings = load_settings()
+    if not settings.data_root or not settings.artifact_root:
+        print("DYAR_DATA_ROOT and DYAR_ARTIFACT_ROOT are required", file=sys.stderr)
+        return 3
+    payload = run_comparison(
+        data_root=Path(settings.data_root),
+        artifact_root=Path(settings.artifact_root),
+        drive_folder_id=settings.drive_folder_id,
+    )
+    payload.pop("projects")
+    print(json.dumps(payload, indent=2, ensure_ascii=False, default=str))
+    return 0
 
 
 def cmd_mvp_experiment() -> int:
@@ -688,6 +879,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             folder_id=args.folder_id,
             discover_only=args.discover_only,
             development_only=args.development_only,
+            locked_id=args.locked_id,
         )
     if args.command == "ingest":
         return cmd_ingest(
@@ -719,8 +911,41 @@ def main(argv: Sequence[str] | None = None) -> int:
             info=args.info,
             price_book=args.price_book,
             out=args.out,
+            pipeline=args.pipeline,
         )
     if args.command == "mvp-experiment":
         return cmd_mvp_experiment()
+    if args.command == "mvp-evaluate":
+        return cmd_mvp_evaluate()
+    if args.command == "vision-semantic":
+        return cmd_vision_semantic(pilot=args.pilot)
+    if args.command == "vision-compare":
+        return cmd_vision_compare()
+    if args.command == "external-ingest":
+        return cmd_external_ingest(external_root=args.external_root)
+    if args.command == "external-evaluate":
+        return cmd_external_evaluate()
+    if args.command == "estimate":
+        from dyar_ai_engine.estimator.cli import cmd_estimate
+
+        return cmd_estimate(
+            infos=args.info,
+            drawings=args.drawing,
+            designs=args.design,
+            specs=args.spec,
+            price_book=args.price_book,
+            project_name=args.project_name,
+            exclude_project=args.exclude_project,
+            visual=args.visual,
+            strategy_config=args.strategy_config,
+        )
+    if args.command == "app":
+        from dyar_ai_engine.estimator.cli import cmd_app
+
+        return cmd_app(port=args.port)
+    if args.command == "vision-prepare":
+        from dyar_ai_engine.estimator.cli import cmd_vision_prepare
+
+        return cmd_vision_prepare(design=args.design)
     parser.error(f"unknown command {args.command}")
     return 2

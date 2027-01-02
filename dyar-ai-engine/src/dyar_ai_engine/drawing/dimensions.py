@@ -16,7 +16,8 @@ _PRINTED_SCALE = re.compile(
     re.IGNORECASE,
 )
 _HEIGHT = re.compile(
-    r"(?:h\s*=\s*|height\s*=\s*|ارتفاع\s*=\s*)(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>m|متر|م)?",
+    r"(?:h\s*[:=]\s*|height\s*[:=]\s*|ارتفاع(?:\s*صافي)?\s*[:=]?\s*|صافي\s*ارتفاع\s*[:=]?\s*)"
+    r"(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>mm|cm|m|متر|م)?",
     re.IGNORECASE,
 )
 _OPENING = re.compile(

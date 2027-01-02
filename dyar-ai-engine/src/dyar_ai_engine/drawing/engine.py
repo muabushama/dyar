@@ -23,6 +23,13 @@ from dyar_ai_engine.drawing.scale import calibrate_scale
 from dyar_ai_engine.drawing.symbols import detect_symbols
 from dyar_ai_engine.drawing.synthetic import write_synthetic_drawing_pdf
 from dyar_ai_engine.drawing.types import CanonicalDrawing, PageClass, ReviewStatus, ScaleResult
+from dyar_ai_engine.drawing.written import (
+    cad_dimensions,
+    millimetre_values,
+    page_evidence_score,
+    page_unit,
+    split_dimensions,
+)
 from dyar_ai_engine.pdf import load_pdf_backend
 
 
@@ -41,6 +48,7 @@ def extract_drawing(
     review_status: ReviewStatus = "unreviewed",
     reviewer: str | None = None,
     write_overlay_image: bool = True,
+    max_pages: int | None = None,
 ) -> CanonicalDrawing:
     backend = load_pdf_backend()
     rooms = []
@@ -67,9 +75,20 @@ def extract_drawing(
         )
         drawing.verified = False
         return drawing
-    for index in range(page_count):
+    limit = page_count if max_pages is None else min(page_count, max_pages)
+    scanned: list[tuple[int, list, PageClass]] = []
+    for index in range(limit):
         try:
             spans = extract_text_spans(path, index)
+        except Exception:
+            incomplete.append(f"page-{index}-unreadable")
+            continue
+        page_class = classify_page(spans)
+        page_classes[index] = page_class
+        scanned.append((index, spans, page_class))
+    chosen = _choose_pages(scanned)
+    for index, spans, page_class in chosen:
+        try:
             segments = extract_segments(path, index)
         except Exception:
             incomplete.append(f"page-{index}-unreadable")
@@ -78,9 +97,17 @@ def extract_drawing(
             used_vector = True
         else:
             incomplete.append(f"page-{index}-no-vectors")
-        page_class = classify_page(spans)
-        page_classes[index] = page_class
+        if len(segments) > 4000:
+            segments = sorted(
+                segments,
+                key=lambda seg: (seg.x2_pt - seg.x1_pt) ** 2 + (seg.y2_pt - seg.y1_pt) ** 2,
+                reverse=True,
+            )[:4000]
         dimensions = parse_dimensions(spans)
+        blob = " ".join(span.text for span in spans)
+        unit = page_unit(len(split_dimensions(blob)), len(millimetre_values(blob)))
+        cad = cad_dimensions(spans, unit)
+        dimensions = [*dimensions, *cad]
         printed = parse_printed_scale(spans)
         scale = calibrate_scale(dimensions, segments, printed_denominator=printed)
         last_scale = scale
@@ -98,6 +125,7 @@ def extract_drawing(
             scale=scale,
             height_m=height,
             opening_labels=labels,
+            cad_dimensions=dimensions,
         )
         rooms.extend(page_rooms)
         symbols.extend(detect_symbols(spans, segments))
@@ -124,6 +152,31 @@ def extract_drawing(
         drawing.overlay_path = str(overlay)
     drawing.verified = _verified(drawing)
     return drawing
+
+
+def _choose_pages(
+    scanned: list[tuple[int, list, PageClass]],
+) -> list[tuple[int, list, PageClass]]:
+    """CAD evidence first. A furniture sheet with written sizes beats an empty title page."""
+    if not scanned:
+        return []
+    ranked = sorted(
+        scanned,
+        key=lambda item: (-page_evidence_score(item[1], item[2]), item[0]),
+    )
+    chosen: list[tuple[int, list, PageClass]] = []
+    seen: set[int] = set()
+    for item in ranked:
+        if item[0] in seen:
+            continue
+        chosen.append(item)
+        seen.add(item[0])
+        if len(chosen) >= 8:
+            break
+    ceilings = [item for item in ranked if item[2] == "ceiling_plan" and item[0] not in seen]
+    if ceilings and not any(item[2] == "ceiling_plan" for item in chosen):
+        chosen[-1] = ceilings[0]
+    return chosen or scanned[:4]
 
 
 def extract_synthetic_drawings(artifact_root: Path, data_root: Path) -> ExtractionRun:

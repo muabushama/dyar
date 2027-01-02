@@ -9,10 +9,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from dyar_ai_engine.audit.identity import collect_project, list_project_folders
 from dyar_ai_engine.audit.roles import FileRole
-from dyar_ai_engine.audit.split import load_holdout_lock
-from dyar_ai_engine.drive.sync import dataset_tree_root
+from dyar_ai_engine.etl.versions import etl_root
+from dyar_ai_engine.mvp.development import collect_development_projects, require_holdout_id
 from dyar_ai_engine.mvp.excel_out import write_comparison
 from dyar_ai_engine.mvp.predict import PredictRun, run_predict
 
@@ -37,13 +36,8 @@ def run_experiment(
     artifact_root: Path,
     drive_folder_id: str,
 ) -> tuple[PredictRun, ExperimentMetrics, Path]:
-    lock = load_holdout_lock(artifact_root)
-    holdout_id = str(lock["anon_id"]) if lock else None
-    tree = dataset_tree_root(data_root, drive_folder_id)
-    records = [
-        collect_project(tree, folder, dataset_id="drive-real")
-        for folder in list_project_folders(tree)
-    ]
+    holdout_id = require_holdout_id(artifact_root)
+    records = collect_development_projects(data_root, drive_folder_id, holdout_id)
     candidates = [
         rec
         for rec in records
@@ -103,7 +97,7 @@ def run_experiment(
 
 
 def _actual_rows(artifact_root: Path, anon_id: str) -> list[dict[str, object]]:
-    path = artifact_root / "etl" / "v2" / "contracted_quantities.parquet"
+    path = etl_root(artifact_root) / "contracted_quantities.parquet"
     frame = pd.read_parquet(path)
     frame = frame[frame["anon_id"] == anon_id]
     return frame.to_dict("records")

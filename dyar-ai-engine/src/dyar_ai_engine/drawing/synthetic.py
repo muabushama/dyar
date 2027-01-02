@@ -27,6 +27,31 @@ def write_synthetic_drawing_pdf(path: Path) -> Path:
     return path
 
 
+def write_cad_like_drawing_pdf(path: Path) -> Path:
+    """CAD-style sheet: unitless sizes next to a room label. Not a real project."""
+    writer = PdfWriter()
+    content = "\n".join(
+        [
+            "q 0 0 0 RG 1 w",
+            "100 200 m 270 200 l S",
+            "270 200 m 270 305 l S",
+            "270 305 m 100 305 l S",
+            "100 305 m 100 200 l S",
+            "Q",
+            "BT /F1 12 Tf 100 520 Td (SYNTHETIC FLOOR PLAN) Tj ET",
+            "BT /F1 11 Tf 140 240 Td (KITCHEN) Tj ET",
+            "BT /F1 10 Tf 160 175 Td (3.40) Tj ET",
+            "BT /F1 10 Tf 40 250 Td (2.10) Tj ET",
+        ]
+    )
+    _add_page(writer, content)
+    writer.add_metadata({"/Title": "SYNTHETIC CAD-like drawing with unitless dimensions"})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as handle:
+        writer.write(handle)
+    return path
+
+
 def write_conflict_drawing_pdf(path: Path) -> Path:
     writer = PdfWriter()
     _add_page(writer, _conflict_plan_content())

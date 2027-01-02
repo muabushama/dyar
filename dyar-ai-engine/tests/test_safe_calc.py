@@ -57,3 +57,16 @@ def test_circular_reference_unknown() -> None:
     sheet["A2"] = "=A1"
     result = SheetCalc(sheet).value(1, 1)
     assert result.observed.presence is Presence.UNKNOWN
+
+
+def test_sum_refuses_unresolved_formula_but_skips_text() -> None:
+    book = Workbook()
+    sheet = book.active
+    sheet["A1"] = 5
+    sheet["A2"] = "note"
+    sheet["A3"] = "=[Other.xlsx]S!A1"
+    sheet["B1"] = "=SUM(A1:A2)"
+    sheet["B2"] = "=SUM(A1:A3)"
+    calc = SheetCalc(sheet)
+    assert calc.observed(2, 1).value == Decimal("5")
+    assert calc.observed(2, 2).presence is Presence.UNKNOWN

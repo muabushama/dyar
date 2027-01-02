@@ -12,10 +12,16 @@ def test_arabic_english_units_and_families() -> None:
     assert normalize_unit("م2") == "m2"
     assert normalize_unit("متر مربع") == "m2"
     assert normalize_unit("lm") == "lm"
+    assert normalize_unit("م ط") == "lm"
+    assert normalize_unit("م.ط") == "lm"
+    assert normalize_unit("مط") == "lm"
     assert classify_family("SYNTHETIC ceramic floor tile 60x60") == "ceramic_tile"
     assert classify_family("سيراميك أرضيات 30x30") == "ceramic_tile"
     assert classify_family("porcelain tile 60x60") == "porcelain_tile"
     assert classify_family("دهان بلاستيك") == "paint_plastic"
+    assert classify_family("بورسليين هندي 60x120") == "porcelain_tile"
+    assert classify_family("كابل 2*16 مم") == "electrical"
+    assert classify_family("بانيو ديورافيت") == "sanitary"
 
 
 def test_different_specs_are_not_merged() -> None:

@@ -25,6 +25,35 @@ def load_mvp_adapter():
         return NullAdapter().name
 
 
+def observe_pdf(path: Path, provider, *, source_document: str) -> list:
+    from dyar_ai_engine.mvp.vision_providers import VisionObservation
+
+    try:
+        bundles = extract_page_bundles(path)
+    except Exception:
+        return []
+    observations: list[VisionObservation] = []
+    for bundle in bundles[:8]:
+        for image in bundle.images[:4]:
+            obs = provider.analyze_image(image, page_index=bundle.page_index)
+            obs.source_document = source_document
+            if bundle.text:
+                folded = bundle.text.casefold()
+                dims = [
+                    line.strip()[:80]
+                    for line in bundle.text.splitlines()
+                    if any(ch.isdigit() for ch in line)
+                    and any(unit in line.casefold() for unit in ("m", "متر", "مم", "cm"))
+                ]
+                obs.written_dimensions = dims[:8]
+                if "مطبخ" in folded or "kitchen" in folded:
+                    obs.kitchen_cabinetry = True
+                    if "kitchen" not in obs.families:
+                        obs.families.append("kitchen")
+            observations.append(obs)
+    return observations
+
+
 def candidate_families_from_pdf(path: Path) -> list[str]:
     try:
         bundles = extract_page_bundles(path)

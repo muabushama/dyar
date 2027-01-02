@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Literal
 
 from dyar_ai_engine.schema.values import ObservedDecimal, Presence, parse_observed
@@ -25,7 +25,30 @@ _UNSUPPORTED = re.compile(
     r"[!\[]|INDIRECT|OFFSET|HYPERLINK|WEBSERVICE|MACRO|CALL|REGISTER",
     re.IGNORECASE,
 )
-_FUNCS = frozenset({"SUM", "ROUND", "IF", "ABS", "MIN", "MAX"})
+_FUNCS = frozenset(
+    {
+        "SUM",
+        "ROUND",
+        "IF",
+        "ABS",
+        "MIN",
+        "MAX",
+        "AVERAGE",
+        "INT",
+        "COUNT",
+        "COUNTA",
+        "PRODUCT",
+        "AND",
+        "OR",
+        "N",
+        "VALUE",
+        "IFERROR",
+        "IFNA",
+        "ROUNDUP",
+        "ROUNDDOWN",
+        "ISERROR",
+    }
+)
 
 
 class FormulaError(ValueError):
@@ -191,7 +214,14 @@ class SheetCalc:
                     values.append(result.observed.value)
                 elif result.observed.presence in {Presence.ZERO, Presence.MISSING}:
                     values.append(Decimal("0"))
+                elif self._is_formula(column, row):
+                    # Excel skips text in ranges; an unresolved formula is not text.
+                    raise FormulaError(f"unresolved-range-cell:{cell_coord(column, row)}")
         return values
+
+    def _is_formula(self, column: int, row: int) -> bool:
+        raw = self.formula_sheet.cell(row, column).value
+        return isinstance(raw, str) and raw.startswith("=")
 
 
 def _stored_number(raw: object) -> ObservedDecimal:
@@ -292,6 +322,8 @@ class Parser:
         name = self.text[start : self.pos]
         if self._peek() == "(":
             self._get()
+            if name.upper() in {"IFERROR", "IFNA"}:
+                return self._iferror()
             args = self._args()
             if self._get() != ")":
                 raise FormulaError("unclosed-fn")
@@ -307,6 +339,32 @@ class Parser:
             values = self.sheet.resolve_range(token)
             return sum(values, Decimal("0"))
         return self.sheet.resolve_ref(name)
+
+    def _iferror(self) -> Decimal:
+        start = self.pos
+        depth = 1
+        comma = None
+        while self.pos < len(self.text) and depth:
+            char = self.text[self.pos]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif char in {",", ";"} and depth == 1 and comma is None:
+                comma = self.pos
+            self.pos += 1
+        if depth != 0:
+            raise FormulaError("unclosed-iferror")
+        end = self.pos
+        self.pos += 1
+        if comma is None:
+            raise FormulaError("iferror-args")
+        try:
+            return Parser(self.text[start:comma], self.sheet).parse()
+        except (FormulaError, InvalidOperation, ZeroDivisionError, RecursionError):
+            return Parser(self.text[comma + 1 : end], self.sheet).parse()
 
     def _args(self) -> list[Decimal | list[Decimal]]:
         args: list[Decimal | list[Decimal]] = []
@@ -390,6 +448,20 @@ def _call(name: str, args: list[Decimal | list[Decimal]]) -> Decimal:
         return min(flat) if flat else Decimal("0")
     if name == "MAX":
         return max(flat) if flat else Decimal("0")
+    if name in {"ROUNDUP", "ROUNDDOWN"}:
+        if len(flat) == 1:
+            value, digits = flat[0], 0
+        elif len(flat) == 2:
+            value, digits = flat[0], int(flat[1])
+        else:
+            raise FormulaError("round-args")
+        quant = Decimal("1").scaleb(-digits)
+        mode = ROUND_CEILING if name == "ROUNDUP" else ROUND_FLOOR
+        if value < 0:
+            mode = ROUND_FLOOR if name == "ROUNDUP" else ROUND_CEILING
+        return value.quantize(quant, rounding=mode)
+    if name == "ISERROR":
+        return Decimal("0")
     if name == "ROUND":
         if len(flat) == 1:
             digits = 0
@@ -406,4 +478,23 @@ def _call(name: str, args: list[Decimal | list[Decimal]]) -> Decimal:
             raise FormulaError("if-args")
         cond, yes, no = args  # type: ignore[misc]
         return yes if cond != 0 else no
+    if name == "AVERAGE":
+        return (sum(flat, Decimal("0")) / Decimal(len(flat))) if flat else Decimal("0")
+    if name == "INT":
+        if len(flat) != 1:
+            raise FormulaError("int-args")
+        return Decimal(int(flat[0]))
+    if name in {"COUNT", "COUNTA", "N", "VALUE"}:
+        if name in {"COUNT", "COUNTA"}:
+            return Decimal(len(flat))
+        return flat[0] if flat else Decimal("0")
+    if name == "PRODUCT":
+        value = Decimal("1")
+        for item in flat:
+            value *= item
+        return value
+    if name == "AND":
+        return Decimal("1") if all(item != 0 for item in flat) else Decimal("0")
+    if name == "OR":
+        return Decimal("1") if any(item != 0 for item in flat) else Decimal("0")
     raise FormulaError(f"fn:{name}")

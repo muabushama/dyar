@@ -67,11 +67,14 @@ export DYAR_DRIVE_PAGE_SIZE=100             # cap 1000
 ```bash
 python -m dyar_ai_engine doctor
 python -m dyar_ai_engine discover    # inventory + manifest, no download
-python -m dyar_ai_engine sync        # validated download into DYAR_DATA_ROOT
-python -m dyar_ai_engine audit       # holdout lock then development-only audit
+python -m dyar_ai_engine sync --development-only --locked-id <anon id>   # first run on a machine
+python -m dyar_ai_engine sync --development-only                         # later; reads the lock file
+python -m dyar_ai_engine audit       # development projects only; stops without a lock
 # without secrets:
 python -m dyar_ai_engine audit --synthetic
 ```
+
+The locked project is dropped from the Drive root listing by its anonymous id. Its contents are not listed, downloaded, hashed or opened; only its folder name is seen. An empty folder with that name is left in the tree, and `audit` stops with an error if the folder is missing. Every CLI download refuses to run while the locked id is unknown, and nothing chooses a holdout for real data.
 
 Stdout prints **counts and manifest paths only**. File bytes and confidential names stay in the private manifest under `DYAR_ARTIFACT_ROOT/manifests/`.
 

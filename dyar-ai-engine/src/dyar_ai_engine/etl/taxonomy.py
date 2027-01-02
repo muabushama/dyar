@@ -12,6 +12,8 @@ from dyar_ai_engine.etl.textnorm import normalize_visible, strip_tatweel
 _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("porcelain tile", "porcelain_tile"),
     ("porcelain", "porcelain_tile"),
+    ("بورسليين", "porcelain_tile"),
+    ("بورسلان", "porcelain_tile"),
     ("بورسلين", "porcelain_tile"),
     ("ceramic tile", "ceramic_tile"),
     ("ceramic", "ceramic_tile"),
@@ -20,6 +22,7 @@ _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("رخام", "marble"),
     ("parquet", "parquet"),
     ("باركيه", "parquet"),
+    ("hdf", "parquet"),
     ("gypsum ceiling", "gypsum_ceiling"),
     ("gypsum", "gypsum_ceiling"),
     ("جبس", "gypsum_ceiling"),
@@ -40,16 +43,27 @@ _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("ورق حائط", "wallpaper"),
     ("sanitary", "sanitary"),
     ("صحي", "sanitary"),
+    ("بانيو", "sanitary"),
+    ("جاكوزي", "sanitary"),
+    ("شاور", "sanitary"),
+    ("سيكوريت", "sanitary"),
     ("kitchen", "kitchen"),
     ("مطبخ", "kitchen"),
     ("door", "door"),
     ("باب", "door"),
     ("window", "window"),
     ("شباك", "window"),
+    ("الوميتال", "window"),
+    ("شاتر", "window"),
     ("opening", "opening"),
     ("فتحة", "opening"),
     ("electrical", "electrical"),
     ("كهرباء", "electrical"),
+    ("كابل", "electrical"),
+    ("بريزه", "electrical"),
+    ("مفتاح فرعي", "electrical"),
+    ("كشاف", "electrical"),
+    ("تكييف", "electrical"),
     ("lighting", "lighting"),
     ("اضاءة", "lighting"),
     ("إضاءة", "lighting"),
@@ -59,7 +73,26 @@ _FAMILY_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("تجاليد", "cladding"),
     ("gypsum board", "gypsum_board"),
     ("جبس بورد", "gypsum_board"),
+    ("اسقف بلانكو", "gypsum_ceiling"),
+    ("بلانكو", "gypsum_ceiling"),
+    ("وزرات", "skirting"),
+    ("وزر", "skirting"),
+    ("بوليسترين", "waterproofing"),
+    ("عازل", "waterproofing"),
+    ("مباني", "masonry"),
+    ("تكسير", "masonry"),
+    ("انترلوك", "paving"),
+    ("اسقف معلقه", "gypsum_ceiling"),
+    ("أسقف معلقة", "gypsum_ceiling"),
+    ("سقف معلق", "gypsum_ceiling"),
+    ("الواح جداريه", "cladding"),
+    ("ألواح جدارية", "cladding"),
+    ("واجهات معلقه", "cladding"),
+    ("واجهات معلقة", "cladding"),
+    ("بلاط", "ceramic_tile"),
 )
+
+_EXTRA_SYNONYMS: list[tuple[str, str]] = []
 
 _SPEC_RE = re.compile(r"(\d+)\s*[x×*]\s*(\d+)", re.IGNORECASE)
 
@@ -74,6 +107,8 @@ _UNIT_MAP: dict[str, str] = {
     "lm": "lm",
     "m.t": "lm",
     "م.ط": "lm",
+    "م ط": "lm",
+    "مط": "lm",
     "متر طولي": "lm",
     "m3": "m3",
     "م3": "m3",
@@ -82,6 +117,10 @@ _UNIT_MAP: dict[str, str] = {
     "no": "pcs",
     "عدد": "pcs",
     "قطعة": "pcs",
+    "م": "lm",
+    "طن": "ton",
+    "كغ": "kg",
+    "كيلو": "kg",
 }
 
 
@@ -107,9 +146,33 @@ def extract_spec(description: str) -> str:
     return f"{match.group(1)}x{match.group(2)}"
 
 
+def set_extra_synonyms(pairs: list[tuple[str, str]]) -> None:
+    """Runtime synonyms from licensed external catalogs. Empty until ingest."""
+    global _EXTRA_SYNONYMS
+    _EXTRA_SYNONYMS = [(str(phrase), str(family)) for phrase, family in pairs]
+
+
+def load_extra_synonyms(path) -> int:
+    import json
+    from pathlib import Path
+
+    file = Path(path)
+    if not file.is_file():
+        set_extra_synonyms([])
+        return 0
+    payload = json.loads(file.read_text(encoding="utf-8"))
+    pairs = [
+        (row["phrase"], row["family"])
+        for row in payload
+        if row.get("phrase") and row.get("family")
+    ]
+    set_extra_synonyms(pairs)
+    return len(pairs)
+
+
 def classify_family(description: str) -> str:
     hay = normalize_description(description)
-    for phrase, family in _FAMILY_SYNONYMS:
+    for phrase, family in (*_FAMILY_SYNONYMS, *_EXTRA_SYNONYMS):
         if normalize_description(phrase) in hay:
             return family
     return "other"

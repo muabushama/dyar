@@ -2,26 +2,31 @@
 
 | Field | Value |
 | --- | --- |
-| Phase | **6.6** estimation MVP |
-| Status | **PARTIALLY WORKING MVP** |
-| Branch | `feature/dyar-ai-engine` |
-| Real prediction generated | **Yes** (historical retrieval; no trained model) |
-| Excel outputs | **Yes** (private artifact root) |
-| Models trained | **No** |
-| Holdout unlocked | **No** |
-| Synthetic fallback | **No** |
-| Remote vision | **Disabled** |
-| 3D generation | **Deferred** |
-| Phase 7 LOPO train | **Not started** (`train` still synthetic-only) |
-| ERP / main | **Unchanged** |
+| Phase | **Finalization** development evaluation |
+| Status | **CONDITIONAL INTERNAL PILOT** — freeze `v1sel_median` / `etl/v3`; blind holdout F1 0.5641; owner targets unmet |
+| Data | v3 rebuilt; contracted table hash matches the frozen reference |
+| Vision | cached semantic observations only; inference was not rerun |
+| CWICR | still ingested |
+| Holdout | opened once after freeze; see [BLIND_EVALUATION_REPORT.md](BLIND_EVALUATION_REPORT.md) |
+| Canonical map | built, opt-in, not promoted; high-impact review pack private; uncertain mappings provisional |
+| 3D generation | deferred |
+| ERP / main | unchanged |
 
 ## Checklist
 
-- [x] Safe formula evaluation (3/23 independent certificate totals)
-- [x] Predict CLI without certificate input
-- [x] Four Excel workbooks + comparison after save
-- [x] Leave-one-development-project experiment
-- [x] Local vision adapter; remote disabled
-- [x] Arabic Streamlit four screens
-- [ ] Owner-approved price book / areas for stronger estimates
-- [ ] Responsible ML if feature coverage allows
+- [x] Integrate sealed sync, v3 ETL, quantities, finance recovery, canonical mapping, external data, estimator
+- [x] Promote median quantities on the frozen quantity endpoint
+- [x] Keep `v1sel_v2qty` selectable
+- [x] Frozen LOPO on identical folds, both target rules
+- [x] Primary item-target rule recorded as `contracted`; `contracted_or_billed` remains a sensitivity check
+- [x] Record unavailable experiments D–F and I
+- [x] Execute supervised experiment H on the official harness; not promoted
+- [x] Keep retrieval/predictor off this branch after quantity and cost regression
+- [x] Keep default `v1sel_median`; retrieval-corrected required F1 0.5724, quantity error 0.5398, cost error 0.6851
+- [x] Final training pass: owner A–G scored; drawing floor 4/8; 28/690 engineering lines; private bundle persisted
+- [x] Product freeze: inference, Streamlit, Excel, freeze manifest, blind procedure ready; CONDITIONAL INTERNAL PILOT
+- [x] One-time blind evaluation of the locked ninth project; status remains CONDITIONAL INTERNAL PILOT
+- [ ] Owner targets: precision 85%, recall 90%, F1 87%, quantity WAPE 15%, cost error 10%
+- [ ] Owner-reviewed canonical item mapping
+- [ ] Human check of visual finishes
+- [ ] CatBoost if ≥20 independent projects

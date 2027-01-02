@@ -7,11 +7,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from dyar_ai_engine.mvp.vision_semantic import VisionEvidence
+
 QtyMethod = Literal[
     "verified_measurement",
     "engineering_calculation",
     "historical_retrieval",
     "qty_per_area",
+    "qty_per_room",
+    "similar_project",
+    "knn",
     "trained_model",
     "unknown",
 ]
@@ -21,6 +26,7 @@ RateSource = Literal[
     "unknown",
 ]
 ReviewStatus = Literal["ok", "review", "unresolved"]
+InclusionStatus = Literal["required", "optional", "confirm", "unsupported"]
 
 
 class PredictedLine(BaseModel):
@@ -41,6 +47,7 @@ class PredictedLine(BaseModel):
     review_status: ReviewStatus = "unresolved"
     missing: list[str] = Field(default_factory=list)
     total_complete: bool = False
+    inclusion: InclusionStatus = "required"
 
 
 class PredictionResult(BaseModel):
@@ -60,4 +67,6 @@ class PredictionResult(BaseModel):
     baselines_used: list[str] = Field(default_factory=list)
     sources_checked: list[str] = Field(default_factory=list)
     training: bool = False
+    pipeline: str = "v2"
+    visual_evidence: VisionEvidence | None = None
     banner: str = "مستخلص متوقع — غير معتمد للصرف"
