@@ -97,6 +97,12 @@ def recalculate(lines: list[EstimateLine]) -> tuple[list[EstimateLine], Totals]:
                 priced_total=_sum(values),
                 priced_items=len(values),
                 unresolved_items=len(members) - len(values),
+                incomplete_items=sum(1 for line in members if line.review_status != "ok"),
+                split_missing_items=sum(
+                    1
+                    for line in members
+                    if line.material_cost is None or line.labor_cost is None
+                ),
             )
         )
     values = _known(required, "line_value")

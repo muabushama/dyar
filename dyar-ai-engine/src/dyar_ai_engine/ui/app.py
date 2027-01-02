@@ -25,6 +25,7 @@ from dyar_ai_engine.estimator.workbooks import (
     COMPARISON_NAME,
 )
 from dyar_ai_engine.etl.versions import resolve_etl_version
+from dyar_ai_engine.ui.theme import logo_data_uri, stylesheet
 
 PAGES = (
     "تقدير مشروع جديد",
@@ -60,9 +61,17 @@ def render() -> None:
 
     st.set_page_config(page_title="ديار — تقدير الكميات", layout="wide")
     _require_loopback()
-    st.markdown(_CSS, unsafe_allow_html=True)
-    st.title("محرك ديار للتقدير")
-    st.caption(f"المرحلة {PHASE} · الإصدار {__version__} · مسودة غير معتمدة للصرف")
+    theme = st.sidebar.radio("المظهر", ("فاتح", "داكن"), horizontal=True)
+    st.markdown(stylesheet("dark" if theme == "داكن" else "light"), unsafe_allow_html=True)
+    st.markdown(
+        "<div class='dyar-header'>"
+        f"<img src='{logo_data_uri()}' alt='ديار'/>"
+        "<div><h1>محرك ديار للتقدير</h1>"
+        f"<p>المرحلة {PHASE} · الإصدار {__version__} · مسودة غير معتمدة للصرف</p>"
+        "<span class='dyar-badge badge-warn'>مستخلص متوقع — غير معتمد للصرف</span>"
+        "</div></div>",
+        unsafe_allow_html=True,
+    )
     page = st.sidebar.radio("القائمة", PAGES)
     artifact = _artifact_root()
     runs = list_runs(artifact)
@@ -124,7 +133,12 @@ def _new(artifact: Path) -> None:
     import streamlit as st
 
     st.subheader("تقدير مشروع جديد")
-    st.write("المستخلص الفعلي ليس مدخلاً. ارفع بيانات المشروع والمخططات والتصميم فقط.")
+    st.markdown(
+        "<div class='step'><strong>1</strong> سمِّ المشروع. "
+        "<strong>2</strong> ارفع ما يتوفر من بيانات ومخططات وتصميم. "
+        "<strong>3</strong> ولّد التقدير. المستخلص الفعلي ليس مدخلاً.</div>",
+        unsafe_allow_html=True,
+    )
     name = st.text_input("اسم المشروع", value="مشروع جديد")
     infos = st.file_uploader(
         "بيانات المشروع (اختياري)", type=["txt", "pdf"], accept_multiple_files=True
@@ -160,18 +174,19 @@ def _new(artifact: Path) -> None:
                 )
                 return
         try:
-            result = estimate(
-                EstimateRequest(
-                    artifact_root=artifact,
-                    project_name=name,
-                    infos=uploads_info,
-                    drawings=uploads_draw,
-                    designs=uploads_design,
-                    specs=uploads_spec,
-                    price_books=_uploads(price_book),
-                    visual=semantic,
+            with st.spinner("جارٍ قراءة الملفات وحساب التقدير…"):
+                result = estimate(
+                    EstimateRequest(
+                        artifact_root=artifact,
+                        project_name=name,
+                        infos=uploads_info,
+                        drawings=uploads_draw,
+                        designs=uploads_design,
+                        specs=uploads_spec,
+                        price_books=_uploads(price_book),
+                        visual=semantic,
+                    )
                 )
-            )
         except EstimatorError as exc:
             st.error(str(exc))
             return
@@ -578,32 +593,73 @@ def _metric(value: object) -> str:
     return format(Decimal(str(value)), "f")
 
 
+def _category_status(item) -> str:
+    if item.complete:
+        return "مكتمل"
+    if not item.totals_complete:
+        return "إجمالي جزئي"
+    if item.split_missing_items:
+        return "الإجمالي معروف · التقسيم غير معروف"
+    return "الإجمالي معروف · يحتاج مراجعة"
+
+
 def _totals(estimate_now: Estimate) -> None:
     totals = estimate_now.totals
     label = "إجمالي المشروع" if totals.complete else "إجمالي جزئي"
+    badge = "badge-ok" if totals.complete else "badge-partial"
+    state = "مكتمل" if totals.complete else "جزئي"
+    import streamlit as st
+
+    st.markdown(
+        f"<span class='dyar-badge {badge}'>الإجمالي {state}</span>",
+        unsafe_allow_html=True,
+    )
+    cards = (
+        (label, labels.number(totals.project_total, money=True)),
+        ("البنود المطلوبة", str(totals.required_items)),
+        ("بنود لها إجمالي", str(totals.priced_items)),
+        ("بنود بلا إجمالي", str(totals.unresolved_items)),
+    )
+    body = "".join(
+        "<div class='card'><div class='label'>"
+        + html.escape(title)
+        + "</div><div class='value'>"
+        + html.escape(value)
+        + "</div></div>"
+        for title, value in cards
+    )
+    st.markdown(f"<div class='cards'>{body}</div>", unsafe_allow_html=True)
     _pairs(
         [
-            (label, labels.number(totals.project_total, money=True)),
-            ("البنود المطلوبة", str(totals.required_items)),
-            ("البنود المسعّرة", str(totals.priced_items)),
-            ("البنود غير المكتملة", str(totals.unresolved_items)),
             ("إجمالي الخامات المعروف", labels.number(totals.material_total, money=True)),
             ("إجمالي المصنعية المعروف", labels.number(totals.labor_total, money=True)),
         ]
     )
+    st.caption(
+        "عمود «بنود غير مكتملة» يعدّ البنود التي ينقصها إجمالي أو تحتاج مراجعة. "
+        "«مكتمل» لا يظهر إلا إذا عُرف إجمالي كل بند وتقسيم الخامات والمصنعية."
+    )
     _table(
-        ("الفئة", "الإجمالي المسعّر", "مسعّر", "غير مكتمل", "الحالة"),
+        (
+            "الفئة",
+            "الإجمالي المسعّر",
+            "لها إجمالي",
+            "بنود غير مكتملة",
+            "تقسيم غير معروف",
+            "الحالة",
+        ),
         [
             (
                 labels.family(item.category),
                 labels.number(item.priced_total, money=True),
                 str(item.priced_items),
-                str(item.unresolved_items),
-                "مكتمل" if item.complete else "جزئي",
+                str(item.incomplete_items),
+                str(item.split_missing_items),
+                _category_status(item),
             )
             for item in totals.categories
         ],
-        numeric={1, 2, 3},
+        numeric={1, 2, 3, 4},
     )
 
 
@@ -711,26 +767,6 @@ def _base(artifact: Path, run_id: str) -> Estimate:
 
     path = run_directory(artifact, run_id) / "estimate.json"
     return EstimateModel.model_validate_json(path.read_text(encoding="utf-8"))
-
-
-_CSS = """
-<style>
-html, body, [data-testid="stAppViewContainer"] { direction: rtl; text-align: right; }
-.pairs { display: grid; gap: 8px; margin: 0 0 16px; }
-.pair { display: grid; grid-template-columns: 220px 1fr; gap: 12px; align-items: baseline; }
-.pair dt { font-size: 13px; color: #475467; }
-.pair dd { margin: 0; font-size: 14px; }
-.table-wrap { overflow-x: auto; margin: 8px 0 16px; }
-table.dyar { width: 100%; border-collapse: collapse; font-size: 14px; }
-table.dyar th, table.dyar td {
-  border: 1px solid #d0d5dd; padding: 8px; text-align: right; vertical-align: top;
-}
-table.dyar th.num, table.dyar td.num {
-  direction: ltr; text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-table.dyar th { background: #1f4e79; color: #fff; position: sticky; top: 0; }
-</style>
-"""
 
 
 if __name__ == "__main__":

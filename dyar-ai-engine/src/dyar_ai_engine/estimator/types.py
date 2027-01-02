@@ -67,9 +67,21 @@ class CategoryTotal(BaseModel):
     priced_total: Decimal | None
     priced_items: int
     unresolved_items: int
+    incomplete_items: int = 0
+    split_missing_items: int = 0
 
     @property
     def complete(self) -> bool:
+        """True only when every required line has a total and a material/labour split."""
+        return (
+            self.priced_items > 0
+            and self.unresolved_items == 0
+            and self.incomplete_items == 0
+            and self.split_missing_items == 0
+        )
+
+    @property
+    def totals_complete(self) -> bool:
         return self.priced_items > 0 and self.unresolved_items == 0
 
 

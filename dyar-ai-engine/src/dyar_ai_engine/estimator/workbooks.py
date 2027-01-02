@@ -54,6 +54,16 @@ _BANNER = PatternFill("solid", fgColor="F4CCCC")
 _TOTAL = PatternFill("solid", fgColor="FFF2CC")
 
 
+def _category_status(item) -> str:
+    if item.complete:
+        return "مكتمل"
+    if not item.totals_complete:
+        return "إجمالي جزئي"
+    if item.split_missing_items:
+        return "الإجمالي معروف · التقسيم غير معروف"
+    return "الإجمالي معروف · يحتاج مراجعة"
+
+
 def write_estimate_workbooks(estimate: Estimate, directory: Path) -> dict[str, Path]:
     paths = {
         "boq": directory / BOQ_NAME,
@@ -272,16 +282,24 @@ def _write_groups(
 def _category_sheet(book: WorkbookType, estimate: Estimate) -> None:
     sheet = book.create_sheet("إجماليات الفئات")
     _sheet(sheet)
-    headers = ("الفئة", "الإجمالي المسعّر", "بنود مسعّرة", "بنود غير مكتملة", "الحالة")
+    headers = (
+        "الفئة",
+        "الإجمالي المسعّر",
+        "بنود لها إجمالي",
+        "بنود غير مكتملة",
+        "تقسيم غير معروف",
+        "الحالة",
+    )
     for col, header in enumerate(headers, start=1):
         _header(sheet, 1, col, header)
     for index, item in enumerate(estimate.totals.categories, start=2):
         _text(sheet, index, 1, family(item.category))
         _number(sheet, index, 2, item.priced_total, money=True)
         _number(sheet, index, 3, Decimal(item.priced_items))
-        _number(sheet, index, 4, Decimal(item.unresolved_items))
-        _text(sheet, index, 5, "مكتمل" if item.complete else "جزئي")
-    _widths(sheet, (22, 18, 14, 16, 12))
+        _number(sheet, index, 4, Decimal(item.incomplete_items))
+        _number(sheet, index, 5, Decimal(item.split_missing_items))
+        _text(sheet, index, 6, _category_status(item))
+    _widths(sheet, (22, 18, 16, 16, 16, 28))
 
 
 def _review_sheet(book: WorkbookType, estimate: Estimate) -> None:

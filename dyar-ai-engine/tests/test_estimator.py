@@ -224,6 +224,46 @@ def test_area_keeps_thousands_separator(tmp_path: Path) -> None:
     assert context.indoor_area_m2 == Decimal("1200")
 
 
+def test_category_incomplete_count_includes_review_lines() -> None:
+    from dyar_ai_engine.estimator.calc import recalculate
+    from dyar_ai_engine.estimator.types import EstimateLine
+
+    lines = [
+        EstimateLine(
+            line_id="L001",
+            item_code="door|a",
+            description="باب",
+            category="door",
+            unit="pcs",
+            quantity=Decimal("2"),
+            quantity_method="qty_per_room",
+            material_cost=Decimal("10.00"),
+            labor_cost=Decimal("5.00"),
+            unit_rate=Decimal("20.00"),
+            rate_source="historical_reference",
+        ),
+        EstimateLine(
+            line_id="L002",
+            item_code="door|b",
+            description="باب آخر",
+            category="door",
+            unit="pcs",
+            quantity=None,
+            unit_rate=Decimal("20.00"),
+            material_cost=None,
+            labor_cost=None,
+        ),
+    ]
+    _updated, totals = recalculate(lines)
+    door = totals.categories[0]
+    assert door.priced_total == Decimal("40.00")
+    assert door.unresolved_items == 1
+    assert door.incomplete_items == 2
+    assert door.split_missing_items == 1
+    assert door.complete is False
+    assert door.totals_complete is False
+
+
 def test_content_sniff_ignores_extension() -> None:
     assert sniff(b"%PDF-1.4\n") == "pdf"
     assert sniff("نص عربي".encode()) == "txt"

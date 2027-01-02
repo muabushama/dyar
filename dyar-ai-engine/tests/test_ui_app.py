@@ -22,6 +22,18 @@ class _FakeStreamlit:
     def subheader(self, *_args, **_kwargs) -> None:
         return
 
+    def markdown(self, *_args, **_kwargs) -> None:
+        return
+
+    def spinner(self, *_args, **_kwargs):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args) -> None:
+        return
+
     def write(self, *_args, **_kwargs) -> None:
         return
 
