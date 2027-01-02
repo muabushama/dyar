@@ -48,6 +48,7 @@ _LIGHT = """
   --bg:#f5f6f8; --on-bg:#182230; --surface:#ffffff; --subtle:#f0f2f5;
   --muted:#5d6b7a; --outline:#d0d5dd; --primary:#182230; --on-primary:#ffffff;
   --container:#ffedeb; --on-container:#680011; --accent:#c8102e; --on-accent:#ffffff;
+  --control-bg:#ffffff; --control-text:#182230; --control-border:#475467;
   --success:#067647; --success-bg:#ecfdf3; --warning:#b54708; --warning-bg:#fffbeb;
   --danger:#b42318; --danger-bg:#fef3f2; --sidebar:#121417; --on-sidebar:#ffffff;
   --sidebar-muted:#98a2b3; --sidebar-active:#2d161b; --shadow:0 1px 2px rgb(16 24 40 / .05);
@@ -59,6 +60,7 @@ _DARK = """
   --bg:#111318; --on-bg:#f1f5f9; --surface:#1b1e25; --subtle:#22262e;
   --muted:#a8b2c1; --outline:#4a5160; --primary:#f1f5f9; --on-primary:#111318;
   --container:#3a1a20; --on-container:#ffc7cd; --accent:#c8102e; --on-accent:#ffffff;
+  --control-bg:#22262e; --control-text:#f1f5f9; --control-border:#c5cdd8;
   --success:#5ee9b5; --success-bg:#123226; --warning:#f6c177; --warning-bg:#3a2a12;
   --danger:#f7a8a2; --danger-bg:#3f1a1a; --sidebar:#121417; --on-sidebar:#ffffff;
   --sidebar-muted:#98a2b3; --sidebar-active:#2d161b; --shadow:0 1px 2px rgb(0 0 0 / .4);
@@ -165,11 +167,41 @@ div.stButton > button:hover { background: #92001c; color: #fff; }
 }
 [data-testid="stFileUploaderDropzoneInstructions"],
 [data-testid="stFileUploader"] small { display: none; }
-[data-testid="stFileUploaderDropzone"] button p { font-size: 0; }
+[data-testid="stFileUploaderDropzone"] {
+  background: var(--control-bg); border: 1px solid var(--control-border);
+}
+[data-testid="stFileUploaderDropzone"] button {
+  background: var(--control-bg) !important;
+  color: var(--control-text) !important;
+  border: 1px solid var(--control-border) !important;
+  min-height: 40px;
+}
+[data-testid="stFileUploaderDropzone"] button p { font-size: 0; color: var(--control-text); }
 [data-testid="stFileUploaderDropzone"] button p::after {
   content: "اختيار ملف";
   font-size: 14px;
+  color: var(--control-text);
   font-family: "IBM Plex Sans Arabic", Inter, sans-serif;
+}
+[data-testid="stTextInputRootElement"],
+[data-testid="stSelectbox"] > div,
+[data-testid="stNumberInput"] input,
+[data-testid="stTextInput"] input,
+[data-testid="stSidebar"] input {
+  background: var(--control-bg) !important;
+  color: var(--control-text) !important;
+  border: 1px solid var(--control-border) !important;
+}
+[data-testid="stSelectbox"] [role="group"] {
+  background: var(--control-bg) !important;
+  border: 1px solid var(--control-border) !important;
+}
+[data-testid="stSidebar"] input,
+[data-testid="stSidebar"] [role="group"],
+[data-testid="stSidebar"] [data-testid="stTextInputRootElement"] {
+  background: #22262e !important;
+  color: #f1f5f9 !important;
+  border-color: #c5cdd8 !important;
 }
 [data-testid="stFileUploader"] [data-testid="stIconMaterial"] { display: none; }
 [data-testid="stFileUploader"]::after {
